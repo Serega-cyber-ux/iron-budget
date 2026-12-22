@@ -5,6 +5,7 @@ import { fromOldLook, isOldLook } from './old-look.js';
 // отменяются, попадают в копию и объединяются наравне с остальным.
 export const BLOCKS = [
   { id: 'balance', title: 'Остаток и счета' },
+  { id: 'quick', title: 'Быстрый ввод', needs: ['quick'], after: 'balance' },
   { id: 'due', title: 'Ближайшие платежи', needs: ['payments'] },
   { id: 'month', title: 'Доход и расход за месяц' },
   { id: 'daily', title: 'Сколько можно сегодня', needs: ['budget'] },
@@ -62,9 +63,10 @@ export const isSetting = ({ id, value }) => {
 };
 
 // Сначала то, что расставил человек, потом новое в обычном порядке
+// Новое встаёт в конец, а с пометкой after — сразу за названным
 export function arrange(items, order) {
   const at = new Map(order.map((id, i) => [id, i]));
-  const place = (x) => at.get(x.id) ?? order.length;
+  const place = (x) => at.get(x.id) ?? (at.has(x.after) ? at.get(x.after) + 0.5 : order.length);
   return [...items].sort((a, b) => place(a) - place(b));
 }
 export function visible(items, { order, hidden }) {

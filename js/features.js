@@ -6,6 +6,7 @@ import { BLOCKS, setting } from './settings.js';
 const count = (n) => (n ? `Сохранено записей: ${n}` : '');
 export const FEATURES = [
   { id: 'budget', title: 'Бюджет', sign: 'accounts', about: 'Лимиты по категориям и сколько можно потратить сегодня.', kept: (data) => count(data.categories.filter((c) => c.limit).length) },
+  { id: 'quick', title: 'Быстрый ввод', sign: 'quick', about: 'Строка «такси 240 вчера»: приложение само заполнит форму.' },
   { id: 'goals', title: 'Цели', sign: 'target', about: 'Накопления: сколько уже есть и сколько откладывать.', kept: (data) => count(data.goals.length) },
   { id: 'payments', title: 'Регулярные платежи', sign: 'due', about: 'Подписки и счета, которые повторяются.', kept: (data) => count(data.payments.length) },
   { id: 'debts', title: 'Долги', sign: 'debt', about: 'Кто кому должен и сколько осталось.', kept: (data) => count(data.debts.length) },

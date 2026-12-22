@@ -64,6 +64,7 @@ export function iconOf({ name = '', icon, color }) {
 }
 
 export const UI_ICONS = {
+  quick: 'M13 2 4 14h7l-1 8 9-12h-7z',
   features: 'M3 6h10M17 6h4M15 4v4M3 12h4M11 12h10M9 10v4M3 18h10M17 18h4M15 16v4',
   transfer: 'M8 3 4 7l4 4M4 7h16M0 0m16 21 4-4-4-4M20 17H4',
   income: 'M16 7h6v6M0 0m22 7-8.5 8.5-5-5L2 17',
