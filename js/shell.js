@@ -26,8 +26,21 @@ export function icon(doc, d) {
 
 export function renderNav(doc, nav, activeId) {
   nav.replaceChildren(...SECTIONS.map((s) => {
-    const link = el(doc, 'a', { href: `#${s.id}` }, icon(doc, s.icon), el(doc, 'span', {}, s.title));
+    const link = el(doc, 'a', { href: `#${s.id}` }, icon(doc, s.icon), el(doc, 'span', {}, s.label ?? s.title));
+    if (s.id === 'add') link.setAttribute('class', 'add');
     if (s.id === activeId) link.setAttribute('aria-current', 'page');
     return link;
   }));
+}
+
+// Сообщение — отдельная строка над панелью, содержимое не перекрывает
+export function renderMessage(doc, box, message, onAction) {
+  if (!message) {
+    box.replaceChildren();
+    box.setAttribute('hidden', '');
+    return;
+  }
+  box.removeAttribute('hidden');
+  box.replaceChildren(el(doc, 'span', {}, message.text),
+    ...(message.action ? [el(doc, 'button', { type: 'button', click: onAction }, message.action)] : []));
 }

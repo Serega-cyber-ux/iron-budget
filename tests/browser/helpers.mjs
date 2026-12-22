@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { startServer } from '../../tools/server.mjs';
+import { toBackup } from '../../js/data.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 
@@ -20,3 +21,27 @@ export async function setup(t, { intercept, ...context } = {}) {
 }
 
 export const offlineReady = (page) => page.locator('#offline', { hasText: 'Готова' }).waitFor();
+
+export const NOW = new Date('2026-12-21T10:00:00Z');
+export const file = (data) => ({ name: 'copy.json', mimeType: 'application/json', buffer: Buffer.from(typeof data === 'string' ? data : toBackup(data, NOW)) });
+
+export async function open(t, options) {
+  const env = await setup(t, options);
+  await env.page.clock.setFixedTime(NOW);
+  await env.page.goto(`${env.url}#more`);
+  await offlineReady(env.page);
+  return env;
+}
+
+export async function load(page, data) {
+  await page.locator('#file').setInputFiles(file(data));
+  await page.getByRole('button', { name: 'Загрузить', exact: true }).click();
+  await page.locator('#message', { hasText: 'Загружено операций' }).waitFor();
+}
+
+export const balance = async (page) => {
+  await page.locator('#nav a[href="#overview"]').click();
+  return (await page.locator('#balance').textContent()).replaceAll('\u00a0', ' ');
+};
+
+export const tab = (page, id) => page.locator(`#nav a[href="#${id}"]`).click();

@@ -13,10 +13,16 @@ export const SECTIONS = [
     empty: 'Здесь будут доходы, расходы и переводы.',
   },
   {
+    id: 'add',
+    title: 'Новая операция',
+    label: 'Добавить',
+    icon: 'M12 4v16M4 12h16',
+  },
+  {
     id: 'budget',
     title: 'Бюджет',
     icon: 'M12 3a9 9 0 1 0 9 9h-9zM16 3.5A9 9 0 0 1 20.5 8H16z',
-    empty: 'Здесь будут лимиты по категориям и сумма, которую можно тратить в день.',
+    empty: 'Лимит задаётся в категории: «Ещё» → «Категории».',
   },
   {
     id: 'goals',
@@ -31,7 +37,22 @@ export const SECTIONS = [
   },
 ];
 
-export function sectionFromHash(hash) {
-  const id = String(hash || '').replace(/^#/, '');
-  return SECTIONS.find((s) => s.id === id) || SECTIONS[0];
+// Страницы внутри разделов: parent — раздел в панели, back — куда ведёт «Назад»
+const PAGES = [
+  { id: 'edit', title: 'Операция', parent: 'operations', back: 'operations' },
+  { id: 'accounts', title: 'Счета', parent: 'more', back: 'more' },
+  { id: 'account', title: 'Счёт', parent: 'more', back: 'accounts' },
+  { id: 'categories', title: 'Категории', parent: 'more', back: 'more' },
+  { id: 'category', title: 'Категория', parent: 'more', back: 'categories' },
+];
+
+export const link = (page, id) => `#${page}/${encodeURIComponent(id)}`;
+
+// Адрес вида #страница/номер
+export function routeFromHash(hash) {
+  const [name, ...rest] = String(hash || '').replace(/^#/, '').split('/');
+  const page = [...SECTIONS, ...PAGES].find((s) => s.id === name) || SECTIONS[0];
+  let item = rest.join('/');
+  try { item = decodeURIComponent(item); } catch { /* оставляем как есть */ }
+  return { page, tab: page.parent ?? page.id, item };
 }

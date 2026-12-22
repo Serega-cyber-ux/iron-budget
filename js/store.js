@@ -1,12 +1,15 @@
 // Данные лежат в двух местах: localStorage и IndexedDB. При запуске берётся
 // самая свежая исправная копия. Перед заменой данных прежние сохраняются
-// в снимок, чтобы загрузку можно было отменить.
-import { SCHEMA, DataError, emptyData, upgrade } from './data.js';
+// в снимок, чтобы загрузку можно было отменить. Вместе с данными хранится
+// список последних правок: их можно отменить и после перезапуска.
+import { LISTS, SCHEMA, DataError, emptyData, upgrade, validateData } from './data.js';
 
 export const KEY = 'iron-budget:data';
 const BROKEN = 'iron-budget:broken';
 const DB = 'iron-budget';
 const KEEP_SNAPSHOTS = 5;
+const KEEP_UNDO = 20;
+const BACKUP_DAYS = 7;
 const IDB_WAIT = 3000; // IndexedDB на iOS иногда не отвечает: запуск её вечно не ждёт
 
 const within = (promise, ms) => new Promise((resolve, reject) => {
@@ -50,15 +53,62 @@ export function idbStorage(indexedDB) {
   };
 }
 
+// Что изменилось: было → стало для каждой записи
+function diff(before, after) {
+  const patches = [];
+  for (const list of LISTS) {
+    const old = new Map(before[list].map((x, at) => [x.id, { x, at }]));
+    const next = new Map(after[list].map((x, at) => [x.id, { x, at }]));
+    for (const id of new Set([...old.keys(), ...next.keys()])) {
+      const a = old.get(id);
+      const b = next.get(id);
+      if (a?.x !== b?.x) patches.push({ list, id, before: a?.x ?? null, after: b?.x ?? null, at: (a ?? b).at });
+    }
+  }
+  return patches;
+}
+
+function patch(data, patches, side) {
+  const next = { ...data };
+  for (const p of patches) {
+    const items = [...next[p.list]];
+    const at = items.findIndex((x) => x.id === p.id);
+    const value = p[side];
+    if (at >= 0) items.splice(at, 1, ...(value ? [value] : []));
+    else if (value) items.splice(p.at, 0, value);
+    next[p.list] = items;
+  }
+  return next;
+}
+
 export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_WAIT }) {
   let rev = 0;
   let data = emptyData();
+  let undoList = []; // последняя правка — в конце
+  let backup = null; // { at, rev } — когда и какие данные сохранены в файл
   let snapshots = [];
   let unread = false; // копию в IndexedDB прочитать не вышло, а другой нет
 
   function parse(text) {
     const saved = JSON.parse(text);
-    return { rev: saved.rev, data: upgrade(saved.schema, saved.data) };
+    return {
+      rev: saved.rev,
+      data: upgrade(saved.schema, saved.data),
+      undoList: saved.schema === SCHEMA && Array.isArray(saved.undo) ? saved.undo : [],
+      backup: saved.backup ?? null,
+    };
+  }
+
+  function adopt(saved) {
+    ({ rev, data, undoList, backup } = saved);
+  }
+
+  // Другая вкладка могла успеть сохранить более свежие данные
+  function catchUp() {
+    try {
+      const saved = parse(local.getItem(KEY));
+      if (saved.rev > rev) adopt(saved);
+    } catch { /* нет или не читается — остаёмся на своих */ }
   }
 
   // Возвращает 'ok', 'broken' (сохранённое испорчено) или 'unread' (хранилище не ответило)
@@ -79,14 +129,16 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     }
     // Испорченное не выбрасываем: откладываем, чтобы можно было восстановить
     if (bad.length) await within(idb.set(BROKEN, bad), idbWait).catch(() => {});
-    if (good.length) ({ rev, data } = good.reduce((a, b) => (b.rev > a.rev ? b : a)));
+    if (good.length) adopt(good.reduce((a, b) => (b.rev > a.rev ? b : a)));
     unread = !answered && good.length === 0;
     if (unread) return 'unread';
     return bad.length && !good.length ? 'broken' : 'ok';
   }
 
-  async function write(next) {
-    const text = JSON.stringify({ rev: rev + 1, schema: SCHEMA, data: next });
+  async function write(next, undo, saved = backup ?? { at: now().toISOString(), rev: 0 }) {
+    // Иначе можно затереть данные, которые просто не успели прочитаться
+    if (unread) throw new DataError('хранилище устройства не отвечает, закройте приложение и откройте снова');
+    const text = JSON.stringify({ rev: rev + 1, schema: SCHEMA, data: next, undo, backup: saved });
     let first = false;
     let second = false;
     try { local.setItem(KEY, text); first = true; } catch { /* место кончилось: будет копия в IndexedDB */ }
@@ -94,13 +146,29 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     if (!first && !second) throw new DataError('на устройстве не удалось сохранить данные');
     // Устаревшая копия не должна всплыть, если IndexedDB однажды не ответит
     if (!first) try { local.removeItem(KEY); } catch { /* хранилище недоступно */ }
-    rev += 1;
-    data = next;
+    adopt({ rev: rev + 1, data: next, undoList: undo, backup: saved });
+  }
+
+  // Правка: функция получает данные и возвращает изменённую копию
+  async function change(label, edit) {
+    catchUp();
+    const next = validateData(edit(data));
+    const patches = diff(data, next);
+    if (patches.length) await write(next, [...undoList, { label, patches }].slice(-KEEP_UNDO));
+  }
+
+  // Отменяет последнюю правку и возвращает её, чтобы можно было вернуть
+  async function undo() {
+    catchUp();
+    const last = undoList.at(-1);
+    if (!last) throw new DataError('отменять нечего');
+    await write(validateData(patch(data, last.patches, 'before')), undoList.slice(0, -1));
+    return last;
   }
 
   async function replace(next) {
-    // Иначе можно затереть данные, которые просто не успели прочитаться
     if (unread) throw new DataError('хранилище устройства не отвечает, закройте приложение и откройте снова');
+    catchUp();
     if (data.operations.length) {
       const kept = [{ savedAt: now().toISOString(), schema: SCHEMA, data }, ...snapshots].slice(0, KEEP_SNAPSHOTS);
       try {
@@ -110,12 +178,23 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
       }
       snapshots = kept;
     }
-    await write(next);
+    await write(next, [], { at: now().toISOString(), rev: rev + 1 });
   }
 
   return {
     load,
     replace,
+    change,
+    undo,
+    redo: (entry) => change(entry.label, (current) => patch(current, entry.patches, 'after')),
+    get lastChange() { return undoList.at(-1)?.label ?? null; },
+    // Файл с копией сохранён
+    markBackup: () => write(data, undoList, { at: now().toISOString(), rev: rev + 1 }),
+    // Есть правки, которых нет в файле, и файл старше недели
+    get backupDue() {
+      return Boolean(backup) && data.operations.length > 0 && rev > backup.rev
+        && now() - new Date(backup.at) > BACKUP_DAYS * 86400000;
+    },
     get data() { return data; },
     get previous() { return snapshots[0] ?? null; },
     async restorePrevious() {

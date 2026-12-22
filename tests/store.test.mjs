@@ -1,7 +1,9 @@
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { KEY, createStore } from '../js/store.js';
 import { SCHEMA, emptyData } from '../js/data.js';
+import { put, remove } from '../js/edit.js';
 import { sample } from './sample.mjs';
 
 function device() {
@@ -22,8 +24,8 @@ function device() {
       if (dev.idbHangs) return new Promise(() => {});
       return dev.idbDown ? Promise.reject(new Error('нет базы')) : Promise.resolve();
     },
-    async start() {
-      const store = createStore({ ...dev, idbWait: 20 });
+    async start(now) {
+      const store = createStore({ ...dev, idbWait: 20, ...(now && { now }) });
       return { store, status: await store.load() };
     },
   };
@@ -118,4 +120,81 @@ test('испорченные данные откладываются, а не в
   assert.equal((await dev.start()).status, 'broken');
   assert.deepEqual(dev.db.get('iron-budget:broken'), ['мусор']);
   assert.equal(dev.ls.get(KEY), 'мусор');
+});
+
+test('правки отменяются по одной, порядок записей восстанавливается', async () => {
+  const dev = device();
+  const { store } = await dev.start();
+  await store.replace(sample());
+  const [, second] = sample().operations;
+  await store.change('удаление', remove('operations', '2'));
+  await store.change('правка', put('operations', { ...sample().operations[2], note: 'новое' }));
+  await store.change('счёт', put('accounts', { ...sample().accounts[0], id: 'a2', name: 'Карта' }));
+
+  const again = (await dev.start()).store; // отмена работает и после перезапуска
+  assert.equal(again.lastChange, 'счёт');
+  await again.undo();
+  await again.undo();
+  const entry = await again.undo();
+  assert.deepEqual(again.data, sample());
+  assert.equal(again.lastChange, null);
+  await assert.rejects(again.undo(), /отменять нечего/);
+
+  await again.redo(entry);
+  assert.ok(!again.data.operations.some((o) => o.id === second.id));
+  await again.undo();
+  assert.deepEqual(again.data, sample());
+});
+
+test('неверная правка не сохраняется', async () => {
+  const { store } = await device().start();
+  await store.replace(sample());
+  await assert.rejects(store.change('счёт с операциями', remove('accounts', 'a1')));
+  assert.deepEqual(store.data, sample());
+  assert.equal(store.lastChange, null);
+});
+
+test('список отмены не растёт бесконечно', async () => {
+  const { store } = await device().start();
+  await store.replace(sample());
+  for (let i = 0; i < 30; i += 1) await store.change(`${i}`, put('accounts', { ...sample().accounts[0], name: `${i}` }));
+  let count = 0;
+  while (store.lastChange) { await store.undo(); count += 1; }
+  assert.equal(count, 20);
+});
+
+test('правка из другой вкладки не затирается', async () => {
+  const dev = device();
+  const a = (await dev.start()).store;
+  await a.replace(sample());
+  const b = (await dev.start()).store;
+  await a.change('a', remove('operations', '1'));
+  await b.change('b', remove('operations', '2'));
+  assert.deepEqual(b.data.operations.map((o) => o.id), ['3', '4', '5']);
+});
+
+test('данные версии 0.2.0 на устройстве читаются', async () => {
+  const dev = device();
+  const old = JSON.parse(await readFile(new URL('fixtures/backup-v1.json', import.meta.url), 'utf8'));
+  dev.ls.set(KEY, JSON.stringify({ rev: 7, schema: 1, data: old.data }));
+  const { store, status } = await dev.start();
+  assert.equal(status, 'ok');
+  assert.deepEqual(store.data, sample());
+  await store.change('правка', remove('operations', '1'));
+  await store.undo();
+  assert.deepEqual((await dev.start()).store.data, sample());
+});
+
+test('напоминание о копии: через неделю и только если есть новые записи', async () => {
+  let day = 1;
+  const { store } = await device().start(() => new Date(Date.UTC(2026, 11, day)));
+  await store.replace(sample());
+  day = 20;
+  assert.equal(store.backupDue, false, 'в файле всё уже есть');
+  await store.change('правка', remove('operations', '1'));
+  assert.equal(store.backupDue, true);
+  await store.markBackup();
+  assert.equal(store.backupDue, false);
+  await store.change('правка', remove('operations', '2'));
+  assert.equal(store.backupDue, false, 'неделя не прошла');
 });

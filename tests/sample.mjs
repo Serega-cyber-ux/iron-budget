@@ -1,15 +1,15 @@
 // Выдуманные данные для тестов.
 const op = (id, type, date, amount, categoryId, rest = {}) => ({
-  id, type, date, amount, currency: 'UAH', base: amount, accountId: 'a1', categoryId, note: '', ...rest,
+  id, type, date, amount, currency: 'UAH', base: amount, accountId: 'a1', categoryId, toAccountId: null, note: '', ...rest,
 });
 
 export const sample = () => ({
-  accounts: [{ id: 'a1', name: 'Общий', currency: 'UAH' }],
+  accounts: [{ id: 'a1', name: 'Общий', currency: 'UAH', start: 0, archived: false }],
   categories: [
-    { id: 'food', type: 'expense', name: 'Еда', limit: 100000 },
-    { id: 'fun', type: 'expense', name: 'Кино', limit: 10000 },
-    { id: 'other', type: 'expense', name: 'Другое', limit: null },
-    { id: 'pay', type: 'income', name: 'Зарплата', limit: null },
+    { id: 'food', type: 'expense', name: 'Еда', limit: 100000, archived: false },
+    { id: 'fun', type: 'expense', name: 'Кино', limit: 10000, archived: false },
+    { id: 'other', type: 'expense', name: 'Другое', limit: null, archived: false },
+    { id: 'pay', type: 'income', name: 'Зарплата', limit: null, archived: false },
   ],
   operations: [
     op('1', 'income', '2026-11-30', 500000, 'pay'),

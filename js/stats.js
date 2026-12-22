@@ -5,8 +5,21 @@ const sum = (ops) => ops.reduce((total, o) => total + o.base, 0);
 export function totals(ops) {
   const income = sum(ops.filter((o) => o.type === 'income'));
   const expense = sum(ops.filter((o) => o.type === 'expense'));
-  return { income, expense, balance: income - expense };
+  return { income, expense };
 }
+
+// Остаток на каждом счёте: начальный плюс все операции
+export function accountBalances(data) {
+  const left = new Map(data.accounts.map((a) => [a.id, a.start]));
+  const add = (id, value) => left.set(id, left.get(id) + value);
+  for (const o of data.operations) {
+    add(o.accountId, o.type === 'income' ? o.base : -o.base);
+    if (o.type === 'transfer') add(o.toAccountId, o.base);
+  }
+  return left;
+}
+
+export const balance = (data) => [...accountBalances(data).values()].reduce((a, b) => a + b, 0);
 
 export const inMonth = (data, month) => data.operations.filter((o) => monthOf(o.date) === month);
 
@@ -40,5 +53,5 @@ export function byDay(ops) {
 
 export function summary(data) {
   const dates = data.operations.map((o) => o.date).sort();
-  return { count: dates.length, from: dates[0], to: dates.at(-1), balance: totals(data.operations).balance };
+  return { count: dates.length, from: dates[0], to: dates.at(-1), balance: balance(data) };
 }
