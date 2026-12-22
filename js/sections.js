@@ -1,0 +1,37 @@
+// Разделы и их порядок в панели.
+export const SECTIONS = [
+  {
+    id: 'overview',
+    title: 'Обзор',
+    icon: 'M3 11 12 4l9 7M5 10v10h14V10',
+    empty: 'Здесь будут остатки на счетах и траты за месяц.',
+  },
+  {
+    id: 'operations',
+    title: 'Операции',
+    icon: 'M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4',
+    empty: 'Здесь будут доходы, расходы и переводы.',
+  },
+  {
+    id: 'budget',
+    title: 'Бюджет',
+    icon: 'M12 3a9 9 0 1 0 9 9h-9zM16 3.5A9 9 0 0 1 20.5 8H16z',
+    empty: 'Здесь будут лимиты по категориям и сумма, которую можно тратить в день.',
+  },
+  {
+    id: 'goals',
+    title: 'Цели',
+    icon: 'M5 21V4h13l-3 4.5L18 13H5',
+    empty: 'Здесь будут накопления, долги и регулярные платежи.',
+  },
+  {
+    id: 'more',
+    title: 'Ещё',
+    icon: 'M4 7h16M4 12h16M4 17h16',
+  },
+];
+
+export function sectionFromHash(hash) {
+  const id = String(hash || '').replace(/^#/, '');
+  return SECTIONS.find((s) => s.id === id) || SECTIONS[0];
+}
