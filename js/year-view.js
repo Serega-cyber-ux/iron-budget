@@ -1,6 +1,6 @@
 // Страница «Год»: месяцы, сравнение с прошлым годом и куда уходят деньги.
 import { el, icon } from './shell.js';
-import { beside, card, fact, scale, text, tile, uiTile } from './ui.js';
+import { beside, card, fact, scale, text, tile, tileSum, uiTile } from './ui.js';
 import { select } from './forms.js';
 import { monthChart } from './chart.js';
 import { MONTHS, monthOf, shortDay } from './dates.js';
@@ -32,6 +32,7 @@ export function yearPage(doc, state, actions) {
   const named = (t) => data.categories.filter((c) => c.type === t && used.has(c.id)).map((c) => [c.id, c.name]);
   const chosen = state.year.month ?? (facts.partial ? monthOf(today).slice(5) - 1 : Math.max(0, values.indexOf(Math.max(...values))));
   const { whole } = facts;
+  const ahead = whole.income !== facts.now.income || whole.expense !== facts.now.expense ? ' Суммы года — вместе с записями на будущее, сравнение — без них.' : '';
   const shift = (x) => el(doc, 'li', {}, el(doc, 'div', { class: 'op' }, tile(doc, x.category),
     el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, x.category.name), el(doc, 'small', {}, `${formatMoney(x.before)} → ${formatMoney(x.now)}`)),
     el(doc, 'div', { class: 'amount' }, formatMoney(x.by, 'UAH', { plus: true }))));
@@ -39,11 +40,11 @@ export function yearPage(doc, state, actions) {
   return [
     head,
     el(doc, 'div', { class: 'tiles' },
-      el(doc, 'section', { class: 'card' }, uiTile(doc, 'down'), el(doc, 'h2', {}, 'Доход'), el(doc, 'p', { class: 'sum', id: 'year-income' }, formatMoney(whole.income)), facts.hasPast ? compare(doc, facts.now.income, facts.before.income) : null),
-      el(doc, 'section', { class: 'card' }, uiTile(doc, 'up'), el(doc, 'h2', {}, 'Расход'), el(doc, 'p', { class: 'sum', id: 'year-expense' }, formatMoney(whole.expense)), facts.hasPast ? compare(doc, facts.now.expense, facts.before.expense) : null)),
+      el(doc, 'section', { class: 'card' }, uiTile(doc, 'down'), el(doc, 'h2', {}, 'Доход'), tileSum(doc, 'year-income', whole.income), facts.hasPast ? compare(doc, facts.now.income, facts.before.income) : null),
+      el(doc, 'section', { class: 'card' }, uiTile(doc, 'up'), el(doc, 'h2', {}, 'Расход'), tileSum(doc, 'year-expense', whole.expense), facts.hasPast ? compare(doc, facts.now.expense, facts.before.expense) : null)),
     el(doc, 'p', { class: 'hint', id: 'year-versus' }, facts.hasPast
-      ? `«Было» — это ${facts.past} год${facts.partial ? `, с 1 января по ${shortDay(today)}` : ''}.`
-      : 'Сравнение появится, когда будут записи за прошлый год.'),
+      ? `«Было» — это ${facts.past} год${facts.partial ? `, с 1 января по ${shortDay(today)}` : ''}.${ahead}`
+      : `Сравнение появится, когда будут записи за прошлый год.${ahead}`),
     card(doc, 'По месяцам',
       select(doc, choice, 'what', 'Что показать', [['expense', 'Все расходы'], ['income', 'Все доходы'], ...named('expense'), ...named('income')], () => actions.onYear({ what: choice.what })),
       ...monthChart(doc, { values, before: past, year, chosen, choose: actions.onYearMonth }),

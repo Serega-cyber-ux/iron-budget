@@ -22,7 +22,7 @@ import { setting, visible } from './settings.js';
 import { arrangeForm, ratesForm } from './personal-view.js';
 import { lockPage } from './lock-view.js';
 import { syncPage } from './sync-view.js';
-import { beside, button, card, fact, linkButton, ring, scale, text, tile, uiTile } from './ui.js';
+import { beside, button, card, fact, linkButton, ring, scale, text, tile, tileSum, uiTile } from './ui.js';
 import { debtForm, dueCard, goalForm, goalsCard, paymentForm, plans } from './plans-view.js';
 import { accountForm, accountList, categoryForm, categoryList, limitsForm, operationForm, quickBar, select, TYPES } from './forms.js';
 
@@ -72,6 +72,13 @@ function change(doc, now, before, id) {
   return el(doc, 'small', { id }, `${sign}${Math.abs(percent)}% · было ${formatMoney(before)}`);
 }
 
+// Записи с будущей датой уже учтены в остатке — показываем и сегодняшний
+function balanceNow(doc, data, today) {
+  const past = data.operations.filter((o) => o.date <= today);
+  if (past.length === data.operations.length) return null;
+  return el(doc, 'p', { class: 'hint', id: 'balance-now' }, `Сейчас ${formatMoney(balance({ ...data, operations: past }))}. Выше — вместе с записями на будущее.`);
+}
+
 function overview(doc, state, actions, section) {
   const none = nothing(doc, state, section);
   if (none) return [quickBar(doc, state, actions), templatesCard(doc, state, actions), dueCard(doc, state, actions), none];
@@ -99,15 +106,15 @@ function overview(doc, state, actions, section) {
     ? lower(monthLabel(versus.previous))
     : `1–${versus.last} ${shortDay(`${versus.previous}-01`).split(' ')[1]}`;
   const blocks = {
-    balance: () => el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), accounts(doc, data), rateNote(doc, data)),
+    balance: () => el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), balanceNow(doc, data, today), accounts(doc, data), rateNote(doc, data)),
     quick: () => quickBar(doc, state, actions),
     templates: () => templatesCard(doc, state, actions),
     due: () => dueCard(doc, state, actions),
     month: () => [
       monthSwitch(doc, state, actions),
       el(doc, 'div', { class: 'tiles' },
-        el(doc, 'section', { class: 'card' }, uiTile(doc, 'down'), el(doc, 'h2', {}, 'Доход'), el(doc, 'p', { class: 'sum', id: 'income' }, formatMoney(now.income)), change(doc, thisTime.income, lastTime.income, 'income-change')),
-        el(doc, 'section', { class: 'card' }, uiTile(doc, 'up'), el(doc, 'h2', {}, 'Расход'), el(doc, 'p', { class: 'sum', id: 'expense' }, formatMoney(now.expense)), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
+        el(doc, 'section', { class: 'card' }, uiTile(doc, 'down'), el(doc, 'h2', {}, 'Доход'), tileSum(doc, 'income', now.income), change(doc, thisTime.income, lastTime.income, 'income-change')),
+        el(doc, 'section', { class: 'card' }, uiTile(doc, 'up'), el(doc, 'h2', {}, 'Расход'), tileSum(doc, 'expense', now.expense), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
       el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`),
       isOn(data, 'year') ? linkButton(doc, 'Статистика за год', '#year', 'plain') : null,
     ],

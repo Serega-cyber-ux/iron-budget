@@ -5,12 +5,15 @@ import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 
+// На Windows пути с обратной чертой: по таким адресам телефон файлов не найдёт
+export const webPath = (dir, name, base) => `${dir}/${name}`.slice(base.length).replace(/[\\/]+/g, '/');
+
 export async function buildRelease() {
   const paths = ['index.html', 'manifest.webmanifest'];
   for (const dir of ['css', 'icons', 'js']) {
     const entries = await readdir(new URL(`${dir}/`, root), { recursive: true, withFileTypes: true });
     for (const e of entries) {
-      if (e.isFile()) paths.push(`${e.parentPath}/${e.name}`.slice(fileURLToPath(root).length).replace(/\/+/g, '/'));
+      if (e.isFile()) paths.push(webPath(e.parentPath, e.name, fileURLToPath(root)));
     }
   }
   const sha = (data) => createHash('sha256').update(data).digest('hex');

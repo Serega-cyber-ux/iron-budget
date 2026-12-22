@@ -5,6 +5,7 @@ import { addDays, nextDate } from '../js/dates.js';
 import { FormError, plansWith, put } from '../js/edit.js';
 import { DataError, fromBackup, validateData } from '../js/data.js';
 import { balance } from '../js/stats.js';
+import { repayOperation } from '../js/plans.js';
 import {
   addToGoal, buildDebt, buildGoal, buildPayment, buildRepay, debtDraft, debtLeft, debtTotals, duePayments,
   goalDraft, goalState, paymentDraft, recordPayment, skipPayment, soonPayments,
@@ -94,4 +95,18 @@ test('испорченные планы не принимаются, счёт с
   for (const rest of [{ every: 'day' }, { day: 32 }, { amount: 0 }, { categoryId: 'pay' }, { accountId: 'x' }, { next: '2026-02-30' }]) {
     assert.throws(() => validateData(put('payments', { ...data.payments[0], ...rest })(data)), DataError, JSON.stringify(rest));
   }
+});
+
+test('возврат помнит свою операцию; у старых возвратов она находится по описанию', () => {
+  const debt = { id: 'd', direction: 'owe', name: 'Оля', amount: 1000, date: null, note: '', repaid: [] };
+  const data = { ...sample(), debts: [debt] };
+  const { edit } = buildRepay(data, { amount: '4', date: '2026-12-20', accountId: 'a1', categoryId: 'other' }, debt, 'r', 'op');
+  const next = validateData(edit(data));
+  const [part] = next.debts[0].repaid;
+  assert.equal(repayOperation(next, next.debts[0], part).id, 'op');
+  const old = { id: 'r', date: part.date, amount: part.amount };
+  assert.equal(repayOperation(next, next.debts[0], old).id, 'op');
+  assert.equal(repayOperation(next, next.debts[0], { ...old, amount: 5 }), null);
+  const twice = { ...next, operations: [...next.operations, { ...next.operations.at(-1), id: 'op2' }] };
+  assert.equal(repayOperation(twice, next.debts[0], old), null, 'две похожие — не угадываем');
 });

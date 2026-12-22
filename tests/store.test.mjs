@@ -217,3 +217,43 @@ test('перед загрузкой файла сохраняются и дан�
   await store.replace(sample());
   assert.deepEqual(store.previous.data.goals, [goal]);
 });
+
+// Замок браузера, общий для вкладок
+function sharedLocks() {
+  let tail = Promise.resolve();
+  return { request: (name, options, task) => { const r = tail.then(() => task({ name })); tail = r.catch(() => {}); return r; } };
+}
+const goal = (id) => ({ id, name: id, target: 100, saved: 0, accountId: null, date: null });
+
+test('две вкладки сохраняют одновременно — остаются обе записи', async () => {
+  const dev = device();
+  const one = sharedLocks();
+  dev.locks = () => one;
+  const { gate, ls } = dev;
+  dev.gate = async () => { await new Promise((r) => { setTimeout(r, 5); }); return gate(); };
+  // Вкладка видит запись соседней не сразу
+  const tabs = [new Map(), new Map()];
+  const open = async (i) => {
+    const local = {
+      getItem: (k) => tabs[i].get(k) ?? null,
+      setItem: (k, v) => { tabs[i].set(k, v); ls.set(k, v); setTimeout(() => tabs[1 - i].set(k, v), 1); },
+      removeItem: (k) => tabs[i].delete(k),
+    };
+    const store = createStore({ ...dev, local, idbWait: 50 });
+    await store.load();
+    return store;
+  };
+  const [a, b] = [await open(0), await open(1)];
+  await Promise.all([a.change('1', put('goals', goal('1'))), b.change('2', put('goals', goal('2')))]);
+  assert.deepEqual((await dev.start()).store.data.goals.map((g) => g.id), ['1', '2']);
+});
+
+test('замок не отпускают (вкладка заснула) — сохраняем и без него', async () => {
+  const dev = device();
+  dev.locks = () => ({ request: (name, { signal }) => new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); }) });
+  const awake = setTimeout(() => {}, 5000); // срок ожидания сам не держит процесс
+  const { store } = await dev.start();
+  await store.change('1', put('goals', goal('1')));
+  clearTimeout(awake);
+  assert.equal(store.data.goals.length, 1);
+});

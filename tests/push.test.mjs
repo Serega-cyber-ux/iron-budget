@@ -220,6 +220,8 @@ async function click(id, action = '', open = []) {
 test('нажатие на уведомление: открыть раздел, остановить повторы, отложить на час', async () => {
   assert.deepEqual(await click('plan@2026-12-24-0'), ['close', '/done plan@2026-12-24-0', 'https://site/app/#goals']);
   assert.deepEqual(await click('daily@2026-12-24'), ['close', '/done daily@2026-12-24', 'https://site/app/#add']);
+  assert.equal((await click('limit@2026-12-24')).at(-1), 'https://site/app/#budget');
+  assert.equal((await click('later:month@2027-01-01')).at(-1), 'https://site/app/#overview');
   assert.deepEqual(await click('plan@1', 'later'), ['close', '/done plan@1', '/snooze later:plan@1']);
   const seen = [];
   assert.deepEqual(await click('plan@1', '', [{ postMessage: (m) => seen.push(m.page), focus: async () => seen.push('focus') }]), ['close', '/done plan@1']);

@@ -13,6 +13,7 @@ const KEEP_SNAPSHOTS = 5;
 const KEEP_UNDO = 20;
 const BACKUP_DAYS = 7;
 const MANY = 10;
+const LOCK_WAIT = 1500;
 const IDB_WAIT = 3000; // IndexedDB на iOS иногда не отвечает: запуск её вечно не ждёт
 
 const within = (promise, ms) => new Promise((resolve, reject) => {
@@ -84,7 +85,7 @@ function patch(data, patches, side) {
   return next;
 }
 
-export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_WAIT }) {
+export function createStore({ local, idb, locks, now = () => new Date(), idbWait = IDB_WAIT }) {
   let rev = 0;
   let data = emptyData();
   let undoList = []; // последняя правка — в конце
@@ -224,10 +225,23 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     return patches.length > 0;
   }
 
+  // Две вкладки тоже пишут по очереди. Уснувшая вкладка может не отпустить замок — ждём недолго
+  async function alone(task) {
+    const shared = locks?.();
+    if (!shared) return task();
+    let started = false;
+    try {
+      return await shared.request('iron-budget-data', { signal: AbortSignal.timeout(LOCK_WAIT) }, () => { started = true; return task(); });
+    } catch (e) {
+      if (started) throw e;
+      return task();
+    }
+  }
+
   // Записи идут по очереди: две одновременные не должны затереть друг друга
   let tail = Promise.resolve();
   const inTurn = (task) => (...args) => {
-    const result = tail.then(() => task(...args));
+    const result = tail.then(() => alone(() => task(...args)));
     tail = result.catch(() => {});
     return result;
   };

@@ -73,6 +73,16 @@ test('долг: вернуть частями с записью в операц�
   await tab(page, 'goals');
   await go(page, /Мама/);
   await page.locator('.back-row').getByRole('button', { name: 'Удалить' }).click();
+  await page.getByText('записан и в операции').waitFor();
+  await click(page, 'Только возврат');
   await page.getByText('Я должен 350').waitFor();
   assert.equal(await balance(page), '4 000 ₴', 'операция осталась');
+  await tab(page, 'more');
+  await page.locator('#content').getByRole('button', { name: 'Отменить' }).click();
+  await tab(page, 'goals');
+  await go(page, /Мама/);
+  await page.locator('.back-row').getByRole('button', { name: 'Удалить' }).click();
+  await click(page, 'Удалить и операцию');
+  await page.getByText('Я должен 350').waitFor();
+  assert.equal(await balance(page), '4 126,55 ₴');
 });
