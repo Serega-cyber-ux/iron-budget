@@ -208,6 +208,9 @@ function guess(data, words, type) {
   return null;
 }
 
+// Для выписки: категория по описанию операции
+export const guessCategory = (data, text, type) => guess(data, split(text), type)?.category ?? null;
+
 // --- Всё вместе ---
 
 const TRANSFER = /^(перевод|перевел|перевела|перевести|перекинул|перекинула|переказ)$/;

@@ -58,6 +58,7 @@ const PAGES = [
   { id: 'templates', title: 'Шаблоны', parent: 'more', back: 'more', needs: ['templates'] },
   { id: 'template', title: 'Шаблон', parent: 'more', back: 'templates', needs: ['templates'] },
   { id: 'order-templates', title: 'Порядок шаблонов', parent: 'more', back: 'templates', arrange: 'templates', needs: ['templates'] },
+  { id: 'bank', title: 'monobank', parent: 'more', back: 'more', needs: ['bank'] },
   { id: 'rates', title: 'Курсы валют', parent: 'more', back: 'more' },
   { id: 'look', title: 'Оформление', parent: 'more', back: 'more' },
   { id: 'order-overview', title: 'Главный экран', parent: 'more', back: 'more', arrange: 'overview' },

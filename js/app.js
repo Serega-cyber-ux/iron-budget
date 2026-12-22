@@ -14,6 +14,7 @@ import { parseQuick } from './quick.js';
 import { buildTemplate, draftLike, templateDraft, templatesOf, useTemplate } from './templates.js';
 import { arrangeItems } from './personal-view.js';
 import { START_KEY, buildStart, nextStep, startDraft } from './start-view.js';
+import { applyReview, bankAccount, closeGap, decode, readStatement, review } from './bank.js';
 import { createLock } from './lock.js';
 import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
 import { MIN_PASSWORD, seal, unseal } from './sync.js';
@@ -48,6 +49,7 @@ const view = {
   pending: null,
   message: null, // { text, action, run }
   filter: noFilter(), // поиск и фильтры в «Операциях»
+  bank: { plan: null }, // просмотр выписки перед записью
   quick: { text: '', error: '' }, // строка быстрого ввода
   drafts: {}, // незаконченный ввод по адресу страницы
   busy: false,
@@ -268,6 +270,12 @@ function limitNews(o) {
   const x = isOn(store.data, 'budget') && o.type === 'expense' && limits(store.data, inMonth(store.data, monthOf(o.date))).find((l) => l.category.id === o.categoryId);
   if (!x || limitState(x) === 'ok') return '';
   return x.left < 0 ? `. ⚠ Лимит превышен на ${formatMoney(-x.left)}` : `. ⚠ До лимита ${formatMoney(x.left)}`;
+}
+
+// Сверяет загруженное с записями и показывает перед сохранением
+function showBank(items, currency, accountId = bankAccount(store.data, currency)) {
+  if (!accountId) throw new DataError(`нет счёта в валюте ${currency}. Создайте его в «Ещё» → «Счета»`);
+  view.bank = { items, currency, accountId, fix: false, plan: review(shown(), store.changes, items, accountId) };
 }
 
 // Заполненная форма новой операции
@@ -673,6 +681,39 @@ const actions = {
   onFile: (file) => file && run(async () => {
     view.pending = null;
     view.pending = readBackup(await file.text());
+  }),
+  onBankFile: (file) => file && run(async () => {
+    const { currency, items } = readStatement(decode(new Uint8Array(await file.arrayBuffer())));
+    if (!items.length) throw new DataError('в выписке нет операций');
+    showBank(items, currency);
+  }),
+  onBankAccount: () => run(() => { showBank(view.bank.items, view.bank.currency, view.bank.accountId); }),
+  // Та же категория — всем строкам с таким же описанием
+  onBankCategory(row) {
+    for (const r of view.bank.plan.rows) {
+      if (r.operation.type === row.operation.type && r.operation.note === row.operation.note) Object.assign(r, { sure: true }).operation.categoryId = row.operation.categoryId;
+    }
+    render();
+  },
+  onBankDraw(focusId) {
+    render();
+    document.getElementById(focusId)?.focus({ preventScroll: true });
+  },
+  onBankCancel: () => run(() => { view.bank = { plan: null }; }),
+  onBankSave: () => run(async () => {
+    const { plan, fix } = view.bank;
+    const count = plan.rows.filter((r) => r.take).length;
+    const message = await change(`Из monobank добавлено операций: ${count}`, (data) => {
+      const known = new Set(data.operations.map((o) => o.id));
+      const next = applyReview(data, { rows: plan.rows.filter((r) => !known.has(r.operation.id)) });
+      return fix ? closeGap(next, plan) : next;
+    }, count ? 'operations' : 'bank');
+    view.bank = { plan: null };
+    if (count) {
+      view.month = monthOf(plan.rows.findLast((r) => r.take).operation.date);
+      view.filter = noFilter();
+    }
+    return message;
   }),
   onCancel: () => run(() => { view.pending = null; }),
   onImport: () => run(async () => {

@@ -1,5 +1,6 @@
 import { lookPage } from './look-view.js';
 import { templateForm, templateList, templatesCard } from './templates-view.js';
+import { bankPage } from './bank-view.js';
 import { startPage } from './start-view.js';
 import { pushPage } from './push-view.js';
 import { featuresPage } from './features-view.js';
@@ -303,6 +304,7 @@ function more(doc, state, actions) {
       ['accounts', 'Счета', 'accounts'],
       ['categories', 'Категории', 'categories'],
       isOn(data, 'templates') ? ['templates', 'Шаблоны', 'repeat'] : null,
+      isOn(data, 'bank') ? ['bank', 'monobank', 'bank'] : null,
       isOn(data, 'currency') ? ['rates', 'Курсы валют', 'rates'] : null,
     ])),
     card(doc, 'Под себя', menu([
@@ -330,6 +332,7 @@ function more(doc, state, actions) {
 
 const VIEWS = {
   start: startPage,
+  bank: bankPage,
   push: pushPage,
   overview, operations, budget, more,
   goals: plans,
