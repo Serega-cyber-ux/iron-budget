@@ -44,4 +44,5 @@ export const active = (data) => ({
   ...data,
   payments: isOn(data, 'payments') ? data.payments : [],
   debts: isOn(data, 'debts') ? data.debts : [],
+  categories: isOn(data, 'budget') ? data.categories : data.categories.map((c) => ({ ...c, limit: null })),
 });

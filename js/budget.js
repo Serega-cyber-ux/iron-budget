@@ -2,7 +2,7 @@
 import { dayOf, daysIn, monthOf, previousMonth } from './dates.js';
 import { balance, byCategory, inMonth, limits } from './stats.js';
 
-const NEAR = 0.8; // с какой доли лимит «почти исчерпан»
+export const NEAR = 0.8; // с какой доли лимит «почти исчерпан»
 const STEP = 5000; // подсказка лимита — вверх до 50 ₴
 const HRYVNIA = 100;
 

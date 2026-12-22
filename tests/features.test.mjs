@@ -48,7 +48,7 @@ test('напоминания выключенной функции не прих
     payments: [{ id: 'p', type: 'expense', name: 'Интернет', amount: 1, accountId: 'a1', categoryId: 'other', every: 'year', next: '2026-12-24', day: 24, archived: false }],
     debts: [{ id: 'd', direction: 'owe', name: 'Оля', amount: 5, date: '2026-12-25', note: '', repaid: [] }],
   };
-  const titles = (...off) => reminders(active({ ...without(...off), ...plans }), { ...REMIND, before: '0' }, new Date(2026, 11, 21, 10)).map((r) => r.title);
+  const titles = (...off) => reminders(active({ ...without(...off), ...plans }), { ...REMIND, monthly: 'off', before: '0' }, new Date(2026, 11, 21, 10)).map((r) => r.title);
   assert.deepEqual(titles(), ['Сегодня платёж: Интернет', 'Сегодня вернуть долг: Оля']);
   assert.deepEqual(titles('payments'), ['Сегодня вернуть долг: Оля']);
   assert.deepEqual(titles('debts'), ['Сегодня платёж: Интернет']);
@@ -59,4 +59,12 @@ test('без валют их не предлагаем, но запись в в�
   assert.ok(usesCurrency(rates(sample()), { currency: 'UAH' }));
   assert.ok(!usesCurrency(rates(without('currency')), { currency: 'UAH' }));
   assert.ok(usesCurrency(rates(without('currency')), { currency: 'USD' }));
+});
+
+test('бюджет выключен — о лимитах не напоминаем', () => {
+  const data = sample();
+  data.operations.push({ ...data.operations[1], id: 'big', date: '2026-12-21', amount: 95000, base: 95000 });
+  const titles = (d) => reminders(active(d), { ...REMIND, monthly: 'off' }, new Date(2026, 11, 21, 22)).map((r) => r.title);
+  assert.equal(titles(data).length, 1);
+  assert.deepEqual(titles(putSetting('features', { off: ['budget'] })(data)), []);
 });
