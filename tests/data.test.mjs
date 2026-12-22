@@ -1,9 +1,10 @@
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DataError, SCHEMA, emptyData, fromBackup, toBackup, upgrade, validateData } from '../js/data.js';
 import { formatMoney } from '../js/money.js';
 import { dayLabel, isDate, monthLabel, toDate } from '../js/dates.js';
-import { byCategory, byDay, inMonth, limits, months, totals } from '../js/stats.js';
+import { accountBalances, balance, byCategory, byDay, inMonth, limits, months, totals } from '../js/stats.js';
 import { renderSection } from '../js/views.js';
 import { SECTIONS } from '../js/sections.js';
 import { doc, node } from './dom.mjs';
@@ -58,6 +59,9 @@ test('чужой, новый и испорченный файл не прини�
     'доход в категории расхода': (d) => { d.operations[0].categoryId = 'food'; },
     'нет счёта': (d) => { d.operations[0].accountId = 'x'; },
     'неизвестная валюта': (d) => { d.operations[0].currency = 'toString'; },
+    'перевод на тот же счёт': (d) => { Object.assign(d.operations[0], { type: 'transfer', categoryId: null, toAccountId: 'a1' }); },
+    'дробный начальный остаток': (d) => { d.accounts[0].start = 0.5; },
+    'пустая запись': (d) => { d.operations[0] = null; },
     'нет списка': (d) => { delete d.categories; },
   };
   for (const [name, spoil] of Object.entries(breaks)) {
@@ -69,7 +73,7 @@ test('чужой, новый и испорченный файл не прини�
 
 test('отчёты считаются по сумме в гривне', () => {
   const data = sample();
-  assert.deepEqual(totals(data.operations), { income: 500000, expense: 87345, balance: 412655 });
+  assert.deepEqual(totals(data.operations), { income: 500000, expense: 87345 });
   const ops = inMonth(data, '2026-12');
   assert.deepEqual(byCategory(data, ops, 'expense').map((x) => [x.category.id, x.total]), [['other', 50000], ['fun', 25000], ['food', 12345]]);
   assert.deepEqual(limits(data, ops).map((x) => [x.category.id, x.left]), [['food', 87655], ['fun', -15000]]);
@@ -78,7 +82,7 @@ test('отчёты считаются по сумме в гривне', () => {
 });
 
 test('разделы показывают данные, комментарий остаётся текстом', () => {
-  const state = { offline: { supported: true, version: null }, data: sample(), previous: null, pending: null, message: '', month: '2026-12', today: '2026-12-21' };
+  const state = { offline: { supported: true, version: null }, data: sample(), previous: null, pending: null, month: '2026-12', today: '2026-12-21' };
   const show = (id) => {
     const content = node();
     renderSection(doc, content, SECTIONS.find((s) => s.id === id), state, {});
@@ -90,4 +94,22 @@ test('разделы показывают данные, комментарий �
   assert.match(list, /−10 €в отчётах 500 ₴/);
   assert.match(list, /без суммы/);
   assert.match(show('budget'), /Превышен на 150 ₴/);
+});
+
+test('копия первой версии приложения открывается без потерь', async () => {
+  const old = await readFile(new URL('fixtures/backup-v1.json', import.meta.url), 'utf8');
+  assert.equal(JSON.parse(old).schema, 1);
+  assert.deepEqual(fromBackup(old), sample());
+});
+
+test('перевод меняет остатки счетов, но не доход и расход', () => {
+  const data = sample();
+  data.accounts.push({ id: 'a2', name: 'Накопления', currency: 'UAH', start: 1000, archived: false });
+  const before = totals(data.operations);
+  const all = balance(data);
+  data.operations.push({ id: 't', type: 'transfer', date: '2026-12-05', amount: 20000, currency: 'UAH', base: 20000, accountId: 'a1', toAccountId: 'a2', categoryId: null, note: '' });
+  validateData(data);
+  assert.deepEqual(totals(data.operations), before);
+  assert.equal(balance(data), all);
+  assert.deepEqual([...accountBalances(data)], [['a1', 392655], ['a2', 21000]]);
 });

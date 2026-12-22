@@ -1,11 +1,13 @@
 // Формат данных и резервной копии.
 //
 // data = {
-//   accounts:   [{ id, name, currency }],
-//   categories: [{ id, type, name, limit }],   limit — копейки в месяц или null
-//   operations: [{ id, type, date, amount, currency, base, accountId, categoryId, note }],
+//   accounts:   [{ id, name, currency, start, archived }],  start — остаток до первой операции
+//   categories: [{ id, type, name, limit, archived }],      limit — копейки в месяц или null
+//   operations: [{ id, type, date, amount, currency, base, accountId, categoryId, toAccountId, note }],
 // }
-// type — 'expense' | 'income'; amount — в валюте операции;
+// type — 'expense' | 'income' | 'transfer'; amount — в валюте операции;
+// у перевода нет categoryId, у дохода и расхода — toAccountId (там null).
+// archived — скрыто из выбора, но старые операции остаются.
 // base — та же сумма в гривне на момент записи, все отчёты считаются по ней.
 // Сумма 0 — «без суммы»: запись есть, а сколько — ещё не указано.
 //
@@ -14,8 +16,20 @@
 import { CURRENCIES } from './money.js';
 import { isDate } from './dates.js';
 
-export const SCHEMA = 1;
-const MIGRATIONS = {}; // { 1: (data) => данные в формате 2 }
+export const SCHEMA = 2;
+const MIGRATIONS = {
+  // 2: переводы между счетами, начальный остаток, скрытые счета и категории
+  1: (data) => {
+    validateLists(data);
+    return {
+      ...data,
+      accounts: data.accounts.map((a) => ({ ...a, start: 0, archived: false })),
+      categories: data.categories.map((c) => ({ ...c, archived: false })),
+      operations: data.operations.map((o) => ({ ...o, toAccountId: null })),
+    };
+  },
+};
+export const LISTS = ['accounts', 'categories', 'operations'];
 const TYPES = ['expense', 'income'];
 
 const DEFAULT_EXPENSES = ['Еда', 'Транспорт', 'Дом', 'Связь', 'Здоровье', 'Одежда', 'Учёба', 'Спорт', 'Развлечения', 'Подписки', 'Подарки', 'Другое'];
@@ -24,9 +38,9 @@ const DEFAULT_INCOMES = ['Зарплата', 'Подработка', 'Родны
 export class DataError extends Error {}
 
 export function emptyData() {
-  const make = (type, prefix) => (name, i) => ({ id: `${prefix}${i + 1}`, type, name, limit: null });
+  const make = (type, prefix) => (name, i) => ({ id: `${prefix}${i + 1}`, type, name, limit: null, archived: false });
   return {
-    accounts: ['Наличные', 'Карта', 'Накопления'].map((name, i) => ({ id: `a${i + 1}`, name, currency: 'UAH' })),
+    accounts: ['Наличные', 'Карта', 'Накопления'].map((name, i) => ({ id: `a${i + 1}`, name, currency: 'UAH', start: 0, archived: false })),
     categories: [
       ...DEFAULT_EXPENSES.map(make('expense', 'e')),
       ...DEFAULT_INCOMES.map(make('income', 'i')),
@@ -42,8 +56,12 @@ function check(ok, message) {
   if (!ok) throw new DataError(message);
 }
 
+function validateLists(data) {
+  check(data && typeof data === 'object', 'нет данных');
+  for (const list of LISTS) check(Array.isArray(data[list]), `нет списка «${list}»`);
+}
+
 function index(list, what) {
-  check(Array.isArray(list), `нет списка «${what}»`);
   const byId = new Map();
   for (const item of list) {
     check(item && isText(item.id) && item.id, `${what}: запись без номера`);
@@ -55,24 +73,32 @@ function index(list, what) {
 
 // Проверяет всё целиком: частично испорченные данные не принимаются.
 export function validateData(data) {
-  check(data && typeof data === 'object', 'нет данных');
+  validateLists(data);
   const accounts = index(data.accounts, 'Счета');
   const categories = index(data.categories, 'Категории');
   const operations = index(data.operations, 'Операции');
   for (const a of accounts.values()) {
-    check(isText(a.name) && a.name && Object.hasOwn(CURRENCIES, a.currency), `Счета: ошибка в записи ${a.id}`);
+    check(isText(a.name) && a.name && Object.hasOwn(CURRENCIES, a.currency)
+      && Number.isSafeInteger(a.start) && typeof a.archived === 'boolean', `Счета: ошибка в записи ${a.id}`);
   }
   for (const c of categories.values()) {
-    check(isText(c.name) && c.name && TYPES.includes(c.type) && (c.limit === null || isAmount(c.limit)), `Категории: ошибка в записи ${c.id}`);
+    check(isText(c.name) && c.name && TYPES.includes(c.type) && (c.limit === null || isAmount(c.limit))
+      && typeof c.archived === 'boolean', `Категории: ошибка в записи ${c.id}`);
   }
   for (const o of operations.values()) {
     const where = `Операции, запись ${o.id}`;
-    check(TYPES.includes(o.type), `${where}: неизвестный вид`);
+    check(o.type === 'transfer' || TYPES.includes(o.type), `${where}: неизвестный вид`);
     check(isText(o.date) && isDate(o.date), `${where}: неверная дата`);
     check(isAmount(o.amount) && isAmount(o.base) && Object.hasOwn(CURRENCIES, o.currency), `${where}: неверная сумма`);
     check(o.currency !== 'UAH' || o.amount === o.base, `${where}: суммы не совпадают`);
     check(accounts.has(o.accountId), `${where}: нет такого счёта`);
-    check(categories.get(o.categoryId)?.type === o.type, `${where}: нет такой категории`);
+    if (o.type === 'transfer') {
+      check(accounts.has(o.toAccountId) && o.toAccountId !== o.accountId, `${where}: неверный счёт зачисления`);
+      check(o.categoryId === null, `${where}: у перевода не бывает категории`);
+    } else {
+      check(categories.get(o.categoryId)?.type === o.type, `${where}: нет такой категории`);
+      check(o.toAccountId === null, `${where}: счёт зачисления бывает только у перевода`);
+    }
     check(isText(o.note), `${where}: неверный комментарий`);
   }
   return data;

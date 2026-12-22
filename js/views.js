@@ -2,12 +2,12 @@ import { VERSION } from './version.js';
 import { el, icon } from './shell.js';
 import { offlineLabel, hasUpdate } from './offline.js';
 import { formatMoney } from './money.js';
-import { dayLabel, monthLabel, monthOf, toDate } from './dates.js';
-import { byCategory, byDay, inMonth, limits, months, summary, totals } from './stats.js';
+import { dayLabel, monthLabel, toDate } from './dates.js';
+import { accountBalances, balance, byCategory, byDay, inMonth, limits, months, summary, totals } from './stats.js';
+import { link } from './sections.js';
+import { button, card, linkButton, text } from './ui.js';
+import { accountForm, accountList, categoryForm, categoryList, operationForm } from './forms.js';
 
-const card = (doc, title, ...children) => el(doc, 'section', { class: 'card' }, title && el(doc, 'h2', {}, title), ...children);
-const text = (doc, value) => el(doc, 'p', {}, value);
-const button = (doc, label, click, kind = '') => el(doc, 'button', { class: `button ${kind}`.trim(), type: 'button', click }, label);
 const fact = (doc, name, value, id) => el(doc, 'div', {}, el(doc, 'dt', {}, name), el(doc, 'dd', id ? { id } : {}, value));
 
 function bar(doc, share) {
@@ -35,9 +35,16 @@ function monthSwitch(doc, { data, month, today }, { onMonth }) {
     step(all[at + 1], 'Следующий месяц', 'M9 5l7 7-7 7'));
 }
 
-const nothing = (doc, state, section) => (state.data.operations.length ? null : card(doc, 'Пока пусто',
+const nothing = (doc, state, section) => (state.data.operations.length || balance(state.data) ? null : card(doc, 'Пока пусто',
   text(doc, section.empty),
-  el(doc, 'p', {}, 'Загрузить данные из файла можно в разделе ', el(doc, 'a', { href: '#more' }, 'Ещё'), '.')));
+  linkButton(doc, 'Добавить операцию', '#add'),
+  linkButton(doc, 'Загрузить из файла', '#more', 'plain')));
+
+function accounts(doc, data) {
+  const left = accountBalances(data);
+  const shown = data.accounts.filter((a) => !a.archived || left.get(a.id));
+  return shown.length < 2 ? null : el(doc, 'dl', { class: 'facts' }, shown.map((a) => fact(doc, a.name, formatMoney(left.get(a.id)))));
+}
 
 function overview(doc, state, actions, section) {
   const none = nothing(doc, state, section);
@@ -52,8 +59,11 @@ function overview(doc, state, actions, section) {
     }))) : null;
   };
   return [
-    card(doc, 'Остаток', el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(totals(state.data.operations).balance)),
-      text(doc, 'За всё время')),
+    state.backupDue ? card(doc, 'Пора сохранить копию',
+      text(doc, 'Прошло больше недели, а новые записи есть только на этом устройстве.'),
+      button(doc, 'Сохранить в файл', actions.onExport)) : null,
+    card(doc, 'Остаток', el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(state.data))),
+      accounts(doc, state.data)),
     monthSwitch(doc, state, actions),
     el(doc, 'div', { class: 'tiles' },
       card(doc, 'Доход', el(doc, 'p', { class: 'sum', id: 'income' }, formatMoney(now.income))),
@@ -65,6 +75,7 @@ function overview(doc, state, actions, section) {
 
 function amountLabel(o) {
   if (!o.amount) return 'без суммы';
+  if (o.type === 'transfer') return formatMoney(o.amount, o.currency);
   return formatMoney(o.type === 'expense' ? -o.amount : o.amount, o.currency, { plus: true });
 }
 
@@ -72,15 +83,19 @@ function operations(doc, state, actions, section) {
   const none = nothing(doc, state, section);
   if (none) return [none];
   const names = new Map(state.data.categories.map((c) => [c.id, c.name]));
+  const accountNames = new Map(state.data.accounts.map((a) => [a.id, a.name]));
+  const several = state.data.accounts.length > 1;
+  const title = (o) => (o.type === 'transfer' ? `${accountNames.get(o.accountId)} → ${accountNames.get(o.toAccountId)}` : names.get(o.categoryId));
+  const details = (o) => [several && o.type !== 'transfer' ? accountNames.get(o.accountId) : '', o.note].filter(Boolean).join(' · ');
   const ops = inMonth(state.data, state.month);
   return [
     monthSwitch(doc, state, actions),
     ops.length ? null : card(doc, null, text(doc, 'В этом месяце операций нет.')),
-    ...byDay(ops).map(([date, list]) => card(doc, dayLabel(date), el(doc, 'ul', { class: 'list' }, list.map((o) => el(doc, 'li', { class: 'op' },
-      el(doc, 'div', {}, el(doc, 'span', {}, names.get(o.categoryId)), o.note && el(doc, 'small', {}, o.note)),
+    ...byDay(ops).map(([date, list]) => card(doc, dayLabel(date), el(doc, 'ul', { class: 'list' }, list.map((o) => el(doc, 'li', {}, el(doc, 'a', { class: 'op', href: link('edit', o.id) },
+      el(doc, 'div', {}, el(doc, 'span', {}, title(o)), details(o) ? el(doc, 'small', {}, details(o)) : null),
       el(doc, 'div', { class: 'amount' },
         el(doc, 'b', { class: o.type }, amountLabel(o)),
-        o.currency !== 'UAH' ? el(doc, 'small', {}, `в отчётах ${formatMoney(o.base)}`) : null)))))),
+        o.currency !== 'UAH' ? el(doc, 'small', {}, `в отчётах ${formatMoney(o.base)}`) : null))))))),
   ];
 }
 
@@ -129,6 +144,12 @@ function backup(doc, state, actions) {
 
 function more(doc, state, actions) {
   return [
+    card(doc, 'Настройка',
+      linkButton(doc, 'Счета', '#accounts', 'plain'),
+      linkButton(doc, 'Категории', '#categories', 'plain')),
+    state.lastChange ? card(doc, 'Последнее изменение',
+      text(doc, state.lastChange),
+      button(doc, 'Отменить', actions.onUndo, 'plain')) : null,
     backup(doc, state, actions),
     card(doc, 'О приложении', el(doc, 'dl', { class: 'facts' },
       fact(doc, 'Версия', VERSION, 'version'),
@@ -137,14 +158,21 @@ function more(doc, state, actions) {
   ];
 }
 
-const VIEWS = { overview, operations, budget, more };
+const VIEWS = {
+  overview, operations, budget, more,
+  add: operationForm,
+  edit: operationForm,
+  accounts: accountList,
+  account: accountForm,
+  categories: categoryList,
+  category: categoryForm,
+};
 const empty = (doc, state, actions, section) => [card(doc, 'Пока пусто', text(doc, section.empty))];
 
 export function renderSection(doc, content, section, state, actions) {
   content.replaceChildren(el(doc, 'div', { class: 'page' },
-    el(doc, 'p', { class: 'brand' }, 'Iron Budget'),
+    section.back ? el(doc, 'a', { class: 'back', href: `#${section.back}` }, '‹ Назад') : el(doc, 'p', { class: 'brand' }, 'Iron Budget'),
     el(doc, 'h1', {}, section.title),
-    state.message ? el(doc, 'section', { class: 'card', id: 'message', role: 'status' }, el(doc, 'p', { class: 'strong' }, state.message)) : null,
     hasUpdate(state.offline, VERSION) ? el(doc, 'section', { class: 'card', id: 'update' },
       el(doc, 'h2', {}, 'Обновление загружено'),
       text(doc, 'Новая версия включится сама при следующем запуске.'),

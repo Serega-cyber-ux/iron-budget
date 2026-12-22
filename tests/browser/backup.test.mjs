@@ -1,33 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { setup, offlineReady } from './helpers.mjs';
-import { fromBackup, toBackup } from '../../js/data.js';
+import { balance, file, load, open } from './helpers.mjs';
+import { fromBackup } from '../../js/data.js';
 import { sample } from '../sample.mjs';
 
-const NOW = new Date('2026-12-21T10:00:00Z');
-const file = (data) => ({ name: 'copy.json', mimeType: 'application/json', buffer: Buffer.from(typeof data === 'string' ? data : toBackup(data, NOW)) });
 const smaller = () => { const d = sample(); d.operations = d.operations.slice(0, 1); return d; };
-
-async function open(t, options) {
-  const env = await setup(t, options);
-  await env.page.clock.setFixedTime(NOW);
-  await env.page.goto(`${env.url}#more`);
-  await offlineReady(env.page);
-  return env;
-}
-
-async function load(page, data) {
-  await page.locator('#file').setInputFiles(file(data));
-  await page.getByRole('button', { name: 'Загрузить', exact: true }).click();
-  await page.locator('#message', { hasText: 'Загружено операций' }).waitFor();
-}
-
-const balance = async (page) => {
-  await page.locator('#nav a[href="#overview"]').click();
-  return (await page.locator('#balance').textContent()).replaceAll('\u00a0', ' ');
-};
-
 test('файл загружается, данные остаются после перезапуска и очистки localStorage', async (t) => {
   const { page, errors } = await open(t);
   await load(page, sample());
@@ -93,8 +71,9 @@ test('с данными ничего не вылезает вбок', async (t) 
     const data = sample();
     Object.assign(data.operations[1], { note: 'о'.repeat(200), amount: 999999999999, base: 999999999999 });
     await load(page, data);
-    for (const id of ['overview', 'operations', 'budget', 'more']) {
-      await page.locator(`#nav a[href="#${id}"]`).click();
+    for (const id of ['overview', 'operations', 'budget', 'more', 'add', 'accounts', 'categories']) {
+      await page.evaluate((x) => { location.hash = x; }, id);
+      await page.waitForTimeout(50);
       const wide = await page.evaluate(() => [...document.querySelectorAll('.content, .card')].filter((n) => n.scrollWidth > n.clientWidth).length);
       assert.equal(wide, 0, `${id} ${width}x${height}`);
     }

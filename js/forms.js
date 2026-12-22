@@ -1,0 +1,121 @@
+import { el } from './shell.js';
+import { link } from './sections.js';
+import { button, card, linkButton, text } from './ui.js';
+import { accountChoices, categoryChoices, usedBy } from './edit.js';
+import { CURRENCIES, formatMoney } from './money.js';
+import { accountBalances } from './stats.js';
+
+const TYPES = [['expense', 'Расход'], ['income', 'Доход'], ['transfer', 'Перевод']];
+
+function field(doc, draft, name, label, attrs = {}) {
+  const input = el(doc, 'input', {
+    id: name, name, type: 'text', autocomplete: 'off', ...attrs,
+    input: (e) => { draft[name] = e.target.value; },
+  });
+  input.value = draft[name];
+  return el(doc, 'label', { class: 'field' }, el(doc, 'span', {}, label), input);
+}
+
+function select(doc, draft, name, label, options) {
+  const box = el(doc, 'select', { id: name, name, change: (e) => { draft[name] = e.target.value; } },
+    options.map(([value, title]) => {
+      const option = el(doc, 'option', { value }, title);
+      if (value === draft[name]) option.setAttribute('selected', '');
+      return option;
+    }));
+  return el(doc, 'label', { class: 'field' }, el(doc, 'span', {}, label), box);
+}
+
+// Выбор одним касанием
+function chips(doc, draft, name, label, options, onChange) {
+  return el(doc, 'fieldset', { class: 'chips' }, el(doc, 'legend', {}, label), el(doc, 'div', {}, options.map(([value, title]) => {
+    const input = el(doc, 'input', { type: 'radio', name, value, id: `${name}-${value}`, change: () => { draft[name] = value; onChange?.(`${name}-${value}`); } });
+    if (value === draft[name]) input.setAttribute('checked', '');
+    return el(doc, 'label', {}, input, el(doc, 'span', {}, title));
+  })));
+}
+
+function form(doc, draft, onSave, back, ...children) {
+  return el(doc, 'form', { class: 'card', novalidate: '', submit: (e) => { e.preventDefault(); onSave(); } },
+    ...children,
+    draft.error ? el(doc, 'p', { class: 'error', role: 'alert' }, draft.error) : null,
+    el(doc, 'button', { class: 'button', type: 'submit' }, 'Сохранить'),
+    linkButton(doc, 'Отмена', `#${back}`, 'plain'));
+}
+
+const missing = (doc) => [card(doc, 'Запись не найдена', text(doc, 'Возможно, она удалена.'))];
+const pairs = (list) => list.map((x) => [x.id, x.name]);
+
+export function operationForm(doc, state, actions, page) {
+  const { data, draft } = state;
+  const original = page.id === 'edit' ? data.operations.find((o) => o.id === state.item) : null;
+  if (page.id === 'edit' && !original) return missing(doc);
+  const accounts = pairs(accountChoices(data, original?.accountId));
+  const targets = pairs(accountChoices(data, original?.toAccountId));
+  const transfer = draft.type === 'transfer';
+  const foreign = draft.currency !== 'UAH';
+  const money = { inputmode: 'decimal', placeholder: '0', class: 'money' };
+  return [
+    form(doc, draft, actions.onSaveOperation, page.back ?? 'operations',
+      chips(doc, draft, 'type', 'Вид', TYPES, actions.onDraftType),
+      field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money),
+      foreign ? field(doc, draft, 'base', 'Сумма в гривне для отчётов, ₴', { inputmode: 'decimal', placeholder: '0' }) : null,
+      transfer ? null : chips(doc, draft, 'categoryId', 'Категория', pairs(categoryChoices(data, draft.type, original?.categoryId))),
+      select(doc, draft, 'accountId', transfer ? 'Со счёта' : 'Счёт', accounts),
+      transfer ? select(doc, draft, 'toAccountId', 'На счёт', [['', 'Выберите'], ...targets]) : null,
+      field(doc, draft, 'date', 'Дата', { type: 'date' }),
+      field(doc, draft, 'note', 'Комментарий', { enterkeyhint: 'done' })),
+    original ? card(doc, null, button(doc, 'Удалить операцию', actions.onDeleteOperation, 'plain')) : null,
+  ];
+}
+
+function manage(doc, state, actions, list, item) {
+  const used = usedBy(state.data, item.id);
+  return card(doc, null,
+    text(doc, used
+      ? `Операций: ${used}. Поэтому удалить нельзя, можно скрыть из выбора: операции останутся.`
+      : 'Операций нет, можно удалить.'),
+    button(doc, item.archived ? 'Показывать в выборе' : 'Скрыть из выбора', () => actions.onArchive(list, item), 'plain'),
+    used ? null : button(doc, 'Удалить', () => actions.onRemove(list, item), 'plain'));
+}
+
+export function accountForm(doc, state, actions, page) {
+  const original = state.data.accounts.find((a) => a.id === state.item);
+  if (!original && state.item !== 'new') return missing(doc);
+  return [
+    form(doc, state.draft, actions.onSaveAccount, page.back,
+      field(doc, state.draft, 'name', 'Название'),
+      field(doc, state.draft, 'start', 'Сколько было до первой записи, ₴', { placeholder: '0' })),
+    original ? manage(doc, state, actions, 'accounts', original) : null,
+  ];
+}
+
+export function categoryForm(doc, state, actions, page) {
+  const original = state.data.categories.find((c) => c.id === state.item);
+  if (!original && !state.item.startsWith('new-')) return missing(doc);
+  return [
+    form(doc, state.draft, actions.onSaveCategory, page.back,
+      field(doc, state.draft, 'name', state.draft.type === 'income' ? 'Источник дохода' : 'Категория расхода'),
+      state.draft.type === 'expense' ? field(doc, state.draft, 'limit', 'Лимит на месяц, ₴', { inputmode: 'decimal', placeholder: 'Без лимита' }) : null),
+    original ? manage(doc, state, actions, 'categories', original) : null,
+  ];
+}
+
+const choice = (doc, page, item, value) => el(doc, 'li', {}, el(doc, 'a', { class: 'op', href: link(page, item.id) },
+  el(doc, 'div', {}, el(doc, 'span', {}, item.name), item.archived ? el(doc, 'small', {}, 'Скрыто из выбора') : null),
+  value ? el(doc, 'div', { class: 'amount' }, value) : null));
+
+export function accountList(doc, { data }) {
+  const left = accountBalances(data);
+  return [card(doc, null,
+    el(doc, 'ul', { class: 'list' }, data.accounts.map((a) => choice(doc, 'account', a, formatMoney(left.get(a.id))))),
+    linkButton(doc, 'Добавить счёт', link('account', 'new')))];
+}
+
+export function categoryList(doc, { data }) {
+  const list = (type, title, add) => card(doc, title,
+    el(doc, 'ul', { class: 'list' }, data.categories.filter((c) => c.type === type)
+      .map((c) => choice(doc, 'category', c, c.limit ? `лимит ${formatMoney(c.limit)}` : null))),
+    linkButton(doc, add, link('category', `new-${type}`)));
+  return [list('expense', 'Расходы', 'Добавить категорию'), list('income', 'Доходы', 'Добавить источник')];
+}
