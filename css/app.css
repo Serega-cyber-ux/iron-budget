@@ -9,6 +9,7 @@
   --accent: #b51f2b;
   --on-accent: #fff;
   --income: #4cc27f;
+  --mark: #cf3340; /* шкалы и столбики: акцент, но заметнее на карточке */
   --radius: 18px;
   --gap: 12px;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -167,10 +168,42 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 .step:disabled { opacity: .35; cursor: default; }
 
 .list { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
-.row { padding: 8px 0; }
+.row { display: block; padding: 8px 0; }
 .line { overflow-wrap: anywhere; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
 .bar { height: 8px; margin: 6px 0 4px; border-radius: 6px; background: var(--line); overflow: hidden; }
-.bar i { display: block; height: 100%; border-radius: 6px; background: var(--accent); }
+.bar i { display: block; height: 100%; border-radius: 6px; background: var(--mark); }
+
+.hint { margin: 0 4px var(--gap); color: var(--muted); font-size: 14px; }
+.tiles .card { margin-bottom: 8px; }
+
+/* Столбики по дням: касание в любом месте столбца выбирает день */
+.card p.readout { margin-bottom: 8px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.days { display: flex; height: 120px; border-bottom: 1px solid var(--muted); cursor: pointer; touch-action: pan-y; }
+.days span { flex: 1; display: flex; align-items: flex-end; padding: 0 1px; }
+.days i { flex: 1; border-radius: 4px 4px 0 0; background: var(--mark); }
+.days .on { background: var(--line); }
+.days .on i { background: var(--text); }
+.axis { position: relative; height: 20px; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.axis span { position: absolute; transform: translateX(-50%); }
+
+.search input[type="search"] {
+  display: block;
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.search ::placeholder { color: var(--muted); }
+.filters summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: -8px; cursor: pointer; list-style: none; }
+.filters summary::-webkit-details-marker { display: none; }
+.filters summary::after { content: '+'; color: var(--muted); font-size: 20px; }
+.filters[open] summary { margin-bottom: 0; }
+.filters[open] summary::after { content: '−'; }
 
 .op { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; }
 .list a { text-decoration: none; -webkit-tap-highlight-color: transparent; }

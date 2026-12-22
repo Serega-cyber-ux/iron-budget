@@ -15,3 +15,11 @@ export const toDate = (now) => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-
 export const monthOf = (date) => date.slice(0, 7);
 export const monthLabel = (month) => `${MONTHS[month.slice(5) - 1]} ${month.slice(0, 4)}`;
 export const dayLabel = (date) => `${Number(date.slice(8))} ${OF_MONTH[date.slice(5, 7) - 1]} ${date.slice(0, 4)}`;
+export const dayOf = (date) => Number(date.slice(8));
+export const shortDay = (date) => `${dayOf(date)} ${OF_MONTH[date.slice(5, 7) - 1]}`;
+export const daysIn = (month) => new Date(Date.UTC(month.slice(0, 4), month.slice(5), 0)).getUTCDate();
+
+export function previousMonth(month) {
+  const [y, m] = month.split('-').map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`;
+}

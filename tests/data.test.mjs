@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DataError, SCHEMA, emptyData, fromBackup, toBackup, upgrade, validateData } from '../js/data.js';
 import { formatMoney } from '../js/money.js';
-import { dayLabel, isDate, monthLabel, toDate } from '../js/dates.js';
-import { accountBalances, balance, byCategory, byDay, inMonth, limits, months, totals } from '../js/stats.js';
+import { dayLabel, daysIn, isDate, monthLabel, previousMonth, toDate } from '../js/dates.js';
+import { accountBalances, balance, byCategory, byDay, comparison, daily, inMonth, limits, monthFacts, months, noFilter, search, totals } from '../js/stats.js';
 import { renderSection } from '../js/views.js';
 import { SECTIONS } from '../js/sections.js';
 import { doc, node } from './dom.mjs';
@@ -82,7 +82,7 @@ test('отчёты считаются по сумме в гривне', () => {
 });
 
 test('разделы показывают данные, комментарий остаётся текстом', () => {
-  const state = { offline: { supported: true, version: null }, data: sample(), previous: null, pending: null, month: '2026-12', today: '2026-12-21' };
+  const state = { offline: { supported: true, version: null }, data: sample(), previous: null, pending: null, month: '2026-12', today: '2026-12-21', filter: noFilter() };
   const show = (id) => {
     const content = node();
     renderSection(doc, content, SECTIONS.find((s) => s.id === id), state, {});
@@ -112,4 +112,53 @@ test('перевод меняет остатки счетов, но не дох�
   assert.deepEqual(totals(data.operations), before);
   assert.equal(balance(data), all);
   assert.deepEqual([...accountBalances(data)], [['a1', 392655], ['a2', 21000]]);
+});
+
+test('идущий месяц сравнивается с теми же днями прошлого, закончившийся — целиком', () => {
+  const data = sample();
+  const add = (id, date, base) => data.operations.push({ ...data.operations[1], id, date, amount: base, base });
+  add('n1', '2026-11-05', 100);
+  add('n2', '2026-11-25', 1000);
+  const spent = (ops) => totals(ops).expense;
+  const now = comparison(data, '2026-12', '2026-12-21');
+  assert.deepEqual([now.previous, now.last, now.full, spent(now.before), spent(now.now)], ['2026-11', 21, false, 100, 37345]);
+  const past = comparison(data, '2026-12', '2027-01-03');
+  assert.deepEqual([past.full, spent(past.before), spent(past.now)], [true, 1100, 87345]);
+  assert.deepEqual([comparison(data, '2027-03', '2027-03-31').last, comparison(data, '2027-03', '2027-03-31').full], [28, true]);
+});
+
+test('месяцы: длина и предыдущий', () => {
+  assert.deepEqual(['2028-02', '2026-02', '2026-12'].map(daysIn), [29, 28, 31]);
+  assert.deepEqual(['2027-01', '2026-10'].map(previousMonth), ['2026-12', '2026-09']);
+});
+
+test('итоги месяца и расход по дням', () => {
+  const data = sample();
+  data.accounts[0].start = 1000;
+  const facts = monthFacts(data, '2026-12', '2026-12-05');
+  assert.deepEqual([facts.start, facts.end], [501000, 413655]);
+  assert.equal(facts.end, balance(data));
+  assert.equal(facts.average, 7469); // 373,45 за 5 дней; запись будущим числом не считается
+  assert.equal(monthFacts(data, '2026-12', '2027-01-01').average, Math.round(87345 / 31));
+  assert.equal(monthFacts(data, '2026-12', '2026-11-01').average, null);
+  assert.deepEqual(facts.top.map((o) => o.id), ['4', '3', '2']);
+  const days = daily(data, '2026-12');
+  assert.deepEqual([days.length, days[0], days[1], days[30]], [31, 37345, 0, 50000]);
+});
+
+test('поиск и фильтры', () => {
+  const data = sample();
+  data.accounts.push({ id: 'a2', name: 'Счёт', currency: 'UAH', start: 0, archived: false });
+  data.operations.push({ ...data.operations[1], id: 't', type: 'transfer', categoryId: null, toAccountId: 'a2', note: '' });
+  const find = (f) => search(data, '2026-12', { ...noFilter(), ...f }).map((o) => o.id);
+  assert.deepEqual(find({}), ['2', '3', '4', '5', 't']);
+  assert.deepEqual(find({ text: ' ОБЕД  еда ' }), ['2']);
+  assert.deepEqual(find({ text: '123,45' }), ['2', 't']);
+  assert.deepEqual(find({ text: '123.45' }), ['2', 't']);
+  assert.deepEqual(find({ text: 'счет' }), ['t']);
+  assert.deepEqual(find({ text: 'зарплата' }), []);
+  assert.deepEqual(find({ text: 'зарплата', period: 'all' }), ['1']);
+  assert.deepEqual(find({ categoryId: 'food' }), ['2', '5']);
+  assert.deepEqual(find({ type: 'transfer' }), ['t']);
+  assert.deepEqual(find({ accountId: 'a2' }), ['t']);
 });

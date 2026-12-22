@@ -1,4 +1,5 @@
-import { monthOf } from './dates.js';
+import { dayOf, daysIn, monthOf, previousMonth } from './dates.js';
+import { moneyInput } from './money.js';
 
 const sum = (ops) => ops.reduce((total, o) => total + o.base, 0);
 
@@ -54,4 +55,57 @@ export function byDay(ops) {
 export function summary(data) {
   const dates = data.operations.map((o) => o.date).sort();
   return { count: dates.length, from: dates[0], to: dates.at(-1), balance: balance(data) };
+}
+
+// С чем сравнивать месяц: идущий — с теми же днями прошлого, закончившийся — с прошлым целиком
+export function comparison(data, month, today) {
+  const previous = previousMonth(month);
+  const partial = month === monthOf(today);
+  const last = partial ? Math.min(dayOf(today), daysIn(previous)) : daysIn(previous);
+  const upTo = (ops) => (partial ? ops.filter((o) => dayOf(o.date) <= dayOf(today)) : ops);
+  return { previous, last, full: last === daysIn(previous), now: upTo(inMonth(data, month)), before: upTo(inMonth(data, previous)) };
+}
+
+// Расход по дням месяца: [сумма за 1-е, за 2-е, …]
+export function daily(data, month) {
+  const days = Array(daysIn(month)).fill(0);
+  for (const o of inMonth(data, month)) if (o.type === 'expense') days[dayOf(o.date) - 1] += o.base;
+  return days;
+}
+
+export function monthFacts(data, month, today) {
+  const before = { ...data, operations: data.operations.filter((o) => monthOf(o.date) < month) };
+  const start = balance(before);
+  const ops = inMonth(data, month);
+  const { income, expense } = totals(ops);
+  const current = month === monthOf(today);
+  const passed = current ? dayOf(today) : daysIn(month);
+  const spent = totals(current ? ops.filter((o) => o.date <= today) : ops).expense;
+  return {
+    start,
+    end: start + income - expense,
+    average: month > monthOf(today) ? null : Math.round(spent / passed),
+    top: ops.filter((o) => o.type === 'expense' && o.base).sort((a, b) => b.base - a.base).slice(0, 5),
+  };
+}
+
+export const noFilter = () => ({ text: '', type: '', categoryId: '', accountId: '', period: 'month' });
+export const isFiltered = (f) => Boolean(f.text.trim() || f.type || f.categoryId || f.accountId || f.period === 'all');
+
+const plain = (text) => text.toLowerCase().replaceAll('ё', 'е');
+
+// Все слова запроса должны найтись в комментарии, категории, счёте или сумме
+export function search(data, month, filter) {
+  const names = new Map([...data.categories, ...data.accounts].map((x) => [x.id, x.name]));
+  const words = plain(filter.text).split(/\s+/).filter(Boolean);
+  return data.operations.filter((o) => {
+    if (filter.period !== 'all' && monthOf(o.date) !== month) return false;
+    if (filter.type && o.type !== filter.type) return false;
+    if (filter.categoryId && o.categoryId !== filter.categoryId) return false;
+    if (filter.accountId && o.accountId !== filter.accountId && o.toAccountId !== filter.accountId) return false;
+    if (!words.length) return true;
+    const where = plain([o.note, names.get(o.categoryId), names.get(o.accountId), names.get(o.toAccountId),
+      moneyInput(o.amount), moneyInput(o.amount).replace(',', '.')].filter(Boolean).join(' '));
+    return words.every((w) => where.includes(w));
+  });
 }

@@ -8,6 +8,7 @@ import { DataError, fromBackup, toBackup } from './data.js';
 import { saveFile } from './file.js';
 import { dayLabel, monthOf, toDate } from './dates.js';
 import { formatMoney } from './money.js';
+import { noFilter } from './stats.js';
 import {
   FormError, accountChoices, accountDraft, buildAccount, buildCategory, buildOperation,
   categoryDraft, operationDraft, put, remove,
@@ -24,6 +25,7 @@ const view = {
   month: monthOf(today()),
   pending: null,
   message: null, // { text, action, run }
+  filter: noFilter(), // поиск и фильтры в «Операциях»
   drafts: {}, // незаконченный ввод по адресу страницы
   busy: false,
 };
@@ -150,6 +152,11 @@ const find = (list, id) => store.data[list].find((x) => x.id === id);
 
 const actions = {
   onUpdate: () => location.reload(),
+  // Ссылка из «Обзора» сама откроет «Операции», там фильтр уже применится
+  onFilter(filter) {
+    view.filter = { ...noFilter(), ...filter };
+    if (route().page.id === 'operations') render();
+  },
   onMonth(month) {
     view.month = month;
     render();
@@ -164,6 +171,7 @@ const actions = {
     (draft, id) => buildOperation(store.data, draft, find('operations', id), newId()),
     (o, r) => {
       view.month = monthOf(o.date);
+      if (r.page.id === 'add') view.filter = noFilter(); // новая запись должна быть видна
       return change(`${r.page.id === 'add' ? 'Добавлено' : 'Изменено'}: ${describe(o)}`, put('operations', o), 'operations');
     }),
   onDeleteOperation: () => run(() => {
@@ -199,11 +207,13 @@ const actions = {
     view.pending = null;
     await store.replace(next);
     askToKeep();
+    view.filter = noFilter();
     view.drafts = {};
     return { text: `Загружено операций: ${next.operations.length}.` };
   }),
   onRestore: () => run(async () => {
     await store.restorePrevious();
+    view.filter = noFilter();
     view.drafts = {};
     return { text: 'Прежние данные возвращены.' };
   }),
@@ -230,8 +240,10 @@ window.addEventListener('hashchange', () => {
   toTop();
 });
 
-// Не перерисовываем форму под руками: ввод и клавиатура сбились бы
-const refresh = () => { if (!DRAFTS[route().page.id]) render(); };
+// Не перерисовываем под руками: ввод и клавиатура сбились бы
+const refresh = () => {
+  if (!DRAFTS[route().page.id] && document.activeElement?.id !== 'search') render();
+};
 
 // Данные изменились в другой вкладке
 window.addEventListener('storage', (event) => {

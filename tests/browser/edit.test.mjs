@@ -80,7 +80,7 @@ test('правка и удаление отменяются и возвраща�
   await message(page, 'Отменено');
   await page.getByText('обед <b>дома</b>').waitFor();
   await click(page, 'Вернуть');
-  await message(page, 'Удалено');
+  await message(page, /^Удалено/);
   assert.equal(await page.getByText('обед <b>дома</b>').count(), 0);
 
   await page.reload();
