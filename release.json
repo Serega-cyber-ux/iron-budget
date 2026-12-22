@@ -1,13 +1,13 @@
 {
-  "version": "0.4.0",
-  "id": "0.4.0-312ea47131a4",
+  "version": "0.4.1",
+  "id": "0.4.1-6029b99b1e82",
   "files": {
     "css/app.css": "7d65074ce61fcca90385da6d5489f2b89e3d41394d695c457ca2115c98887b07",
-    "icons/icon-180.png": "f8cc411456cc1914fb55008ce540da80a86c4bbe8d7eed60622ad4053f5bcaea",
-    "icons/icon-192.png": "0036a4a938f2a6f9b7e6b655d82475577cb2330e8b6a9bab88860e1ae8e49fa7",
-    "icons/icon-512.png": "a165fcc370a72c9514bd8ec5130263efc4fac197b0317873ce3edb4fe3d18b65",
-    "icons/icon.svg": "6a629039636e5bc9ce4fa15489ba4c0153f19f44f2e4cfca4f3c251af6f9f1f3",
-    "index.html": "870a589196520ef9df56d2f3ede9f71099abd49824ff13dd237c8cc3f5ce01a2",
+    "icons/icon-180.png": "fa27aa55e5d2b80a84c89a478e35a0c4f17434d12e0fde1bd6215cdce1c995ee",
+    "icons/icon-192.png": "20aa87327888f8eaa88098bbe91192081fab20af40cdae24d96c4273ced8ec52",
+    "icons/icon-512.png": "2167b82d3fa9d2347277e24c0f9b93856ef0ae8c04d053e07685c3e86a6df8b0",
+    "icons/icon.svg": "a2bbea949f81e8bcb87a2e5cdd6e56b74e7517bfad28e997ff89f15da279a38f",
+    "index.html": "eb842732b4d7ead1c055c95c759e34a4ba9247ae4f5f1a337dcf583667a4e9e5",
     "js/app.js": "fdf1b563a5e3771aaee82023c3f9eb286121155be769d125242ff75a11a3f2de",
     "js/chart.js": "720f0729280a91a31c14d5265031b150ef41504d5cdb793928a91342bdbea7a2",
     "js/data.js": "67d0a8d77955865671a105a2f896225e37664f8e142cd28102f8ca4a5eb46653",
@@ -22,9 +22,9 @@
     "js/stats.js": "a2a40b312b5c7eaa054666b7f63270668a0fcbb05c1d6f78a7196f5abff43b24",
     "js/store.js": "4121fe06792a72f0e5f9857f483ac006769e9a2ce2c51c51ed67b0e2ef949913",
     "js/ui.js": "9de82640683e04145d9fb803bd85b3570788236f93a987a4c1cdd0f969112c09",
-    "js/version.js": "d7221b86c36ef6516767aec6ac65dd72967c7b42b64d77a37f50666ff8241663",
+    "js/version.js": "c662507b476c72e6498933c8f3d71d8d938df4abcf8dda5e574418fa505cc35d",
     "js/viewport.js": "aac3837828571e09f2d57a8ab5856423e5d16399f7322778ed548962b536a037",
     "js/views.js": "d4526a0a4ac3a89124a0d3cd89de5f8bc77ec38316d47a8be42de02c0e34daf1",
-    "manifest.webmanifest": "509f74b100f29b92b042a72a068c1e1b61a86b4f9bf450d096fce4cdf3607f39"
+    "manifest.webmanifest": "ef1fbe0968afe77953d9ba24457b58fa539dd937d7596ba638caad4da865e780"
   }
 }
