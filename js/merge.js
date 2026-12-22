@@ -28,14 +28,15 @@ export function stamp(changes, patches, now) {
   return next;
 }
 
-const same = (a, b) => canonical(a) === canonical(b);
-function canonical(x) {
+export const same = (a, b) => canonical(a) === canonical(b);
+export function canonical(x) {
   if (Array.isArray(x)) return `[${x.map(canonical).join()}]`;
   if (x && typeof x === 'object') return `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${canonical(x[k])}`).join()}}`;
   return JSON.stringify(x) ?? 'null';
 }
 
-export function merge(mine, theirs) {
+// drop — с какой стороны не брать нетронутые стандартные счета и категории
+export function merge(mine, theirs, drop = { mine: true, theirs: true }) {
   const changes = {};
   const when = (side, key) => side.changes[key] ?? 0;
 
@@ -56,7 +57,7 @@ export function merge(mine, theirs) {
         const there = x ? tx : ty;
         const gone = x ? ty : tx;
         item = gone < 0 && -gone >= there ? undefined : x ?? y;
-        if (item && skip(item)) continue;
+        if (item && drop[x ? 'mine' : 'theirs'] && skip(item)) continue;
       }
       if (item) result.push(item);
       if (at) changes[key] = item ? at : -at;

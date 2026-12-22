@@ -15,7 +15,7 @@ export const FEATURES = [
   { id: 'bank', title: 'Импорт из monobank', sign: 'bank', about: 'Операции по карте из файла или по токену. Загруженное остаётся.' },
   { id: 'lock', title: 'Код на экран', sign: 'lock', about: 'Прячет приложение от посторонних глаз.' },
   { id: 'push', title: 'Уведомления', sign: 'bell', about: 'Напоминания, когда приложение закрыто. Если выключить, подключение к серверу сохранится.' },
-  { id: 'sync', title: 'Синхронизация', sign: 'sync', about: 'Перенос между устройствами зашифрованным файлом.' },
+  { id: 'sync', title: 'Синхронизация', sign: 'sync', about: 'Одни и те же записи на всех устройствах: файлом или через ваш сервер.' },
 ];
 
 export const isOn = (data, id) => !setting(data, 'features').off.includes(id);

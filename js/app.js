@@ -15,6 +15,7 @@ import { buildTemplate, draftLike, templateDraft, templatesOf, useTemplate } fro
 import { arrangeItems } from './personal-view.js';
 import { START_KEY, buildStart, nextStep, startDraft } from './start-view.js';
 import { applyReview, bankAccount, closeGap, decode, readStatement, review } from './bank.js';
+import { createCloud } from './cloud.js';
 import { createMono } from './mono.js';
 import { createLock } from './lock.js';
 import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
@@ -43,8 +44,22 @@ const lock = createLock({ local });
 const store = createStore({ local, idb: idbStorage(window.indexedDB) });
 const push = createPush({ win: window, local, list: (settings, now) => (isOn(store.data, 'push') ? reminders(active(store.data), settings, now) : []) });
 const mono = createMono({ win: window, local });
+const cloud = createCloud({ win: window, local, store: {
+  get data() { return store.data; },
+  get changes() { return store.changes; },
+  async absorb(...args) {
+    const before = store.undoCount;
+    const changed = await store.absorb(...args);
+    // Кнопка «Отменить» могла относиться к правке, которую уже не отменить
+    if (changed && store.undoCount !== before) view.message = null;
+    return changed;
+  },
+} });
 const today = () => toDate(new Date());
 
+function noCloud() {
+  return { open: false, url: '', how: 'create', code: '', error: '', shown: false, wipe: false };
+}
 const view = {
   offline: { supported: true, version: null },
   month: monthOf(today()),
@@ -60,6 +75,7 @@ const view = {
   lookUndo: [], // шаги на странице оформления
   styleFound: '',
   themeForm: { name: '', code: '' },
+  cloud: noCloud(), // форма автоматической синхронизации
   sync: { password: '', visible: false, pending: null }, // пароль живёт, пока приложение открыто
 };
 // То, что показываем: счета и категории в порядке, выбранном человеком
@@ -152,6 +168,8 @@ function render() {
     push,
     fresh: store.fresh,
     mono,
+    cloud,
+    cloudForm: view.cloud,
     previous: store.previous,
     lastChange: store.lastChange,
     backupDue: store.backupDue,
@@ -273,6 +291,26 @@ function limitNews(o) {
   const x = isOn(store.data, 'budget') && o.type === 'expense' && limits(store.data, inMonth(store.data, monthOf(o.date))).find((l) => l.category.id === o.categoryId);
   if (!x || limitState(x) === 'ok') return '';
   return x.left < 0 ? `. ⚠ Лимит превышен на ${formatMoney(-x.left)}` : `. ⚠ До лимита ${formatMoney(x.left)}`;
+}
+
+// Загруженная копия не должна сразу смешаться с тем, что на сервере
+function pauseCloud() {
+  if (!cloud.on) return '';
+  const { code } = cloud;
+  cloud.off();
+  view.cloud = { ...noCloud(), open: true, how: 'join', code };
+  return ' Автоматическая синхронизация выключена, чтобы загруженное не смешалось с другими устройствами. Включить её снова можно в «Синхронизации», код уже вписан.';
+}
+
+// Синхронизация идёт, только пока приложение открыто
+async function syncCloud(force = false) {
+  if (document.visibilityState !== 'visible' || !trusted || !cloud.on || !isOn(store.data, 'sync')) return;
+  if (!force && view.busy) return;
+  const before = [cloud.error, cloud.at].join();
+  if (await cloud.step(force)) {
+    updateReminders();
+    refresh();
+  } else if (route().id === 'sync' && [cloud.error, cloud.at].join() !== before) refresh();
 }
 
 const noBank = () => ({ plan: null, token: '', error: '', setup: null });
@@ -697,6 +735,46 @@ const actions = {
     view.sync.visible = !view.sync.visible;
     render();
   },
+  onCloudOpen: () => run(() => { view.cloud.open = true; }),
+  onCloudDraw: () => render(),
+  onCloudShow: () => run(() => { view.cloud.shown = !view.cloud.shown; }),
+  onCloudCopy: () => run(async () => {
+    try {
+      await navigator.clipboard.writeText(cloud.code);
+    } catch {
+      throw new DataError('скопировать не вышло, перепишите код вручную');
+    }
+    return { text: 'Код скопирован.' };
+  }),
+  onCloudStart: () => run(async () => {
+    const f = view.cloud;
+    f.error = '';
+    try {
+      await (f.how === 'join' ? cloud.join(f.url, f.code) : cloud.create(f.url));
+    } catch (e) {
+      if (!(e instanceof FormError)) throw e;
+      f.error = e.message;
+      return null;
+    }
+    view.cloud = { ...noCloud(), shown: f.how !== 'join' };
+    if (f.how === 'join') { view.filter = noFilter(); view.drafts = {}; }
+    return { text: f.how === 'join' ? 'Данные объединены, дальше всё само.' : 'Синхронизация включена. Введите код на другом устройстве.' };
+  }),
+  onCloudNow: () => run(() => {
+    setTimeout(() => syncCloud(true));
+    return { text: 'Сверяю.' };
+  }),
+  onCloudOff: () => run(() => {
+    cloud.off();
+    view.cloud = noCloud();
+    return { text: 'Синхронизация на этом устройстве отключена. Записи остались.' };
+  }),
+  onCloudWipe: () => run(async () => {
+    if (!view.cloud.wipe) { view.cloud.wipe = true; return null; }
+    await cloud.wipe();
+    view.cloud = noCloud();
+    return { text: 'Данные с сервера удалены, на устройстве всё осталось.' };
+  }),
   onSyncFile: (file) => file && run(async () => {
     checkPassword();
     const theirs = await unseal(await file.text(), view.sync.password);
@@ -809,17 +887,19 @@ const actions = {
   onImport: () => run(async () => {
     const next = view.pending;
     view.pending = null;
+    const paused = pauseCloud();
     await store.replace(next.data, next.changes);
     askToKeep();
     view.filter = noFilter();
     view.drafts = {};
-    return { text: `Загружено операций: ${next.data.operations.length}.` };
+    return { text: `Загружено операций: ${next.data.operations.length}.${paused}` };
   }),
   onRestore: () => run(async () => {
+    const paused = pauseCloud();
     await store.restorePrevious();
     view.filter = noFilter();
     view.drafts = {};
-    return { text: 'Прежние данные возвращены.' };
+    return { text: `Прежние данные возвращены.${paused}` };
   }),
   onExport: () => run(async () => {
     const now = new Date();
@@ -891,7 +971,7 @@ window.addEventListener('hashchange', async () => {
 
 // Не перерисовываем под руками: ввод и клавиатура сбились бы
 const refresh = () => {
-  if (!DRAFTS[route().page.id] && !['search', 'password', 'quick', 'mono-token'].includes(document.activeElement?.id) && !view.bank.plan && !view.bank.setup) render();
+  if (!DRAFTS[route().page.id] && !['search', 'password', 'quick', 'mono-token', 'cloud-url', 'cloud-join'].includes(document.activeElement?.id) && !view.bank.plan && !view.bank.setup) render();
 };
 
 // Данные изменились в другой вкладке
@@ -903,7 +983,7 @@ navigator.serviceWorker?.addEventListener('message', (event) => {
   if (event.data?.type === 'open' && !DRAFTS[route().page.id]) location.hash = event.data.page;
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { updateReminders(); askBank(); }
+  if (document.visibilityState === 'visible') { updateReminders(); askBank(); syncCloud(); }
   else keepLook().then((kept) => {
     if (!kept) return;
     // Кнопка «Отменить» относилась к прошлой правке, а она уже не последняя
@@ -932,8 +1012,9 @@ if (store.fresh && !lock.on && ['', '#', '#overview'].includes(location.hash)) {
 if (lock.on) lockScreen.show();
 render();
 startViewportGuard(window);
-setInterval(askBank, 5000);
+setInterval(() => { askBank(); syncCloud(); }, 5000);
 askBank();
+syncCloud();
 updateReminders();
 startOffline(window, (state) => {
   if (state.supported === view.offline.supported && state.version === view.offline.version) return;

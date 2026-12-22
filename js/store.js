@@ -3,7 +3,7 @@
 // в снимок, чтобы загрузку можно было отменить. Вместе с данными хранится
 // список последних правок: их можно отменить и после перезапуска.
 import { LISTS, SCHEMA, DataError, emptyData, readChanges, upgrade, validateData } from './data.js';
-import { merge, stamp } from './merge.js';
+import { merge, same, stamp } from './merge.js';
 
 export const KEY = 'iron-budget:data';
 const BROKEN = 'iron-budget:broken';
@@ -196,16 +196,44 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     await replace(validateData(next.data), next.changes, backup ?? undefined);
   }
 
+  // Правки с другого устройства. Возвращает true, если данные изменились.
+  // join — первое подключение: прежние данные остаются в снимке
+  async function absorb(theirs, { join = false } = {}) {
+    catchUp();
+    const next = merge({ data, changes }, theirs, { mine: join, theirs: false });
+    const patches = diff(data, next.data).filter((p) => !same(p.before, p.after));
+    if (!patches.length && same(changes, next.changes)) return false;
+    validateData(next.data);
+    if (join) {
+      await replace(next.data, next.changes, backup ?? undefined);
+    } else {
+      // Отмена не должна стирать то, что пришло с другого устройства
+      const touched = new Set(patches.map((p) => `${p.list}/${p.id}`));
+      await write(next.data, undoList.filter((u) => !u.patches.some((p) => touched.has(`${p.list}/${p.id}`))), next.changes);
+    }
+    return patches.length > 0;
+  }
+
+  // Записи идут по очереди: две одновременные не должны затереть друг друга
+  let tail = Promise.resolve();
+  const inTurn = (task) => (...args) => {
+    const result = tail.then(() => task(...args));
+    tail = result.catch(() => {});
+    return result;
+  };
+
   return {
     load,
-    replace,
-    combine,
-    change,
-    undo,
-    redo: (entry) => change(entry.label, (current) => patch(current, entry.patches, 'after')),
+    replace: inTurn(replace),
+    combine: inTurn(combine),
+    absorb: inTurn(absorb),
+    change: inTurn(change),
+    undo: inTurn(undo),
+    redo: inTurn((entry) => change(entry.label, (current) => patch(current, entry.patches, 'after'))),
     get lastChange() { return undoList.at(-1)?.label ?? null; },
     // Файл с копией сохранён
-    markBackup: () => write(data, undoList, changes, { at: now().toISOString(), rev: rev + 1 }),
+    markBackup: inTurn(() => write(data, undoList, changes, { at: now().toISOString(), rev: rev + 1 })),
+    get undoCount() { return undoList.length; },
     // Есть правки, которых нет в файле, и файл старше недели
     get backupDue() {
       return Boolean(backup) && rev > backup.rev
@@ -216,9 +244,9 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     get data() { return data; },
     get changes() { return changes; },
     get previous() { return snapshots[0] ?? null; },
-    async restorePrevious() {
+    restorePrevious: inTurn(async () => {
       const { schema, data: old, changes: marks } = snapshots[0];
       await replace(upgrade(schema, old), readChanges(marks));
-    },
+    }),
   };
 }
