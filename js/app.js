@@ -1,4 +1,4 @@
-import { SECTIONS, routeFromHash } from './sections.js';
+import { routeFromHash } from './sections.js';
 import { renderMessage, renderNav } from './shell.js';
 import { renderSection } from './views.js';
 import { startOffline } from './offline.js';
@@ -9,6 +9,7 @@ import { difference, merge } from './merge.js';
 import { DEFAULTS, THEME, arrange, arranged, putSetting, setting, visible } from './settings.js';
 import { analyzeStyle, applyLook, cleanOverrides, contrast, derivePalette, readThemeCode, systemDark, themeCode, tokens } from './look.js';
 import { PALETTES, PRESETS } from './themes.js';
+import { active, isOn, sectionsOf, switched } from './features.js';
 import { arrangeItems } from './personal-view.js';
 import { createLock } from './lock.js';
 import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
@@ -35,7 +36,7 @@ const shell = document.getElementById('shell');
 const local = safeLocalStorage();
 const lock = createLock({ local });
 const store = createStore({ local, idb: idbStorage(window.indexedDB) });
-const push = createPush({ win: window, local, list: (settings, now) => reminders(store.data, settings, now) });
+const push = createPush({ win: window, local, list: (settings, now) => (isOn(store.data, 'push') ? reminders(active(store.data), settings, now) : []) });
 const today = () => toDate(new Date());
 
 const view = {
@@ -126,9 +127,11 @@ function render() {
   dress();
   if (lockScreen.asking) return; // под экраном с кодом ничего не рисуем
   const r = route();
-  renderNav(document, nav, r.tab, visible(SECTIONS, setting(store.data, 'nav')));
+  const sections = sectionsOf(store.data);
+  const page = sections.find((s) => s.id === r.page.id) ?? r.page;
+  renderNav(document, nav, r.tab, visible(sections, setting(store.data, 'nav')));
   renderMessage(document, messageBox, view.message, () => run(view.message.run));
-  renderSection(document, content, r.page, {
+  renderSection(document, content, page, {
     ...view,
     enter: entrance(r),
     dark: systemDark(window),
@@ -145,7 +148,7 @@ function render() {
     draft: draftOf(r),
   }, actions);
   highlight();
-  document.title = `${r.page.title} — Iron Budget`;
+  document.title = `${page.title} — Iron Budget`;
 }
 
 function toTop() {
@@ -252,7 +255,7 @@ const planChange = (label, edit, more) => change(label, edit, route().page.id, m
 
 // Сразу после траты: что стало с лимитом категории
 function limitNews(o) {
-  const x = o.type === 'expense' && limits(store.data, inMonth(store.data, monthOf(o.date))).find((l) => l.category.id === o.categoryId);
+  const x = isOn(store.data, 'budget') && o.type === 'expense' && limits(store.data, inMonth(store.data, monthOf(o.date))).find((l) => l.category.id === o.categoryId);
   if (!x || limitState(x) === 'ok') return '';
   return x.left < 0 ? `. ⚠ Лимит превышен на ${formatMoney(-x.left)}` : `. ⚠ До лимита ${formatMoney(x.left)}`;
 }
@@ -367,6 +370,17 @@ const actions = {
     return change(`Удалено: «${item.name}»`, remove(list, item.id), list);
   }),
   onUndo: () => run(undo),
+
+  async onFeature(feature, on) {
+    const label = `${feature.title}: ${on ? 'включено' : 'выключено'}`;
+    await run(async () => {
+      if (feature.id === 'lock' && lock.on) throw new DataError('сначала снимите код');
+      await store.change(label, putSetting('features', switched(store.data, feature.id, on)));
+      askToKeep();
+      return undoable(label);
+    });
+    document.getElementById(`feature-${feature.id}`)?.focus({ preventScroll: true });
+  },
 
   onSaveRates: () => save(
     (draft) => buildRates(store.data, draft, today()),

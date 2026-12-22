@@ -5,11 +5,11 @@ import { fromOldLook, isOldLook } from './old-look.js';
 // отменяются, попадают в копию и объединяются наравне с остальным.
 export const BLOCKS = [
   { id: 'balance', title: 'Остаток и счета' },
-  { id: 'due', title: 'Ближайшие платежи' },
+  { id: 'due', title: 'Ближайшие платежи', needs: ['payments'] },
   { id: 'month', title: 'Доход и расход за месяц' },
-  { id: 'daily', title: 'Сколько можно сегодня' },
-  { id: 'warnings', title: 'Предупреждения о лимитах' },
-  { id: 'goals', title: 'Накопления' },
+  { id: 'daily', title: 'Сколько можно сегодня', needs: ['budget'] },
+  { id: 'warnings', title: 'Предупреждения о лимитах', needs: ['budget'] },
+  { id: 'goals', title: 'Накопления', needs: ['goals'] },
   { id: 'chart', title: 'Расходы по дням' },
   { id: 'expenses', title: 'Расходы по категориям' },
   { id: 'incomes', title: 'Доходы по источникам' },
@@ -22,6 +22,7 @@ export const DEFAULTS = {
   look: cleanLook(),
   overview: { order: [], hidden: ['goals'] },
   nav: { order: [], hidden: [] },
+  features: { off: [] }, // выключенные функции
   order: { accounts: [], expense: [], income: [] },
 };
 
@@ -46,6 +47,7 @@ const RULES = {
   // Неизвестные и недопустимые значения темы отсеются при чтении
   look: (v) => ('preset' in v ? typeof v.preset === 'string' && isObject(v.overrides) : isOldLook(v)),
   overview: (v) => isIds(v.order) && isIds(v.hidden),
+  features: (v) => isIds(v.off),
   nav: (v) => isIds(v.order) && isIds(v.hidden),
   order: (v) => isIds(v.accounts) && isIds(v.expense) && isIds(v.income),
 };
