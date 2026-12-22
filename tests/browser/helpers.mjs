@@ -40,8 +40,12 @@ export async function load(page, data) {
 }
 
 export const balance = async (page) => {
-  await page.locator('#nav a[href="#overview"]').click();
+  await tab(page, 'overview');
   return (await page.locator('#balance').textContent()).replaceAll('\u00a0', ' ');
 };
 
-export const tab = (page, id) => page.locator(`#nav a[href="#${id}"]`).click();
+// Раздел открывается не мгновенно: ждём, пока он отметится в панели
+export async function tab(page, id) {
+  await page.locator(`#nav a[href="#${id}"]`).click();
+  await page.locator(`#nav a[href="#${id}"][aria-current="page"]`).waitFor();
+}
