@@ -94,7 +94,8 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     return {
       rev: saved.rev,
       data: upgrade(saved.schema, saved.data),
-      undoList: saved.schema === SCHEMA && Array.isArray(saved.undo) ? saved.undo : [],
+      // С формата 2 прежние записи не менялись, поэтому старые правки можно отменить
+      undoList: saved.schema >= 2 && Array.isArray(saved.undo) ? saved.undo : [],
       backup: saved.backup ?? null,
     };
   }
@@ -169,7 +170,7 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
   async function replace(next) {
     if (unread) throw new DataError('хранилище устройства не отвечает, закройте приложение и откройте снова');
     catchUp();
-    if (data.operations.length) {
+    if (rev > 0) {
       const kept = [{ savedAt: now().toISOString(), schema: SCHEMA, data }, ...snapshots].slice(0, KEEP_SNAPSHOTS);
       try {
         await within(idb.set('snapshots', kept), idbWait);
@@ -192,7 +193,7 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     markBackup: () => write(data, undoList, { at: now().toISOString(), rev: rev + 1 }),
     // Есть правки, которых нет в файле, и файл старше недели
     get backupDue() {
-      return Boolean(backup) && data.operations.length > 0 && rev > backup.rev
+      return Boolean(backup) && rev > backup.rev
         && now() - new Date(backup.at) > BACKUP_DAYS * 86400000;
     },
     get data() { return data; },

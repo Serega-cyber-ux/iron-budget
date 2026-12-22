@@ -18,4 +18,7 @@ export const sample = () => ({
     op('4', 'expense', '2026-12-31', 1000, 'other', { currency: 'EUR', base: 50000 }),
     op('5', 'expense', '2026-12-31', 0, 'food', { note: 'забыл сумму' }),
   ],
+  goals: [],
+  payments: [],
+  debts: [],
 });

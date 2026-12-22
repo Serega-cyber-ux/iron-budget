@@ -4,7 +4,12 @@
 //   accounts:   [{ id, name, currency, start, archived }],  start — остаток до первой операции
 //   categories: [{ id, type, name, limit, archived }],      limit — копейки в месяц или null
 //   operations: [{ id, type, date, amount, currency, base, accountId, categoryId, toAccountId, note }],
+//   goals:      [{ id, name, target, saved, accountId, date }],  accountId — копим на счёте, тогда saved не нужен
+//   payments:   [{ id, type, name, amount, accountId, categoryId, every, next, day, archived }],
+//   debts:      [{ id, direction, name, amount, date, note, repaid: [{ id, date, amount }] }],
 // }
+// every — 'week' | 'month' | 'year'; next — следующий срок; day — число месяца;
+// direction — 'owe' (я должен) | 'owed' (мне должны); date у цели и долга может быть null.
 // type — 'expense' | 'income' | 'transfer'; amount — в валюте операции;
 // у перевода нет categoryId, у дохода и расхода — toAccountId (там null).
 // archived — скрыто из выбора, но старые операции остаются.
@@ -16,11 +21,14 @@
 import { CURRENCIES } from './money.js';
 import { isDate } from './dates.js';
 
-export const SCHEMA = 2;
+export const SCHEMA = 3;
+const FIRST_LISTS = ['accounts', 'categories', 'operations'];
+export const LISTS = [...FIRST_LISTS, 'goals', 'payments', 'debts'];
+export const PERIODS = { week: 'каждую неделю', month: 'каждый месяц', year: 'каждый год' };
 const MIGRATIONS = {
   // 2: переводы между счетами, начальный остаток, скрытые счета и категории
   1: (data) => {
-    validateLists(data);
+    validateLists(data, FIRST_LISTS);
     return {
       ...data,
       accounts: data.accounts.map((a) => ({ ...a, start: 0, archived: false })),
@@ -28,8 +36,9 @@ const MIGRATIONS = {
       operations: data.operations.map((o) => ({ ...o, toAccountId: null })),
     };
   },
+  // 3: цели, регулярные платежи, долги
+  2: (data) => ({ ...data, goals: [], payments: [], debts: [] }),
 };
-export const LISTS = ['accounts', 'categories', 'operations'];
 const TYPES = ['expense', 'income'];
 
 const DEFAULT_EXPENSES = ['Еда', 'Транспорт', 'Дом', 'Связь', 'Здоровье', 'Одежда', 'Учёба', 'Спорт', 'Развлечения', 'Подписки', 'Подарки', 'Другое'];
@@ -46,19 +55,23 @@ export function emptyData() {
       ...DEFAULT_INCOMES.map(make('income', 'i')),
     ],
     operations: [],
+    goals: [],
+    payments: [],
+    debts: [],
   };
 }
 
 const isAmount = (n) => Number.isSafeInteger(n) && n >= 0;
 const isText = (s) => typeof s === 'string';
+const isOptionalDate = (d) => d === null || (isText(d) && isDate(d));
 
 function check(ok, message) {
   if (!ok) throw new DataError(message);
 }
 
-function validateLists(data) {
+function validateLists(data, lists = LISTS) {
   check(data && typeof data === 'object', 'нет данных');
-  for (const list of LISTS) check(Array.isArray(data[list]), `нет списка «${list}»`);
+  for (const list of lists) check(Array.isArray(data[list]), `нет списка «${list}»`);
 }
 
 function index(list, what) {
@@ -100,6 +113,24 @@ export function validateData(data) {
       check(o.toAccountId === null, `${where}: счёт зачисления бывает только у перевода`);
     }
     check(isText(o.note), `${where}: неверный комментарий`);
+  }
+  for (const g of index(data.goals, 'Цели').values()) {
+    check(isText(g.name) && g.name && isAmount(g.target) && g.target && isAmount(g.saved)
+      && (g.accountId === null || accounts.has(g.accountId)) && isOptionalDate(g.date), `Цели: ошибка в записи ${g.id}`);
+  }
+  for (const p of index(data.payments, 'Платежи').values()) {
+    check(isText(p.name) && p.name && isAmount(p.amount) && p.amount && accounts.has(p.accountId)
+      && TYPES.includes(p.type) && categories.get(p.categoryId)?.type === p.type
+      && Object.hasOwn(PERIODS, p.every) && isText(p.next) && isDate(p.next)
+      && Number.isInteger(p.day) && p.day >= 1 && p.day <= 31 && typeof p.archived === 'boolean', `Платежи: ошибка в записи ${p.id}`);
+  }
+  for (const d of index(data.debts, 'Долги').values()) {
+    const where = `Долги: ошибка в записи ${d.id}`;
+    check(isText(d.name) && d.name && isAmount(d.amount) && d.amount && isText(d.note)
+      && ['owe', 'owed'].includes(d.direction) && isOptionalDate(d.date) && Array.isArray(d.repaid), where);
+    const parts = [...index(d.repaid, 'Возвраты').values()];
+    check(parts.every((r) => isAmount(r.amount) && isText(r.date) && isDate(r.date)), where);
+    check(parts.reduce((s, r) => s + r.amount, 0) <= d.amount, where);
   }
   return data;
 }

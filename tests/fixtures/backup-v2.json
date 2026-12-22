@@ -1,0 +1,128 @@
+{
+ "app": "iron-budget",
+ "kind": "backup",
+ "schema": 2,
+ "savedAt": "2026-12-21T10:00:00.000Z",
+ "data": {
+  "accounts": [
+   {
+    "id": "a1",
+    "name": "Общий",
+    "currency": "UAH",
+    "start": 700,
+    "archived": false
+   },
+   {
+    "id": "a2",
+    "name": "Накопления",
+    "currency": "UAH",
+    "start": -50,
+    "archived": true
+   }
+  ],
+  "categories": [
+   {
+    "id": "food",
+    "type": "expense",
+    "name": "Еда",
+    "limit": 100000,
+    "archived": false
+   },
+   {
+    "id": "fun",
+    "type": "expense",
+    "name": "Кино",
+    "limit": 10000,
+    "archived": false
+   },
+   {
+    "id": "other",
+    "type": "expense",
+    "name": "Другое",
+    "limit": null,
+    "archived": false
+   },
+   {
+    "id": "pay",
+    "type": "income",
+    "name": "Зарплата",
+    "limit": null,
+    "archived": false
+   }
+  ],
+  "operations": [
+   {
+    "id": "1",
+    "type": "income",
+    "date": "2026-11-30",
+    "amount": 500000,
+    "currency": "UAH",
+    "base": 500000,
+    "accountId": "a1",
+    "categoryId": "pay",
+    "toAccountId": null,
+    "note": ""
+   },
+   {
+    "id": "2",
+    "type": "expense",
+    "date": "2026-12-01",
+    "amount": 12345,
+    "currency": "UAH",
+    "base": 12345,
+    "accountId": "a1",
+    "categoryId": "food",
+    "toAccountId": null,
+    "note": "обед <b>дома</b>"
+   },
+   {
+    "id": "3",
+    "type": "expense",
+    "date": "2026-12-01",
+    "amount": 25000,
+    "currency": "UAH",
+    "base": 25000,
+    "accountId": "a1",
+    "categoryId": "fun",
+    "toAccountId": null,
+    "note": ""
+   },
+   {
+    "id": "4",
+    "type": "expense",
+    "date": "2026-12-31",
+    "amount": 1000,
+    "currency": "EUR",
+    "base": 50000,
+    "accountId": "a1",
+    "categoryId": "other",
+    "toAccountId": null,
+    "note": ""
+   },
+   {
+    "id": "5",
+    "type": "expense",
+    "date": "2026-12-31",
+    "amount": 0,
+    "currency": "UAH",
+    "base": 0,
+    "accountId": "a1",
+    "categoryId": "food",
+    "toAccountId": null,
+    "note": "забыл сумму"
+   },
+   {
+    "id": "t",
+    "type": "transfer",
+    "date": "2026-12-05",
+    "amount": 20000,
+    "currency": "UAH",
+    "base": 20000,
+    "accountId": "a1",
+    "toAccountId": "a2",
+    "categoryId": null,
+    "note": "в копилку"
+   }
+  ]
+ }
+}

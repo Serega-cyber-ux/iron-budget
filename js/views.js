@@ -1,6 +1,6 @@
 import { VERSION } from './version.js';
 import { el, icon } from './shell.js';
-import { offlineLabel, hasUpdate } from './offline.js';
+import { offlineHint, offlineLabel, hasUpdate } from './offline.js';
 import { formatMoney } from './money.js';
 import { dayLabel, dayOf, monthLabel, monthOf, shortDay, toDate } from './dates.js';
 import {
@@ -10,23 +10,9 @@ import {
 import { allowance, limitState } from './budget.js';
 import { dayChart } from './chart.js';
 import { link } from './sections.js';
-import { button, card, linkButton, text } from './ui.js';
+import { button, card, fact, linkButton, row, scale, text } from './ui.js';
+import { debtForm, dueCard, goalForm, paymentForm, plans } from './plans-view.js';
 import { accountForm, accountList, categoryForm, categoryList, limitsForm, operationForm, select, TYPES } from './forms.js';
-
-const fact = (doc, name, value, id) => el(doc, 'div', {}, el(doc, 'dt', {}, name), el(doc, 'dd', id ? { id } : {}, value));
-
-function bar(doc, share) {
-  const fill = el(doc, 'i');
-  fill.style.width = `${Math.min(100, Math.max(0, share * 100))}%`;
-  return el(doc, 'div', { class: 'bar', 'aria-hidden': 'true' }, fill);
-}
-
-const scale = (doc, name, value, share, note) => [
-  el(doc, 'div', { class: 'line' }, el(doc, 'span', {}, name), el(doc, 'b', {}, value)),
-  bar(doc, share),
-  el(doc, 'small', {}, note),
-];
-const row = (doc, ...parts) => el(doc, 'li', { class: 'row' }, scale(doc, ...parts));
 
 function monthSwitch(doc, { data, month, today }, { onMonth }) {
   const all = [...new Set([...months(data, today), month])].sort();
@@ -65,7 +51,7 @@ function change(doc, now, before, id) {
 
 function overview(doc, state, actions, section) {
   const none = nothing(doc, state, section);
-  if (none) return [none];
+  if (none) return [dueCard(doc, state, actions), none];
   const { data, month, today } = state;
   const ops = inMonth(data, month);
   const now = totals(ops);
@@ -92,6 +78,7 @@ function overview(doc, state, actions, section) {
       button(doc, 'Сохранить в файл', actions.onExport)) : null,
     card(doc, 'Остаток', el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))),
       accounts(doc, data)),
+    dueCard(doc, state, actions),
     monthSwitch(doc, state, actions),
     el(doc, 'div', { class: 'tiles' },
       card(doc, 'Доход', el(doc, 'p', { class: 'sum', id: 'income' }, formatMoney(now.income)), change(doc, thisTime.income, lastTime.income, 'income-change')),
@@ -227,7 +214,8 @@ function describe(doc, data) {
     fact(doc, 'Операций', String(s.count)),
     s.count ? fact(doc, 'Первая', dayLabel(s.from)) : null,
     s.count ? fact(doc, 'Последняя', dayLabel(s.to)) : null,
-    fact(doc, 'Остаток', formatMoney(s.balance)));
+    fact(doc, 'Остаток', formatMoney(s.balance)),
+    fact(doc, 'Целей, платежей, долгов', [data.goals, data.payments, data.debts].map((x) => x.length).join(', ')));
 }
 
 function backup(doc, state, actions) {
@@ -260,13 +248,18 @@ function more(doc, state, actions) {
     backup(doc, state, actions),
     card(doc, 'О приложении', el(doc, 'dl', { class: 'facts' },
       fact(doc, 'Версия', VERSION, 'version'),
-      fact(doc, 'Работа без интернета', offlineLabel(state.offline), 'offline'))),
+      fact(doc, 'Работа без интернета', offlineLabel(state.offline), 'offline')),
+    text(doc, offlineHint(state.offline))),
     card(doc, 'Ваши данные', text(doc, 'Приложение ничего не отправляет в интернет.')),
   ];
 }
 
 const VIEWS = {
   overview, operations, budget, more,
+  goals: plans,
+  goal: goalForm,
+  payment: paymentForm,
+  debt: debtForm,
   add: operationForm,
   edit: operationForm,
   limits: limitsForm,
@@ -275,7 +268,6 @@ const VIEWS = {
   categories: categoryList,
   category: categoryForm,
 };
-const empty = (doc, state, actions, section) => [card(doc, 'Пока пусто', text(doc, section.empty))];
 
 export function renderSection(doc, content, section, state, actions) {
   content.replaceChildren(el(doc, 'div', { class: 'page' },
@@ -285,5 +277,5 @@ export function renderSection(doc, content, section, state, actions) {
       el(doc, 'h2', {}, 'Обновление загружено'),
       text(doc, 'Новая версия включится сама при следующем запуске.'),
       button(doc, 'Обновить сейчас', actions.onUpdate)) : null,
-    (VIEWS[section.id] ?? empty)(doc, state, actions, section)));
+    VIEWS[section.id](doc, state, actions, section)));
 }

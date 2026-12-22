@@ -70,8 +70,11 @@ test('с данными ничего не вылезает вбок', async (t) 
     const { page } = await open(t, { viewport: { width, height } });
     const data = sample();
     Object.assign(data.operations[1], { note: 'о'.repeat(200), amount: 999999999999, base: 999999999999 });
+    data.goals.push({ id: 'g', name: 'Ц'.repeat(60), target: 999999999999, saved: 1, accountId: null, date: '2027-05-01' });
+    data.payments.push({ id: 'p', type: 'expense', name: 'П'.repeat(60), amount: 999999999999, accountId: 'a1', categoryId: 'food', every: 'month', next: '2026-12-01', day: 1, archived: false });
+    data.debts.push({ id: 'd', direction: 'owe', name: 'Д'.repeat(60), amount: 999999999999, date: '2026-12-01', note: '', repaid: [{ id: 'r', date: '2026-12-02', amount: 5 }] });
     await load(page, data);
-    for (const id of ['overview', 'operations', 'budget', 'more', 'add', 'accounts', 'categories', 'limits']) {
+    for (const id of ['overview', 'operations', 'budget', 'more', 'add', 'accounts', 'categories', 'limits', 'goals', 'goal/new', 'payment/p', 'debt/d']) {
       await page.evaluate((x) => { location.hash = x; }, id);
       await page.waitForTimeout(50);
       const wide = await page.evaluate(() => [...document.querySelectorAll('.content, .card')].filter((n) => n.scrollWidth > n.clientWidth).length);

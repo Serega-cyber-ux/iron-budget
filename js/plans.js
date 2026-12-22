@@ -1,0 +1,170 @@
+// Цели, регулярные платежи и долги: расчёты и проверка форм.
+import { addDays, dayOf, isDate, nextDate } from './dates.js';
+import { moneyInput, parseMoney } from './money.js';
+import { accountBalances } from './stats.js';
+import { accountChoices, need, positive, put } from './edit.js';
+
+const SOON = 7; // за сколько дней показывать платёж заранее
+
+const nameOf = (draft, what = 'название') => {
+  const name = draft.name.trim();
+  need(name, `Укажите ${what}.`);
+  return name;
+};
+const optionalDate = (text) => {
+  need(!text || isDate(text), 'Проверьте дату.');
+  return text || null;
+};
+
+// --- Цели ---
+
+export function goalState(data, goal, today) {
+  const saved = goal.accountId ? Math.max(0, accountBalances(data).get(goal.accountId)) : goal.saved;
+  const left = Math.max(0, goal.target - saved);
+  const [y, m] = today.split('-').map(Number);
+  const [y2, m2] = (goal.date ?? today).split('-').map(Number);
+  const months = Math.max(1, (y2 - y) * 12 + m2 - m);
+  return {
+    saved,
+    left,
+    late: Boolean(goal.date) && goal.date < today && left > 0,
+    perMonth: goal.date && goal.date >= today && left ? Math.ceil(left / months / 100) * 100 : null,
+  };
+}
+
+export const goalDraft = (goal) => ({
+  name: goal?.name ?? '',
+  target: goal ? moneyInput(goal.target) : '',
+  saved: goal?.saved ? moneyInput(goal.saved) : '',
+  accountId: goal?.accountId ?? '',
+  date: goal?.date ?? '',
+  add: { amount: '' },
+});
+
+export function buildGoal(data, draft, original, id) {
+  const saved = parseMoney(draft.saved) ?? (draft.saved.trim() ? null : 0);
+  need(saved !== null && saved >= 0, '«Уже отложено» — это число, например 1500.');
+  need(!draft.accountId || accountChoices(data, original?.accountId).some((a) => a.id === draft.accountId), 'Выберите счёт.');
+  return {
+    ...original,
+    id: original?.id ?? id,
+    name: nameOf(draft),
+    target: positive(draft.target, 'сколько нужно накопить'),
+    saved,
+    accountId: draft.accountId || null,
+    date: optionalDate(draft.date),
+  };
+}
+
+export function addToGoal(goal, amount) {
+  need(goal.saved + amount >= 0, 'Нельзя взять больше, чем отложено.');
+  return { ...goal, saved: goal.saved + amount };
+}
+
+// --- Регулярные платежи ---
+
+const active = (data) => data.payments.filter((p) => !p.archived).sort((a, b) => (a.next < b.next ? -1 : 1));
+export const duePayments = (data, today) => active(data).filter((p) => p.next <= today);
+export const soonPayments = (data, today) => active(data).filter((p) => p.next > today && p.next <= addDays(today, SOON));
+
+export const paymentDraft = (data, payment, today) => ({
+  type: payment?.type ?? 'expense',
+  name: payment?.name ?? '',
+  amount: payment ? moneyInput(payment.amount) : '',
+  accountId: payment?.accountId ?? accountChoices(data)[0]?.id ?? '',
+  categoryId: payment?.categoryId ?? '',
+  every: payment?.every ?? 'month',
+  next: payment?.next ?? today,
+});
+
+export function buildPayment(data, draft, original, id) {
+  need(isDate(draft.next), 'Укажите дату.');
+  need(accountChoices(data, original?.accountId).some((a) => a.id === draft.accountId), 'Выберите счёт.');
+  need(data.categories.some((c) => c.id === draft.categoryId && c.type === draft.type), 'Выберите категорию.');
+  return {
+    archived: false,
+    ...original,
+    id: original?.id ?? id,
+    type: draft.type,
+    name: nameOf(draft),
+    amount: positive(draft.amount),
+    accountId: draft.accountId,
+    categoryId: draft.categoryId,
+    every: draft.every,
+    next: draft.next,
+    // Дату не трогали — помним исходное число (31-е), даже если сейчас стоит 28-е
+    day: original && original.next === draft.next ? original.day : dayOf(draft.next),
+  };
+}
+
+const forward = (p) => ({ ...p, next: nextDate(p.next, p.every, p.day) });
+
+export const skipPayment = (p) => put('payments', forward(p));
+
+// Операция — на день срока, а если платят заранее — на сегодня
+export function recordPayment(p, today, id) {
+  const operation = {
+    id,
+    type: p.type,
+    date: p.next < today ? p.next : today,
+    amount: p.amount,
+    currency: 'UAH',
+    base: p.amount,
+    accountId: p.accountId,
+    toAccountId: null,
+    categoryId: p.categoryId,
+    note: p.name,
+  };
+  return { operation, edit: (data) => put('payments', forward(p))(put('operations', operation)(data)) };
+}
+
+// --- Долги ---
+
+export const debtLeft = (debt) => debt.repaid.reduce((left, r) => left - r.amount, debt.amount);
+
+export function debtTotals(data) {
+  const sum = (direction) => data.debts.filter((d) => d.direction === direction).reduce((s, d) => s + debtLeft(d), 0);
+  return { owe: sum('owe'), owed: sum('owed') };
+}
+
+export const debtDraft = (debt, today) => ({
+  direction: debt?.direction ?? 'owe',
+  name: debt?.name ?? '',
+  amount: debt ? moneyInput(debt.amount) : '',
+  date: debt?.date ?? '',
+  note: debt?.note ?? '',
+  repay: { amount: debt ? moneyInput(debtLeft(debt)) : '', date: today, accountId: '', categoryId: '' },
+});
+
+export function buildDebt(draft, original, id) {
+  const amount = positive(draft.amount);
+  const repaid = original?.repaid ?? [];
+  need(amount >= repaid.reduce((s, r) => s + r.amount, 0), 'Сумма меньше, чем уже возвращено.');
+  return {
+    ...original,
+    id: original?.id ?? id,
+    direction: draft.direction,
+    name: nameOf(draft, 'имя'),
+    amount,
+    date: optionalDate(draft.date),
+    note: draft.note.trim(),
+    repaid,
+  };
+}
+
+// Возврат; если выбран счёт — ещё и операция: свой возврат — расход, чужой — доход
+export function buildRepay(data, draft, debt, id, operationId) {
+  const sum = positive(draft.amount);
+  need(sum <= debtLeft(debt), 'Это больше, чем осталось вернуть.');
+  need(isDate(draft.date), 'Укажите дату.');
+  const next = { ...debt, repaid: [...debt.repaid, { id, date: draft.date, amount: sum }] };
+  if (!draft.accountId) return { sum, debt, edit: put('debts', next) };
+  const type = debt.direction === 'owe' ? 'expense' : 'income';
+  need(accountChoices(data).some((a) => a.id === draft.accountId), 'Выберите счёт.');
+  need(data.categories.some((c) => c.id === draft.categoryId && c.type === type), 'Выберите категорию.');
+  const operation = {
+    id: operationId, type, date: draft.date, amount: sum, currency: 'UAH', base: sum,
+    accountId: draft.accountId, toAccountId: null, categoryId: draft.categoryId, note: `Возврат долга: ${debt.name}`,
+  };
+  return { sum, debt, edit: (current) => put('debts', next)(put('operations', operation)(current)) };
+}
