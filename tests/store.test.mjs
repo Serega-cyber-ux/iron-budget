@@ -198,3 +198,22 @@ test('напоминание о копии: через неделю и толь�
   await store.change('правка', remove('operations', '2'));
   assert.equal(store.backupDue, false, 'неделя не прошла');
 });
+
+test('правки, сделанные в версии 0.5.0, можно отменить после обновления', async () => {
+  const dev = device();
+  const old = JSON.parse(await readFile(new URL('fixtures/backup-v2.json', import.meta.url), 'utf8'));
+  const [first, ...rest] = old.data.operations;
+  const undo = [{ label: 'Удалено', patches: [{ list: 'operations', id: first.id, before: first, after: null, at: 0 }] }];
+  dev.ls.set(KEY, JSON.stringify({ rev: 9, schema: 2, data: { ...old.data, operations: rest }, undo }));
+  const { store } = await dev.start();
+  await store.undo();
+  assert.deepEqual(store.data.operations, old.data.operations);
+});
+
+test('перед загрузкой файла сохраняются и данные без операций', async () => {
+  const { store } = await device().start();
+  const goal = { id: 'g', name: 'Цель', target: 100, saved: 0, accountId: null, date: null };
+  await store.change('цель', put('goals', goal));
+  await store.replace(sample());
+  assert.deepEqual(store.previous.data.goals, [goal]);
+});

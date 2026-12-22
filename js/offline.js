@@ -6,6 +6,13 @@ export function offlineLabel({ supported, version }) {
   return version ? 'Готова' : 'Готовится…';
 }
 
+export function offlineHint({ supported, version }) {
+  if (!supported) return 'Этот браузер не умеет хранить приложение. Откройте его в Safari и добавьте на экран «Домой».';
+  return version
+    ? 'Приложение открывается и работает без сети, все записи сохраняются на устройстве.'
+    : 'Приложение скачивается для работы без сети. Подержите его открытым с интернетом, пока не появится «Готова».';
+}
+
 export function hasUpdate({ version }, running) {
   return Boolean(version) && version !== running;
 }
@@ -22,16 +29,18 @@ export function startOffline(win, onChange) {
     if (event.data?.type === 'release') onChange({ supported: true, version: event.data.version });
   });
 
-  // Приложение с экрана «Домой» часто не запускается заново, а разворачивается,
-  // поэтому обновление проверяем и при возвращении на экран.
   const check = () => sw.ready.then((reg) => reg.active?.postMessage({ type: 'check' }));
-  win.document.addEventListener('visibilitychange', () => {
-    if (win.document.visibilityState === 'visible') check();
-  });
-
-  sw.register('sw.js', { updateViaCache: 'none' }).then(check, () => {
+  // Если в первый раз сеть оборвалась, повторная регистрация скачает копию
+  const start = () => sw.register('sw.js', { updateViaCache: 'none' }).then(check, () => {
     // Без сети регистрация может не обновиться, но сохранённая копия работает
     if (sw.controller) check();
-    else onChange({ supported: false, version: null });
   });
+
+  // Приложение с экрана «Домой» часто не запускается заново, а разворачивается,
+  // поэтому проверяем и при возвращении на экран, и когда появилась сеть.
+  win.document.addEventListener('visibilitychange', () => {
+    if (win.document.visibilityState === 'visible') start();
+  });
+  win.addEventListener('online', start);
+  start();
 }

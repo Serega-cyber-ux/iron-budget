@@ -23,3 +23,18 @@ export function previousMonth(month) {
   const [y, m] = month.split('-').map(Number);
   return m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`;
 }
+
+// Следующий срок. day — число, на которое назначен платёж: 31-е в коротком
+// месяце станет последним днём, но потом снова вернётся на 31-е.
+export function nextDate(date, every, day) {
+  if (every === 'week') return addDays(date, 7);
+  const [y, m] = date.split('-').map(Number);
+  const month = every === 'year' ? `${y + 1}-${pad(m)}` : m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`;
+  return `${month}-${pad(Math.min(day, daysIn(month)))}`;
+}
+
+export function addDays(date, days) {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

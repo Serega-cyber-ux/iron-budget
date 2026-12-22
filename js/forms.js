@@ -1,14 +1,14 @@
 import { el } from './shell.js';
 import { link } from './sections.js';
 import { button, card, linkButton, text } from './ui.js';
-import { accountChoices, categoryChoices, limitCategories, usedBy } from './edit.js';
+import { accountChoices, categoryChoices, limitCategories, plansWith, usedBy } from './edit.js';
 import { CURRENCIES, formatMoney } from './money.js';
 import { accountBalances } from './stats.js';
 import { averages } from './budget.js';
 
 export const TYPES = [['expense', 'Расход'], ['income', 'Доход'], ['transfer', 'Перевод']];
 
-function field(doc, draft, name, label, attrs = {}) {
+export function field(doc, draft, name, label, attrs = {}) {
   const input = el(doc, 'input', {
     id: name, name, type: 'text', autocomplete: 'off', ...attrs,
     input: (e) => { draft[name] = e.target.value; },
@@ -30,7 +30,7 @@ export function select(doc, draft, name, label, options, onChange) {
 }
 
 // Выбор одним касанием
-function chips(doc, draft, name, label, options, onChange) {
+export function chips(doc, draft, name, label, options, onChange) {
   return el(doc, 'fieldset', { class: 'chips' }, el(doc, 'legend', {}, label), el(doc, 'div', {}, options.map(([value, title]) => {
     const input = el(doc, 'input', { type: 'radio', name, value, id: `${name}-${value}`, change: () => { draft[name] = value; onChange?.(`${name}-${value}`); } });
     if (value === draft[name]) input.setAttribute('checked', '');
@@ -38,7 +38,7 @@ function chips(doc, draft, name, label, options, onChange) {
   })));
 }
 
-function form(doc, draft, onSave, back, ...children) {
+export function form(doc, draft, onSave, back, ...children) {
   return el(doc, 'form', { class: 'card', novalidate: '', submit: (e) => { e.preventDefault(); onSave(); } },
     ...children,
     draft.error ? el(doc, 'p', { class: 'error', role: 'alert' }, draft.error) : null,
@@ -46,8 +46,8 @@ function form(doc, draft, onSave, back, ...children) {
     linkButton(doc, 'Отмена', `#${back}`, 'plain'));
 }
 
-const missing = (doc) => [card(doc, 'Запись не найдена', text(doc, 'Возможно, она удалена.'))];
-const pairs = (list) => list.map((x) => [x.id, x.name]);
+export const missing = (doc) => [card(doc, 'Запись не найдена', text(doc, 'Возможно, она удалена.'))];
+export const pairs = (list) => list.map((x) => [x.id, x.name]);
 
 export function operationForm(doc, state, actions, page) {
   const { data, draft } = state;
@@ -88,12 +88,13 @@ export function limitsForm(doc, state, actions, page) {
 
 function manage(doc, state, actions, list, item) {
   const used = usedBy(state.data, item.id);
+  const plans = plansWith(state.data, item.id);
   return card(doc, null,
-    text(doc, used
-      ? `Операций: ${used}. Поэтому удалить нельзя, можно скрыть из выбора: операции останутся.`
+    text(doc, used || plans
+      ? `Операций: ${used}${plans ? `, целей и платежей: ${plans}` : ''}. Поэтому удалить нельзя, можно скрыть из выбора: записи останутся.`
       : 'Операций нет, можно удалить.'),
     button(doc, item.archived ? 'Показывать в выборе' : 'Скрыть из выбора', () => actions.onArchive(list, item), 'plain'),
-    used ? null : button(doc, 'Удалить', () => actions.onRemove(list, item), 'plain'));
+    used || plans ? null : button(doc, 'Удалить', () => actions.onRemove(list, item), 'plain'));
 }
 
 export function accountForm(doc, state, actions, page) {

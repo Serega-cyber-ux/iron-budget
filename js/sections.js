@@ -28,7 +28,6 @@ export const SECTIONS = [
     id: 'goals',
     title: 'Цели',
     icon: 'M5 21V4h13l-3 4.5L18 13H5',
-    empty: 'Здесь будут накопления, долги и регулярные платежи.',
   },
   {
     id: 'more',
@@ -41,6 +40,9 @@ export const SECTIONS = [
 const PAGES = [
   { id: 'edit', title: 'Операция', parent: 'operations', back: 'operations' },
   { id: 'limits', title: 'Лимиты на месяц', parent: 'budget', back: 'budget' },
+  { id: 'goal', title: 'Цель', parent: 'goals', back: 'goals' },
+  { id: 'payment', title: 'Регулярный платёж', parent: 'goals', back: 'goals' },
+  { id: 'debt', title: 'Долг', parent: 'goals', back: 'goals' },
   { id: 'accounts', title: 'Счета', parent: 'more', back: 'more' },
   { id: 'account', title: 'Счёт', parent: 'more', back: 'accounts' },
   { id: 'categories', title: 'Категории', parent: 'more', back: 'more' },

@@ -9,10 +9,13 @@ import { saveFile } from './file.js';
 import { dayLabel, monthOf, toDate } from './dates.js';
 import { formatMoney, moneyInput } from './money.js';
 import { inMonth, limits, noFilter } from './stats.js';
+import {
+  addToGoal, buildDebt, buildGoal, buildPayment, buildRepay, debtDraft, goalDraft, paymentDraft, recordPayment, skipPayment,
+} from './plans.js';
 import { averages, limitState, suggestLimit } from './budget.js';
 import {
   FormError, accountChoices, accountDraft, buildAccount, buildCategory, buildLimits, buildOperation,
-  categoryDraft, limitsDraft, operationDraft, put, putLimits, remove,
+  categoryDraft, limitsDraft, operationDraft, positive, put, putLimits, remove,
 } from './edit.js';
 
 const content = document.getElementById('content');
@@ -46,6 +49,9 @@ const DRAFTS = {
     return original && operationDraft(store.data, original);
   },
   limits: () => limitsDraft(store.data),
+  goal: (id) => goalDraft(find('goals', id)),
+  payment: (id) => paymentDraft(store.data, find('payments', id), today()),
+  debt: (id) => debtDraft(find('debts', id), today()),
   account: (id) => accountDraft(store.data.accounts.find((a) => a.id === id)),
   category: (id) => categoryDraft(store.data.categories.find((c) => c.id === id), id === 'new-income' ? 'income' : 'expense'),
 };
@@ -127,10 +133,11 @@ async function change(label, edit, page, more = () => '') {
 }
 
 // Проверяет форму; ошибку показывает рядом с кнопкой, введённое остаётся
-function save(build, commit) {
+// part — вторая форма на той же странице (возврат долга, взнос на цель)
+function save(build, commit, part) {
   return run(async () => {
     const r = route();
-    const draft = draftOf(r);
+    const draft = part ? draftOf(r)[part] : draftOf(r);
     let item;
     try {
       item = build(draft, r.item);
@@ -148,6 +155,9 @@ function describe(o) {
   const name = store.data.categories.find((c) => c.id === o.categoryId)?.name;
   return `${name ?? 'перевод'}, ${o.amount ? formatMoney(o.amount, o.currency) : 'без суммы'}, ${dayLabel(o.date)}`;
 }
+
+// Правка из карточки платежей: остаёмся на той же странице
+const planChange = (label, edit, more) => change(label, edit, route().page.id, more);
 
 // Сразу после траты: что стало с лимитом категории
 function limitNews(o) {
@@ -205,6 +215,37 @@ const actions = {
     }
     render();
   },
+  // Поле, от которого зависят другие поля формы
+  onDraftChange(focusId) {
+    render();
+    document.getElementById(focusId).focus({ preventScroll: true });
+  },
+  onSaveGoal: () => save(
+    (draft, id) => buildGoal(store.data, draft, find('goals', id), newId()),
+    (g) => change(`Цель «${g.name}» сохранена`, put('goals', g), 'goals')),
+  onAddToGoal: (sign) => save(
+    (draft, id) => ({ sum: positive(draft.amount), next: addToGoal(find('goals', id), sign * positive(draft.amount)) }),
+    ({ sum, next }) => change(`«${next.name}»: ${sign > 0 ? 'отложено' : 'взято'} ${formatMoney(sum)}`, put('goals', next), 'goals'), 'add'),
+  onSavePayment: () => save(
+    (draft, id) => buildPayment(store.data, draft, find('payments', id), newId()),
+    (p) => change(`Платёж «${p.name}» сохранён`, put('payments', p), 'goals')),
+  onRecordPayment: (p) => run(() => {
+    const { operation, edit } = recordPayment(p, today(), newId());
+    return planChange(`Записано: ${p.name}, ${describe(operation)}`, edit, () => limitNews(operation));
+  }),
+  onSkipPayment: (p) => run(() => planChange(`Пропущено: ${p.name}, ${dayLabel(p.next)}`, skipPayment(p))),
+  onSaveDebt: () => save(
+    (draft, id) => buildDebt(draft, find('debts', id), newId()),
+    (d) => change(`Долг «${d.name}» сохранён`, put('debts', d), 'goals')),
+  onRepay: () => save(
+    (draft, id) => buildRepay(store.data, draft, find('debts', id), newId(), newId()),
+    ({ sum, debt, edit }) => change(`Возврат: ${debt.name}, ${formatMoney(sum)}`, edit, 'goals'), 'repay'),
+  onRemoveRepay: (debt, part) => run(() => change(`Удалён возврат: ${debt.name}, ${formatMoney(part.amount)}`,
+    put('debts', { ...debt, repaid: debt.repaid.filter((x) => x.id !== part.id) }), 'goals')),
+  onPause: (p) => run(() => change(`Платёж «${p.name}» ${p.archived ? 'снова включён' : 'приостановлен'}`,
+    put('payments', { ...p, archived: !p.archived }), 'goals')),
+  onRemovePlan: (list, item) => run(() => change(`Удалено: «${item.name}»`, remove(list, item.id), 'goals')),
+
   onArchive: (list, item) => run(() => {
     if (!item.archived) keepOneAccount(list, item);
     const label = item.archived ? `«${item.name}» снова в выборе` : `«${item.name}»: скрыто из выбора`;

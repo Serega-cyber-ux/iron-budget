@@ -113,6 +113,7 @@ h2 { margin: 0 0 8px; font-size: 16px; }
   border-radius: var(--radius);
   padding: 16px;
   margin-bottom: var(--gap);
+  overflow-wrap: anywhere;
 }
 .card p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 
@@ -205,6 +206,12 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 .filters summary::after { content: '+'; color: var(--muted); font-size: 20px; }
 .filters[open] summary { margin-bottom: 0; }
 .filters[open] summary::after { content: '−'; }
+
+/* Две кнопки рядом */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-bottom: 12px; }
+.pair .button { margin-top: 0; padding: 0 8px; }
+.back-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.back-row .button { width: auto; min-height: 44px; margin: 0; }
 
 .op { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; }
 .list a { text-decoration: none; -webkit-tap-highlight-color: transparent; }

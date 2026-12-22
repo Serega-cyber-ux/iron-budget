@@ -4,12 +4,20 @@ import { moneyInput, parseMoney } from './money.js';
 
 export class FormError extends Error {}
 
-const need = (ok, message) => {
+export const need = (ok, message) => {
   if (!ok) throw new FormError(message);
 };
 const usable = (list, keep) => list.filter((x) => !x.archived || x.id === keep);
 
 // Что можно выбрать: скрытое — только если уже выбрано в этой записи
+// Сумма больше нуля
+export function positive(text, what = 'сумму') {
+  const value = parseMoney(text);
+  need(value !== undefined, `Укажите ${what}.`);
+  need(value !== null && value > 0, 'Сумма должна быть больше нуля, например 125 или 125,50.');
+  return value;
+}
+
 export const accountChoices = (data, keep) => usable(data.accounts, keep);
 export const categoryChoices = (data, type, keep) => usable(data.categories, keep).filter((c) => c.type === type);
 
@@ -31,13 +39,7 @@ export function operationDraft(data, operation, today) {
 
 export function buildOperation(data, draft, original, id) {
   // У записи «без суммы» сумму можно пока не указывать
-  const amountOf = (text, was, what) => {
-    const value = parseMoney(text);
-    if (value === undefined && original && was === 0) return 0;
-    need(value !== undefined, `Укажите ${what}.`);
-    need(value !== null && value > 0, 'Сумма должна быть больше нуля, например 125 или 125,50.');
-    return value;
-  };
+  const amountOf = (text, was, what) => (original && was === 0 && !text.trim() ? 0 : positive(text, what));
   const amount = amountOf(draft.amount, original?.amount, 'сумму');
   const base = draft.currency === 'UAH' ? amount : amountOf(draft.base, original?.base, 'сумму в гривне');
   need(isDate(draft.date), 'Укажите дату.');
@@ -125,9 +127,12 @@ export function buildCategory(data, draft, original, id) {
   };
 }
 
-// Сколько операций держат счёт или категорию: пока они есть, удалять нельзя
 export const usedBy = (data, id) => data.operations
   .filter((o) => o.accountId === id || o.toAccountId === id || o.categoryId === id).length;
+
+// Цели и регулярные платежи, которые ссылаются на счёт или категорию
+export const plansWith = (data, id) => [...data.goals, ...data.payments]
+  .filter((x) => x.accountId === id || x.categoryId === id).length;
 
 export const put = (list, item) => (data) => ({
   ...data,

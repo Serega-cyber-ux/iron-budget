@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { setup, offlineReady } from './helpers.mjs';
+import { balance, load, offlineReady, open, setup, tab } from './helpers.mjs';
+import { sample } from '../sample.mjs';
 import { VERSION } from '../../js/version.js';
 
 const NEXT = '99.0.0';
@@ -125,4 +126,51 @@ test('если офлайн-копию стёрли, она скачиваетс
   await page.reload();
   await offlineReady(page);
   assert.ok((await page.evaluate(() => caches.keys())).some((n) => n.startsWith('iron-budget:release:')));
+});
+
+test('вся работа без сети: запуск, запись, правка, сохранение файла, перезапуск', async (t) => {
+  const { ctx, page: first, url, server } = await open(t);
+  await load(first, sample());
+  await first.close();
+  server.closeAllConnections();
+  await new Promise((r) => { server.close(r); });
+  await ctx.setOffline(true);
+
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(url);
+  for (const id of ['operations', 'budget', 'goals', 'more', 'add']) await tab(page, id);
+  await page.locator('#amount').fill('26,55');
+  await page.getByRole('radio', { name: 'Еда' }).check();
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await page.locator('#message', { hasText: 'Добавлено' }).waitFor();
+  assert.equal(await balance(page), '4 100 ₴');
+  await tab(page, 'more');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Сохранить в файл' }).click()]);
+  assert.match(download.suggestedFilename(), /^iron-budget-/);
+  await page.close();
+
+  const again = await ctx.newPage();
+  await again.goto(url);
+  assert.equal(await balance(again), '4 100 ₴');
+  assert.deepEqual(errors, []);
+});
+
+test('в первый раз сеть оборвалась: копия докачивается, когда сеть вернулась', async (t) => {
+  let broken = true;
+  const { page, url } = await setup(t, {
+    intercept: (path, res) => {
+      if (!broken || path !== 'release.json') return undefined;
+      res.destroy();
+      return true;
+    },
+  });
+  await page.goto(`${url}#more`);
+  await page.getByText('Приложение скачивается').waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#offline').textContent(), 'Готовится…');
+  broken = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await offlineReady(page);
 });
