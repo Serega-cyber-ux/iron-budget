@@ -1,0 +1,131 @@
+// Офлайн: сначала сеть, но не дольше 3 секунд, иначе сохранённая копия.
+//
+// Копия сохраняется только целиком: release.json перечисляет файлы версии и их
+// SHA-256. Пока все файлы не скачаны и не проверены, работает прежняя версия,
+// поэтому старые и новые файлы никогда не смешиваются.
+//
+// На этом же адресе github.io живут другие приложения, кэш у них общий:
+// трогаем только кэши со своим префиксом.
+const PREFIX = 'iron-budget:';
+const META = `${PREFIX}meta`;
+const NETWORK_WAIT = 3000;
+const DOWNLOAD_LIMIT = 60000;
+
+const SCOPE = self.registration.scope;
+const CURRENT = new URL('__current', SCOPE).href;
+const cacheName = (id) => `${PREFIX}release:${id}`;
+const fileUrl = (path) => new URL(path, SCOPE).href;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Какая версия открыта в каждом окне
+const pins = new Map();
+let running = null;
+
+async function readCurrent() {
+  if (!(await caches.has(META))) return null;
+  const saved = await (await caches.open(META)).match(CURRENT);
+  if (!saved) return null;
+  const current = await saved.json();
+  return (await caches.has(cacheName(current.id))) ? current : null;
+}
+
+async function sha256(buffer) {
+  const hash = await crypto.subtle.digest('SHA-256', buffer);
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function download(path, expected, signal) {
+  const response = await fetch(fileUrl(path), { cache: 'no-store', signal });
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  const body = await response.arrayBuffer();
+  if ((await sha256(body)) !== expected) throw new Error(`${path}: файл не от этой версии`);
+  return [path, new Response(body, { headers: { 'Content-Type': response.headers.get('Content-Type') || '' } })];
+}
+
+async function fetchRelease() {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), DOWNLOAD_LIMIT);
+  try {
+    const response = await fetch(fileUrl('release.json'), { cache: 'no-store', signal: abort.signal });
+    if (!response.ok) throw new Error(`release.json: ${response.status}`);
+    const release = await response.json();
+    const previous = await readCurrent();
+    if (previous?.id === release.id) return previous;
+
+    const files = await Promise.all(
+      Object.entries(release.files).map(([path, hash]) => download(path, hash, abort.signal)));
+    const cache = await caches.open(cacheName(release.id));
+    await Promise.all(files.map(([path, file]) => cache.put(fileUrl(path), file)));
+
+    const current = { id: release.id, version: release.version };
+    await (await caches.open(META)).put(CURRENT, new Response(JSON.stringify(current)));
+
+    // Прежнюю версию оставляем: она может быть открыта прямо сейчас
+    const keep = new Set([META, ...[release.id, previous?.id, ...pins.values()].map(cacheName)]);
+    for (const name of await caches.keys()) {
+      if (name.startsWith(PREFIX) && !keep.has(name)) await caches.delete(name);
+    }
+    await announce(await self.clients.matchAll());
+    return current;
+  } finally {
+    clearTimeout(timer);
+    abort.abort();
+  }
+}
+
+function update() {
+  running ??= fetchRelease().finally(() => { running = null; });
+  return running;
+}
+
+async function announce(clients) {
+  const current = await readCurrent();
+  for (const client of clients) client.postMessage({ type: 'release', version: current?.version ?? null });
+}
+
+async function openApp(event) {
+  const current = await readCurrent();
+  const updating = update().catch(() => null);
+  event.waitUntil(updating);
+  if (!current) return fetch(event.request);
+
+  const release = (await Promise.race([updating, wait(NETWORK_WAIT)])) || current;
+  if (event.resultingClientId) pins.set(event.resultingClientId, release.id);
+  const page = await (await caches.open(cacheName(release.id))).match(fileUrl('index.html'));
+  return page || fetch(event.request);
+}
+
+async function openFile(event) {
+  const id = pins.get(event.clientId) || (await readCurrent())?.id;
+  const url = event.request.url.split(/[?#]/)[0];
+  const saved = id && (await caches.has(cacheName(id)))
+    && (await (await caches.open(cacheName(id))).match(url));
+  return saved || fetch(event.request);
+}
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(update());
+});
+
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'check') return;
+  event.waitUntil((async () => {
+    await announce([event.source]);
+    await update().catch(() => null);
+    await announce([event.source]);
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET' || !request.url.startsWith(SCOPE)) return;
+  const path = request.url.slice(SCOPE.length).split(/[?#]/)[0];
+  if (request.mode === 'navigate') {
+    if (path === '' || path === 'index.html') event.respondWith(openApp(event));
+  } else if (path !== 'release.json' && path !== 'sw.js') {
+    event.respondWith(openFile(event));
+  }
+});

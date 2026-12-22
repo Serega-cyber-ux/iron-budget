@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { setup, offlineReady } from './helpers.mjs';
+import { VERSION } from '../../js/version.js';
+
+const NEXT = '99.0.0';
+const sha = (s) => createHash('sha256').update(s).digest('hex');
+const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
+
+// Сервер, который умеет зависать и выкладывать новую версию
+function network() {
+  const net = {
+    hang: () => false,
+    next: false,
+    stale: false, // release.json уже новый, а version.js ещё старый
+    async intercept(path) {
+      if (net.hang(path)) return true;
+      if (!net.next) return undefined;
+      const version = (await read('js/version.js')).replace(VERSION, NEXT);
+      if (path === 'js/version.js' && !net.stale) return version;
+      if (path === 'release.json') {
+        const release = JSON.parse(await read(path));
+        release.files['js/version.js'] = sha(version);
+        return JSON.stringify({ ...release, version: NEXT, id: `${NEXT}-test` });
+      }
+      return undefined;
+    },
+  };
+  return net;
+}
+
+const shown = (page) => page.locator('#version').textContent();
+
+async function timedReload(page) {
+  const start = performance.now();
+  await page.reload();
+  await page.locator('#version').waitFor();
+  return performance.now() - start;
+}
+
+async function installed(t) {
+  const net = network();
+  const env = await setup(t, { intercept: net.intercept });
+  await env.page.goto(`${env.url}#more`);
+  await offlineReady(env.page);
+  return { ...env, net };
+}
+
+test('без сети приложение открывается целиком', async (t) => {
+  const { ctx, page, url, server } = await installed(t);
+  await page.close();
+  server.closeAllConnections();
+  await new Promise((r) => { server.close(r); });
+  const again = await ctx.newPage();
+  await again.goto(`${url}#more`);
+  await offlineReady(again);
+  assert.equal(await shown(again), VERSION);
+  assert.equal(await again.locator('#nav').evaluate((n) => getComputedStyle(n).display), 'flex', 'стили загружены');
+});
+
+test('сеть зависла: сохранённая копия открывается примерно через 3 секунды', async (t) => {
+  const { page, net } = await installed(t);
+  net.hang = () => true;
+  const ms = await timedReload(page);
+  assert.ok(ms > 2500 && ms < 5000, `${Math.round(ms)} мс`);
+  assert.equal(await shown(page), VERSION);
+});
+
+test('при хорошей сети новая версия открывается сразу', async (t) => {
+  const { page, net } = await installed(t);
+  net.next = true;
+  await timedReload(page);
+  assert.equal(await shown(page), NEXT);
+  assert.equal(await page.locator('#update').count(), 0);
+});
+
+test('обновление застряло на середине: работает прежняя версия целиком', async (t) => {
+  const { page, net, errors } = await installed(t);
+  net.next = true;
+  net.hang = (path) => path === 'js/shell.js';
+  const ms = await timedReload(page);
+  assert.ok(ms < 5000, `${Math.round(ms)} мс`);
+  assert.equal(await shown(page), VERSION);
+  assert.deepEqual(errors, []);
+});
+
+test('файл не от той версии не принимается', async (t) => {
+  const { page, net } = await installed(t);
+  net.next = true;
+  net.stale = true;
+  await timedReload(page);
+  assert.equal(await shown(page), VERSION);
+  net.stale = false;
+  await timedReload(page);
+  assert.equal(await shown(page), NEXT);
+});
+
+test('приложение развернули: предлагает обновиться, кнопка включает новую версию', async (t) => {
+  const { page, net } = await installed(t);
+  net.next = true;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.getByRole('button', { name: 'Обновить сейчас' }).click();
+  await page.locator('#version', { hasText: NEXT }).waitFor();
+});
+
+test('кэш других приложений на том же адресе не трогаем, свои старые версии убираем', async (t) => {
+  const { page, net, url } = await installed(t);
+  await page.evaluate(async (u) => {
+    await (await caches.open('winter-arc-v1')).put(new URL('/winter/', u).href, new Response('чужое'));
+    await caches.open('iron-budget:release:old');
+  }, url);
+  net.next = true;
+  await timedReload(page);
+  assert.equal(await shown(page), NEXT);
+  const names = await page.evaluate(() => caches.keys());
+  assert.ok(names.includes('winter-arc-v1'));
+  assert.ok(!names.includes('iron-budget:release:old'));
+});
+
+test('если офлайн-копию стёрли, она скачивается заново', async (t) => {
+  const { page } = await installed(t);
+  await page.evaluate(async () => { for (const n of await caches.keys()) await caches.delete(n); });
+  await page.reload();
+  await offlineReady(page);
+  assert.ok((await page.evaluate(() => caches.keys())).some((n) => n.startsWith('iron-budget:release:')));
+});
