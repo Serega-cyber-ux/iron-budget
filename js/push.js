@@ -3,7 +3,7 @@
 // Адрес и настройки хранятся на этом устройстве и в копии не попадают.
 import { DataError } from './data.js';
 import { FormError } from './edit.js';
-import { BEFORE, DAILY, NAMES, REMIND, REPEATS, isTime } from './remind.js';
+import { BEFORE, DAILY, LIMITS, MONTHLY, NAMES, REMIND, REPEATS, isTime } from './remind.js';
 
 export const PUSH_KEY = 'iron-budget:push';
 const FRESH = 12 * 3600e3; // не изменилось — раз в полдня всё равно сверяемся
@@ -24,7 +24,7 @@ const sameKey = (buffer, key) => {
   return Boolean(old) && old.length === key.length && old.every((b, i) => b === key[i]);
 };
 
-const OPTIONS = { before: BEFORE, daily: DAILY, names: NAMES, repeat: REPEATS };
+const OPTIONS = { before: BEFORE, daily: DAILY, names: NAMES, repeat: REPEATS, monthly: MONTHLY, limits: LIMITS };
 function clean(saved) {
   const settings = { ...REMIND };
   for (const [name, value] of Object.entries(saved ?? {})) {

@@ -18,7 +18,7 @@ test('в файлах приложения нет внешних адресов'
 });
 
 test('страница запрещает запросы на чужие адреса', async () => {
-  assert.match(await read('index.html'), /Content-Security-Policy" content="default-src 'self'; connect-src 'self' \*\.workers\.dev; img-src/);
+  assert.match(await read('index.html'), /Content-Security-Policy" content="default-src 'self'; connect-src 'self' \*\.workers\.dev api\.monobank\.ua; img-src/);
 });
 
 test('все модули предзагружаются, чтобы не ждать их по очереди', async () => {

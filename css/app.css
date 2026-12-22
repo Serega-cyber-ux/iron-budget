@@ -273,8 +273,9 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 /* Столбики по дням: касание в любом месте столбца выбирает день */
 .card p.readout { margin-bottom: 8px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .days { display: flex; height: 120px; border-bottom: 1px solid var(--muted); cursor: pointer; touch-action: pan-y; }
-.days span { flex: 1; display: flex; align-items: flex-end; padding: 0 1px; }
+.days span { position: relative; flex: 1; display: flex; align-items: flex-end; padding: 0 1px; }
 .days i { flex: 1; max-width: 24px; margin: 0 auto; border-radius: 4px 4px 0 0; background: var(--mark); }
+.days b { position: absolute; left: 1px; right: 1px; height: 3px; margin-bottom: -1.5px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 1px var(--card); }
 .days .on { border-radius: 6px 6px 0 0; background: var(--line); }
 .days .on i { background: var(--text); }
 .axis { position: relative; height: 20px; margin-top: 4px; color: var(--muted); font-size: calc(12px * var(--size)); }
@@ -322,6 +323,16 @@ li + li > .op { border-top: 1px solid var(--line); }
 .switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: var(--muted); transition: transform var(--dur) var(--ease), background var(--dur); }
 .switch input:checked { border-color: var(--accent); background: var(--accent); }
 .switch input:checked::after { background: var(--on-accent); transform: translateX(18px); }
+.start-account { padding: 8px 0; }
+.start-account + .start-account { border-top: 1px solid var(--line); }
+.start-account .pair { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; }
+.start-account .field { min-width: 0; margin-bottom: 6px; }
+#cloud-code { overflow-wrap: anywhere; font-weight: 700; letter-spacing: .06em; user-select: all; -webkit-user-select: all; }
+.group { margin: 22px 4px 10px; }
+.bank-row { padding: 4px 0 10px; }
+.bank-row + .bank-row { border-top: 1px solid var(--line); }
+.bank-row .field { margin: 0; }
+.bank-row .body { overflow-wrap: anywhere; }
 .templates { display: flex; flex-wrap: wrap; gap: 8px; }
 .templates button { display: flex; align-items: center; gap: 10px; max-width: 100%; min-height: 52px; padding: 6px 14px 6px 8px; border: var(--border) solid var(--line); border-radius: var(--radius-small); background: var(--raised); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .templates button > span:last-child { min-width: 0; overflow-wrap: anywhere; }

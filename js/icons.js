@@ -68,6 +68,8 @@ export function iconOf({ name = '', icon, color }) {
 
 export const UI_ICONS = {
   repeat: 'M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3',
+  chart: 'M4 20h16M7 20v-7M12 20V5M17 20v-10',
+  bank: 'M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7M12 2l8 5H4z',
   quick: 'M13 2 4 14h7l-1 8 9-12h-7z',
   features: 'M3 6h10M17 6h4M15 4v4M3 12h4M11 12h10M9 10v4M3 18h10M17 18h4M15 16v4',
   transfer: 'M8 3 4 7l4 4M4 7h16M0 0m16 21 4-4-4-4M20 17H4',

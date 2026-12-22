@@ -1,5 +1,8 @@
 import { lookPage } from './look-view.js';
 import { templateForm, templateList, templatesCard } from './templates-view.js';
+import { bankPage } from './bank-view.js';
+import { yearPage } from './year-view.js';
+import { startPage } from './start-view.js';
 import { pushPage } from './push-view.js';
 import { featuresPage } from './features-view.js';
 import { FEATURES, available, blocksOf, isOn, sectionsOf } from './features.js';
@@ -106,6 +109,7 @@ function overview(doc, state, actions, section) {
         el(doc, 'section', { class: 'card' }, uiTile(doc, 'down'), el(doc, 'h2', {}, 'Доход'), el(doc, 'p', { class: 'sum', id: 'income' }, formatMoney(now.income)), change(doc, thisTime.income, lastTime.income, 'income-change')),
         el(doc, 'section', { class: 'card' }, uiTile(doc, 'up'), el(doc, 'h2', {}, 'Расход'), el(doc, 'p', { class: 'sum', id: 'expense' }, formatMoney(now.expense)), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
       el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`),
+      isOn(data, 'year') ? linkButton(doc, 'Статистика за год', '#year', 'plain') : null,
     ],
     daily: () => (month === monthOf(today) ? daily(doc, data, today) : null),
     warnings: () => warnings(doc, data, month),
@@ -122,6 +126,7 @@ function overview(doc, state, actions, section) {
       fact(doc, 'Операций', String(ops.length)))),
   };
   return [
+    state.mono?.ask.length && isOn(data, 'bank') ? card(doc, 'Операции из monobank', text(doc, `Похожи на ваши записи: ${state.mono.ask.length}. Это те же траты?`), linkButton(doc, 'Проверить', '#bank', 'plain')) : null,
     state.backupDue ? card(doc, 'Пора сохранить копию',
       text(doc, 'Прошло больше недели, а новые записи есть только на этом устройстве.'),
       button(doc, 'Сохранить в файл', actions.onExport)) : null,
@@ -301,7 +306,9 @@ function more(doc, state, actions) {
     card(doc, 'Настройка', menu([
       ['accounts', 'Счета', 'accounts'],
       ['categories', 'Категории', 'categories'],
+      isOn(data, 'year') ? ['year', 'Статистика за год', 'chart'] : null,
       isOn(data, 'templates') ? ['templates', 'Шаблоны', 'repeat'] : null,
+      isOn(data, 'bank') ? ['bank', 'monobank', 'bank', state.mono?.on ? (state.mono.ask.length ? 'нужен ответ' : state.mono.error ? 'ошибка' : 'включён') : null] : null,
       isOn(data, 'currency') ? ['rates', 'Курсы валют', 'rates'] : null,
     ])),
     card(doc, 'Под себя', menu([
@@ -323,11 +330,14 @@ function more(doc, state, actions) {
       fact(doc, 'Версия', VERSION, 'version'),
       fact(doc, 'Работа без интернета', offlineLabel(state.offline), 'offline')),
     text(doc, offlineHint(state.offline))),
-    card(doc, 'Ваши данные', text(doc, `${state.push.on ? 'В интернет уходят только время и текст напоминаний — на ваш сервер.' : 'Приложение ничего не отправляет в интернет.'} Копии и файл синхронизации сохраняете вы сами и туда, куда выберете.`)),
+    card(doc, 'Ваши данные', text(doc, `${state.push.on ? 'В интернет уходят время и текст напоминаний — на ваш сервер.' : state.mono?.on || state.cloud?.on ? '' : 'Приложение ничего не отправляет в интернет.'}${state.cloud?.on ? ' Записи синхронизируются через ваш сервер в зашифрованном виде.' : ''}${state.mono?.on ? ' Токен monobank уходит только в банк, чтобы получить операции.' : ''} Копии и файл синхронизации сохраняете вы сами и туда, куда выберете.`)),
   ];
 }
 
 const VIEWS = {
+  start: startPage,
+  year: yearPage,
+  bank: bankPage,
   push: pushPage,
   overview, operations, budget, more,
   goals: plans,

@@ -50,6 +50,7 @@ async function connect(page) {
 
 test('подключение, правки данных и настроек сразу уходят на сервер, отключение', async (t) => {
   const { page, requests, last, until, errors } = await start(t);
+  const plans = () => last().filter((r) => r.id.startsWith('plan'));
   assert.deepEqual(requests, [], 'без согласия — ни одного запроса');
   await go(page, 'push');
   await page.locator('#url').fill('https://example.com');
@@ -57,15 +58,23 @@ test('подключение, правки данных и настроек ср
   await page.getByRole('alert').getByText('workers.dev').waitFor();
   assert.deepEqual(requests, []);
   await connect(page);
-  assert.deepEqual(last().map((r) => [new Date(r.at).toISOString(), r.title]), [
+  assert.deepEqual(plans().map((r) => [new Date(r.at).toISOString(), r.title]), [
     ['2026-12-23T07:00:00.000Z', 'Завтра платёж: Интернет'], ['2026-12-24T07:00:00.000Z', 'Сегодня платёж: Интернет']]);
 
   await page.getByRole('radio', { name: 'В день срока' }).check();
-  await until(() => last().length === 1);
+  await until(() => plans().length === 1);
   await page.locator('#time').fill('08:30');
-  await until(() => new Date(last()[0].at).toISOString() === '2026-12-24T06:30:00.000Z');
+  await until(() => new Date(plans()[0].at).toISOString() === '2026-12-24T06:30:00.000Z');
   await page.getByRole('radio', { name: 'Без названия' }).check();
-  await until(() => last()[0].title === 'Сегодня платёж');
+  await until(() => plans()[0].title === 'Сегодня платёж');
+  // Итоги месяца включены сразу, но без сумм; каждую сводку можно выключить
+  const month = () => last().filter((r) => r.id.startsWith('month'));
+  assert.equal(month().length, 2);
+  assert.doesNotMatch(month().map((r) => r.body).join(), /\d/);
+  await page.getByRole('radio', { name: 'С суммами' }).check();
+  await until(() => /расход/.test(month()[0].body));
+  await page.getByRole('group', { name: 'Итоги месяца 1-го числа' }).getByRole('radio', { name: 'Нет' }).check();
+  await until(() => !month().length);
   await click(page, 'Что на сервере');
   await message(page, 'Ждут отправки: 2');
   await click(page, 'Прислать проверку');
@@ -148,14 +157,15 @@ test('нажатие на уведомление открывает нужный
 test('выключенная функция убирает напоминания с сервера, включённая — возвращает', async (t) => {
   const { page, requests, last, until } = await start(t);
   await connect(page);
-  assert.equal(last().length, 2);
+  const plans = () => last().filter((r) => r.id.startsWith('plan')).length;
+  assert.equal(plans(), 2);
   await go(page, 'features');
   for (const name of ['Регулярные платежи', 'Уведомления']) {
     const box = page.getByRole('checkbox', { name, exact: true });
     await box.uncheck();
-    await until(() => last().length === 0);
+    await until(() => plans() === 0);
     await box.check();
-    await until(() => last().length === 2);
+    await until(() => plans() === 2);
   }
   assert.ok(!requests.some(([path]) => path.startsWith('DELETE')), 'подключаться заново не нужно');
 });

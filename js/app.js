@@ -13,6 +13,10 @@ import { active, isOn, sectionsOf, switched } from './features.js';
 import { parseQuick } from './quick.js';
 import { buildTemplate, draftLike, templateDraft, templatesOf, useTemplate } from './templates.js';
 import { arrangeItems } from './personal-view.js';
+import { START_KEY, buildStart, nextStep, startDraft } from './start-view.js';
+import { applyReview, bankAccount, closeGap, decode, readStatement, review } from './bank.js';
+import { createCloud } from './cloud.js';
+import { createMono } from './mono.js';
 import { createLock } from './lock.js';
 import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
 import { MIN_PASSWORD, seal, unseal } from './sync.js';
@@ -39,14 +43,30 @@ const local = safeLocalStorage();
 const lock = createLock({ local });
 const store = createStore({ local, idb: idbStorage(window.indexedDB) });
 const push = createPush({ win: window, local, list: (settings, now) => (isOn(store.data, 'push') ? reminders(active(store.data), settings, now) : []) });
+const mono = createMono({ win: window, local });
+const cloud = createCloud({ win: window, local, store: {
+  get data() { return store.data; },
+  get changes() { return store.changes; },
+  async absorb(...args) {
+    const before = store.undoCount;
+    const changed = await store.absorb(...args);
+    // Кнопка «Отменить» могла относиться к правке, которую уже не отменить
+    if (changed && store.undoCount !== before) view.message = null;
+    return changed;
+  },
+} });
 const today = () => toDate(new Date());
 
+function noCloud() {
+  return { open: false, url: '', how: 'create', code: '', error: '', shown: false, wipe: false };
+}
 const view = {
   offline: { supported: true, version: null },
   month: monthOf(today()),
   pending: null,
   message: null, // { text, action, run }
   filter: noFilter(), // поиск и фильтры в «Операциях»
+  bank: { plan: null, token: '', error: '', setup: null }, // просмотр выписки и подключение к банку
   quick: { text: '', error: '' }, // строка быстрого ввода
   drafts: {}, // незаконченный ввод по адресу страницы
   busy: false,
@@ -55,6 +75,8 @@ const view = {
   lookUndo: [], // шаги на странице оформления
   styleFound: '',
   themeForm: { name: '', code: '' },
+  year: { at: '', what: 'expense', month: null }, // что открыто в статистике за год
+  cloud: noCloud(), // форма автоматической синхронизации
   sync: { password: '', visible: false, pending: null }, // пароль живёт, пока приложение открыто
 };
 // То, что показываем: счета и категории в порядке, выбранном человеком
@@ -75,6 +97,7 @@ const DRAFTS = {
     const original = store.data.operations.find((o) => o.id === id);
     return original && operationDraft(store.data, original);
   },
+  start: () => startDraft(store.data),
   limits: () => limitsDraft(store.data),
   goal: (id) => goalDraft(find('goals', id)),
   payment: (id) => paymentDraft(shown(), find('payments', id), today()),
@@ -144,6 +167,10 @@ function render() {
     data: shown(),
     lock,
     push,
+    fresh: store.fresh,
+    mono,
+    cloud,
+    cloudForm: view.cloud,
     previous: store.previous,
     lastChange: store.lastChange,
     backupDue: store.backupDue,
@@ -267,6 +294,73 @@ function limitNews(o) {
   return x.left < 0 ? `. ⚠ Лимит превышен на ${formatMoney(-x.left)}` : `. ⚠ До лимита ${formatMoney(x.left)}`;
 }
 
+// Загруженная копия не должна сразу смешаться с тем, что на сервере
+function pauseCloud() {
+  if (!cloud.on) return '';
+  const { code } = cloud;
+  cloud.off();
+  view.cloud = { ...noCloud(), open: true, how: 'join', code };
+  return ' Автоматическая синхронизация выключена, чтобы загруженное не смешалось с другими устройствами. Включить её снова можно в «Синхронизации», код уже вписан.';
+}
+
+// Синхронизация идёт, только пока приложение открыто
+async function syncCloud(force = false) {
+  if (document.visibilityState !== 'visible' || !trusted || !cloud.on || !isOn(store.data, 'sync')) return;
+  if (!force && view.busy) return;
+  const before = [cloud.error, cloud.at].join();
+  if (await cloud.step(force)) {
+    updateReminders();
+    refresh();
+  } else if (route().id === 'sync' && [cloud.error, cloud.at].join() !== before) refresh();
+}
+
+const noBank = () => ({ plan: null, token: '', error: '', setup: null });
+const monoSetup = () => ({
+  map: Object.fromEntries(mono.accounts.map((a, i, all) => [a.id, a.to || (all.findIndex((x) => x.currency === a.currency) === i ? bankAccount(store.data, a.currency) ?? '' : '')])),
+  since: 'today', error: '',
+});
+
+// Полученное из банка: новое записываем сразу, похожее на ручные записи — спрашиваем
+async function takeFromBank(items, { to }) {
+  if (view.busy || !trusted) throw new DataError('приложение было занято, повторю через минуту');
+  if (!store.data.accounts.some((a) => a.id === to)) throw new DataError('счёт для этой карты удалён, выберите другой в «Изменить карты»');
+  const { rows } = review(shown(), store.changes, items, to);
+  const fresh = rows.filter((r) => r.status === 'new');
+  const twins = rows.filter((r) => r.status === 'twin').map((r) => ({ ...r.item, to }));
+  if (twins.length) {
+    const old = mono.ask;
+    mono.keepAsking([...old, ...twins.filter((x) => !old.some((y) => y.id === x.id))]);
+  }
+  // Пока ответа нет, та же операция не должна прийти второй раз как новая
+  const asked = new Set(mono.ask.map((x) => x.id));
+  const add = fresh.filter((r) => !asked.has(r.operation.id));
+  if (!add.length) return;
+  view.busy = true;
+  try {
+    const label = `Из monobank добавлено операций: ${add.length}`;
+    await store.change(label, (data) => applyReview(data, { rows: add.filter((r) => !data.operations.some((o) => o.id === r.operation.id)) }));
+    // Прежняя кнопка «Отменить» относилась бы уже не к той правке
+    view.message = undoable(label);
+    renderMessage(document, messageBox, view.message, () => run(view.message.run));
+  } finally {
+    view.busy = false;
+  }
+  updateReminders();
+}
+
+// Банк спрашиваем, только пока приложение открыто
+async function askBank() {
+  if (document.visibilityState !== 'visible' || !trusted || view.busy || !mono.on || !isOn(store.data, 'bank')) return;
+  const before = mono.error;
+  if (await mono.step(takeFromBank) || mono.error !== before) refresh();
+}
+
+// Сверяет загруженное с записями и показывает перед сохранением
+function showBank(items, currency, accountId = bankAccount(store.data, currency)) {
+  if (!accountId) throw new DataError(`нет счёта в валюте ${currency}. Создайте его в «Ещё» → «Счета»`);
+  view.bank = { ...noBank(), items, currency, accountId, fix: false, plan: review(shown(), store.changes, items, accountId) };
+}
+
 // Заполненная форма новой операции
 function openAdd(draft) {
   view.drafts['add/'] = draft;
@@ -289,6 +383,11 @@ const actions = {
     view.filter = { ...noFilter(), ...filter };
     if (route().page.id === 'operations') render();
   },
+  onYear(patch) {
+    Object.assign(view.year, patch);
+    render();
+  },
+  onYearMonth: (month) => { view.year.month = month; },
   onMonth(month) {
     view.month = month;
     render();
@@ -305,6 +404,39 @@ const actions = {
     }
     autofill(store.data, draft);
     openAdd(draft);
+  },
+  onStartDraw(focusId) {
+    render();
+    document.getElementById(focusId)?.focus({ preventScroll: true });
+  },
+  onStartBack() {
+    const draft = draftOf(route());
+    Object.assign(draft, { step: draft.step - 1, error: '' });
+    render();
+    toTop();
+  },
+  onStartNext() {
+    const draft = draftOf(route());
+    try {
+      const done = nextStep(store.data, draft);
+      draft.error = '';
+      if (done) {
+        const edit = buildStart(store.data, draft);
+        run(() => change('Начальная настройка', edit, 'overview'));
+        return;
+      }
+    } catch (e) {
+      if (!(e instanceof FormError)) throw e;
+      draft.error = e.message;
+      render();
+      return;
+    }
+    render();
+    toTop();
+  },
+  onStartSkip() {
+    try { local.setItem(START_KEY, 'skip'); } catch { /* спросим ещё раз при следующем запуске */ }
+    location.hash = 'overview';
   },
   onRepeat(operation) {
     openAdd({ ...draftLike(shown(), operation, today()), hint: 'Копия записи с сегодняшней датой. Проверьте и сохраните.' });
@@ -609,6 +741,46 @@ const actions = {
     view.sync.visible = !view.sync.visible;
     render();
   },
+  onCloudOpen: () => run(() => { view.cloud.open = true; }),
+  onCloudDraw: () => render(),
+  onCloudShow: () => run(() => { view.cloud.shown = !view.cloud.shown; }),
+  onCloudCopy: () => run(async () => {
+    try {
+      await navigator.clipboard.writeText(cloud.code);
+    } catch {
+      throw new DataError('скопировать не вышло, перепишите код вручную');
+    }
+    return { text: 'Код скопирован.' };
+  }),
+  onCloudStart: () => run(async () => {
+    const f = view.cloud;
+    f.error = '';
+    try {
+      await (f.how === 'join' ? cloud.join(f.url, f.code) : cloud.create(f.url));
+    } catch (e) {
+      if (!(e instanceof FormError)) throw e;
+      f.error = e.message;
+      return null;
+    }
+    view.cloud = { ...noCloud(), shown: f.how !== 'join' };
+    if (f.how === 'join') { view.filter = noFilter(); view.drafts = {}; }
+    return { text: f.how === 'join' ? 'Данные объединены, дальше всё само.' : 'Синхронизация включена. Введите код на другом устройстве.' };
+  }),
+  onCloudNow: () => run(() => {
+    setTimeout(() => syncCloud(true));
+    return { text: 'Сверяю.' };
+  }),
+  onCloudOff: () => run(() => {
+    cloud.off();
+    view.cloud = noCloud();
+    return { text: 'Синхронизация на этом устройстве отключена. Записи остались.' };
+  }),
+  onCloudWipe: () => run(async () => {
+    if (!view.cloud.wipe) { view.cloud.wipe = true; return null; }
+    await cloud.wipe();
+    view.cloud = noCloud();
+    return { text: 'Данные с сервера удалены, на устройстве всё осталось.' };
+  }),
   onSyncFile: (file) => file && run(async () => {
     checkPassword();
     const theirs = await unseal(await file.text(), view.sync.password);
@@ -638,21 +810,102 @@ const actions = {
     view.pending = null;
     view.pending = readBackup(await file.text());
   }),
+  onMonoConnect: () => run(async () => {
+    try {
+      await mono.connect(view.bank.token);
+    } catch (e) {
+      if (!(e instanceof FormError)) throw e;
+      view.bank.error = e.message;
+      return null;
+    }
+    view.bank = { ...noBank(), setup: monoSetup() };
+    return { text: 'monobank подключён. Выберите, что загружать.' };
+  }),
+  onMonoSetup: () => run(() => { view.bank = { ...noBank(), setup: monoSetup() }; }),
+  onMonoChoose() {
+    const { setup } = view.bank;
+    const chosen = Object.values(setup.map).filter(Boolean);
+    setup.error = !chosen.length ? 'Выберите счёт хотя бы для одной карты.' : new Set(chosen).size < chosen.length ? 'Для каждой карты нужен свой счёт.' : '';
+    if (setup.error) return render();
+    return run(() => {
+      const now = new Date();
+      const since = setup.since === 'today' ? new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() : now.getTime() - 31 * 86400e3;
+      mono.choose(setup.map, Math.floor(since / 1000));
+      view.bank = noBank();
+      setTimeout(askBank);
+      return { text: 'Загрузка включена.' };
+    });
+  },
+  onMonoNow: () => run(() => {
+    mono.hurry();
+    setTimeout(askBank);
+    return { text: mono.wait ? `Банк разрешает один запрос в минуту. Проверю через ${Math.ceil(mono.wait / 1000)} с.` : 'Проверяю.' };
+  }),
+  onMonoOff: () => run(() => {
+    mono.disconnect();
+    view.bank = noBank();
+    return { text: 'monobank отключён, токен удалён с устройства. Загруженные операции остались.' };
+  }),
+  // Похожие могли прийти с нескольких карт: разбираем по одному счёту
+  onMonoReview: () => run(() => {
+    const [{ to }] = mono.ask;
+    const mine = mono.ask.filter((x) => x.to === to);
+    const plan = accountOf(store.data, to) ? review(shown(), store.changes, mine, to) : { rows: [] };
+    if (!plan.rows.length) { mono.keepAsking(mono.ask.filter((x) => x.to !== to)); return; }
+    view.bank = { ...noBank(), items: mine, accountId: to, currency: accountOf(store.data, to).currency, fix: false, asked: to, plan: { ...plan, balance: null } };
+  }),
+  onMonoGap: (a) => run(() => change('Остаток подогнан под банк', (data) => closeGap(data, { accountId: a.to, balance: a.balance }), 'bank')),
+  onBankFile: (file) => file && run(async () => {
+    const { currency, items } = readStatement(decode(new Uint8Array(await file.arrayBuffer())));
+    if (!items.length) throw new DataError('в выписке нет операций');
+    showBank(items, currency);
+  }),
+  onBankAccount: () => run(() => { showBank(view.bank.items, view.bank.currency, view.bank.accountId); }),
+  // Та же категория — всем строкам с таким же описанием
+  onBankCategory(row) {
+    for (const r of view.bank.plan.rows) {
+      if (r.operation.type === row.operation.type && r.operation.note === row.operation.note) Object.assign(r, { sure: true }).operation.categoryId = row.operation.categoryId;
+    }
+    render();
+  },
+  onBankDraw(focusId) {
+    render();
+    document.getElementById(focusId)?.focus({ preventScroll: true });
+  },
+  onBankCancel: () => run(() => { view.bank = noBank(); }),
+  onBankSave: () => run(async () => {
+    const { plan, fix } = view.bank;
+    const count = plan.rows.filter((r) => r.take).length;
+    const message = await change(`Из monobank добавлено операций: ${count}`, (data) => {
+      const known = new Set(data.operations.map((o) => o.id));
+      const next = applyReview(data, { rows: plan.rows.filter((r) => !known.has(r.operation.id)) });
+      return fix ? closeGap(next, plan) : next;
+    }, count ? 'operations' : 'bank');
+    if (view.bank.asked) mono.keepAsking(mono.ask.filter((x) => x.to !== view.bank.asked));
+    view.bank = noBank();
+    if (count) {
+      view.month = monthOf(plan.rows.findLast((r) => r.take).operation.date);
+      view.filter = noFilter();
+    }
+    return message;
+  }),
   onCancel: () => run(() => { view.pending = null; }),
   onImport: () => run(async () => {
     const next = view.pending;
     view.pending = null;
+    const paused = pauseCloud();
     await store.replace(next.data, next.changes);
     askToKeep();
     view.filter = noFilter();
     view.drafts = {};
-    return { text: `Загружено операций: ${next.data.operations.length}.` };
+    return { text: `Загружено операций: ${next.data.operations.length}.${paused}` };
   }),
   onRestore: () => run(async () => {
+    const paused = pauseCloud();
     await store.restorePrevious();
     view.filter = noFilter();
     view.drafts = {};
-    return { text: 'Прежние данные возвращены.' };
+    return { text: `Прежние данные возвращены.${paused}` };
   }),
   onExport: () => run(async () => {
     const now = new Date();
@@ -724,7 +977,7 @@ window.addEventListener('hashchange', async () => {
 
 // Не перерисовываем под руками: ввод и клавиатура сбились бы
 const refresh = () => {
-  if (!DRAFTS[route().page.id] && !['search', 'password', 'quick'].includes(document.activeElement?.id)) render();
+  if (!DRAFTS[route().page.id] && !['search', 'password', 'quick', 'mono-token', 'cloud-url', 'cloud-join'].includes(document.activeElement?.id) && !view.bank.plan && !view.bank.setup) render();
 };
 
 // Данные изменились в другой вкладке
@@ -736,7 +989,7 @@ navigator.serviceWorker?.addEventListener('message', (event) => {
   if (event.data?.type === 'open' && !DRAFTS[route().page.id]) location.hash = event.data.page;
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') updateReminders();
+  if (document.visibilityState === 'visible') { updateReminders(); askBank(); syncCloud(); }
   else keepLook().then((kept) => {
     if (!kept) return;
     // Кнопка «Отменить» относилась к прошлой правке, а она уже не последняя
@@ -756,9 +1009,18 @@ const PROBLEMS = {
 const problem = PROBLEMS[await store.load()];
 if (problem) view.message = { text: problem };
 trusted = !problem;
+// Знакомство — только в пустом приложении и только с главного экрана
+if (store.fresh && !lock.on && ['', '#', '#overview'].includes(location.hash)) {
+  let skipped = false;
+  try { skipped = Boolean(local.getItem(START_KEY)); } catch { /* хранилище недоступно */ }
+  if (!skipped) go('start');
+}
 if (lock.on) lockScreen.show();
 render();
 startViewportGuard(window);
+setInterval(() => { askBank(); syncCloud(); }, 5000);
+askBank();
+syncCloud();
 updateReminders();
 startOffline(window, (state) => {
   if (state.supported === view.offline.supported && state.version === view.offline.version) return;

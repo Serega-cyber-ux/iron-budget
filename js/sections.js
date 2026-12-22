@@ -43,6 +43,8 @@ export const SECTIONS = [
 // needs — без какой функции страницы нет (хватит одной из списка)
 const PAGES = [
   { id: 'edit', title: 'Операция', parent: 'operations', back: 'operations' },
+  { id: 'start', title: 'Добро пожаловать', parent: 'overview' },
+  { id: 'year', title: 'Статистика за год', parent: 'overview', back: 'overview', needs: ['year'] },
   { id: 'limits', title: 'Лимиты на месяц', parent: 'budget', back: 'budget', needs: ['budget'] },
   { id: 'goal', title: 'Цель', parent: 'goals', back: 'goals', needs: ['goals'] },
   { id: 'payment', title: 'Регулярный платёж', parent: 'goals', back: 'goals', needs: ['payments'] },
@@ -57,6 +59,7 @@ const PAGES = [
   { id: 'templates', title: 'Шаблоны', parent: 'more', back: 'more', needs: ['templates'] },
   { id: 'template', title: 'Шаблон', parent: 'more', back: 'templates', needs: ['templates'] },
   { id: 'order-templates', title: 'Порядок шаблонов', parent: 'more', back: 'templates', arrange: 'templates', needs: ['templates'] },
+  { id: 'bank', title: 'monobank', parent: 'more', back: 'more', needs: ['bank'] },
   { id: 'rates', title: 'Курсы валют', parent: 'more', back: 'more' },
   { id: 'look', title: 'Оформление', parent: 'more', back: 'more' },
   { id: 'order-overview', title: 'Главный экран', parent: 'more', back: 'more', arrange: 'overview' },

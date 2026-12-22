@@ -9,7 +9,7 @@ import { sample } from './sample.mjs';
 const now = new Date(2026, 11, 21, 10, 0); // по местным часам, в любом поясе
 const pay = (rest) => ({ id: 'p', type: 'expense', name: 'Интернет', amount: 32000, accountId: 'a1', categoryId: 'other', every: 'month', next: '2026-12-31', day: 31, archived: false, ...rest });
 const debt = (rest) => ({ id: 'd', direction: 'owe', name: 'Оля', amount: 500, date: '2026-12-24', note: 'секрет', repaid: [], ...rest });
-const make = (patch, settings = {}, at = now) => reminders({ ...sample(), ...patch }, { ...REMIND, ...settings }, at);
+const make = (patch, settings = {}, at = now) => reminders({ ...sample(), ...patch }, { ...REMIND, monthly: 'off', limits: 'off', ...settings }, at); // сводки проверяются отдельно
 const show = (list) => list.map((r) => {
   const d = new Date(r.at);
   return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} ${r.title}`;
@@ -224,4 +224,31 @@ test('нажатие на уведомление: открыть раздел, �
   const seen = [];
   assert.deepEqual(await click('plan@1', '', [{ postMessage: (m) => seen.push(m.page), focus: async () => seen.push('focus') }]), ['close', '/done plan@1']);
   assert.deepEqual(seen, ['goals', 'focus']);
+});
+
+const spend = (date, amount, categoryId = 'food') => ({ ...sample().operations[1], id: date + amount + categoryId, date, amount, base: amount, categoryId, note: 'секрет' });
+
+test('итоги месяца приходят 1-го числа; суммы — только если разрешить', () => {
+  const list = make({}, { monthly: 'on' });
+  assert.deepEqual(show(list), ['1/1 9:00 Итоги месяца: декабрь', '2/1 9:00 Итоги месяца: январь']);
+  assert.doesNotMatch(list.map((r) => r.body).join(), /\d/);
+  const [december, january] = make({}, { monthly: 'sums' });
+  assert.match(december.body, /Доход 0.*расход 873,45/);
+  assert.doesNotMatch(january.body, /\d/, 'месяц ещё не начался — сумм нет');
+  assert.deepEqual(make({ operations: [] }, { monthly: 'on' }), [], 'новичку подводить нечего');
+  assert.equal(REMIND.monthly, 'on');
+  assert.equal(REMIND.limits, 'short');
+});
+
+test('лимит на исходе: один раз, утром после траты, без названия по умолчанию', () => {
+  const at = new Date(2026, 11, 21, 22, 0);
+  const warn = (operations, settings, when = at) => show(make({ operations }, { limits: 'full', ...settings }, when));
+  assert.deepEqual(warn([spend('2026-12-10', 70000), spend('2026-12-21', 9999)]), [], 'меньше 80%');
+  assert.deepEqual(warn([spend('2026-12-10', 70000), spend('2026-12-21', 10000)]), ['12/22 9:00 Лимит почти исчерпан: Еда']);
+  assert.deepEqual(warn([spend('2026-12-21', 100001)]), ['12/22 9:00 Лимит превышен: Еда']);
+  assert.deepEqual(warn([spend('2026-12-10', 90000), spend('2026-12-21', 100)]), [], 'о том же второй раз не напоминаем');
+  assert.deepEqual(warn([spend('2026-12-21', 90000), spend('2026-12-21', 9000, 'fun')]), ['12/22 9:00 Лимиты на исходе: 2']);
+  assert.deepEqual(warn([spend('2026-12-31', 90000)], {}, new Date(2026, 11, 31, 22)), [], 'в новом месяце лимит начинается заново');
+  assert.deepEqual(warn([spend('2026-12-21', 90000)], { limits: 'off' }), []);
+  assert.doesNotMatch(JSON.stringify(make({ operations: [spend('2026-12-21', 90000)] }, { limits: 'short' }, at)), /Еда|секрет|900/);
 });
