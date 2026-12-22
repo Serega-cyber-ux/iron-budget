@@ -1,5 +1,7 @@
 import { lookPage } from './look-view.js';
 import { pushPage } from './push-view.js';
+import { featuresPage } from './features-view.js';
+import { FEATURES, available, blocksOf, isOn, sectionsOf } from './features.js';
 import { VERSION } from './version.js';
 import { el, icon } from './shell.js';
 import { offlineHint, offlineLabel, hasUpdate } from './offline.js';
@@ -11,8 +13,8 @@ import {
 } from './stats.js';
 import { allowance, limitState } from './budget.js';
 import { dayChart } from './chart.js';
-import { SECTIONS, link } from './sections.js';
-import { BLOCKS, setting, visible } from './settings.js';
+import { link } from './sections.js';
+import { setting, visible } from './settings.js';
 import { arrangeForm, ratesForm } from './personal-view.js';
 import { lockPage } from './lock-view.js';
 import { syncPage } from './sync-view.js';
@@ -70,7 +72,7 @@ function overview(doc, state, actions, section) {
   const none = nothing(doc, state, section);
   if (none) return [dueCard(doc, state, actions), none];
   const { data, today } = state;
-  const shown = visible(BLOCKS, setting(data, 'overview'));
+  const shown = visible(blocksOf(data), setting(data, 'overview'));
   // Без переключателя месяца показываем текущий
   const month = shown.some((b) => b.id === 'month') ? state.month : monthOf(today);
   const ops = inMonth(data, month);
@@ -283,27 +285,32 @@ function backup(doc, state, actions) {
 }
 
 function more(doc, state, actions) {
-  const inNav = visible(SECTIONS, setting(state.data, 'nav'));
-  const hidden = SECTIONS.filter((s) => !inNav.includes(s));
-  const menu = (items) => el(doc, 'ul', { class: 'list menu' }, items.map(([id, title, sign, note]) => el(doc, 'li', {},
+  const { data } = state;
+  const sections = sectionsOf(data);
+  const inNav = visible(sections, setting(data, 'nav'));
+  const hidden = sections.filter((s) => !inNav.includes(s));
+  // Стоящий код виден всегда, иначе его не снять
+  const lockShown = isOn(data, 'lock') || state.lock.on;
+  const menu = (items) => el(doc, 'ul', { class: 'list menu' }, items.filter(Boolean).map(([id, title, sign, note]) => el(doc, 'li', {},
     el(doc, 'a', { class: 'op', href: `#${id}` }, sign ? uiTile(doc, sign) : null, el(doc, 'span', { class: 'body' }, title), note ? el(doc, 'small', {}, note) : null))));
   return [
     hidden.length ? card(doc, 'Разделы', menu(hidden.map((s) => [s.id, s.label ?? s.title]))) : null,
     card(doc, 'Настройка', menu([
       ['accounts', 'Счета', 'accounts'],
       ['categories', 'Категории', 'categories'],
-      ['rates', 'Курсы валют', 'rates'],
+      isOn(data, 'currency') ? ['rates', 'Курсы валют', 'rates'] : null,
     ])),
     card(doc, 'Под себя', menu([
+      ['features', 'Функции приложения', 'features', setting(data, 'features').off.length ? `выключено: ${setting(data, 'features').off.length}` : null],
       ['look', 'Оформление', 'palette'],
-      ['push', 'Уведомления', 'bell', state.push.on ? (state.push.error ? 'нет связи' : 'включены') : 'выключены'],
+      isOn(data, 'push') && ['push', 'Уведомления', 'bell', state.push.on ? (state.push.error ? 'нет связи' : 'включены') : 'выключены'],
       ['order-overview', 'Главный экран', 'layout'],
       ['order-nav', 'Панель разделов', 'panel'],
     ])),
-    card(doc, 'Защита и перенос', menu([
-      ['lock', 'Код на экран', 'lock', state.lock.on ? 'включён' : 'выключен'],
-      ['sync', 'Синхронизация', 'sync'],
-    ])),
+    lockShown || isOn(data, 'sync') ? card(doc, 'Защита и перенос', menu([
+      lockShown && ['lock', 'Код на экран', 'lock', state.lock.on ? 'включён' : 'выключен'],
+      isOn(data, 'sync') && ['sync', 'Синхронизация', 'sync'],
+    ])) : null,
     state.lastChange ? card(doc, 'Последнее изменение',
       text(doc, state.lastChange),
       button(doc, 'Отменить', actions.onUndo, 'plain')) : null,
@@ -339,7 +346,14 @@ const VIEWS = {
   look: lookPage,
   lock: lockPage,
   sync: syncPage,
+  features: featuresPage,
 };
+
+// Сюда можно попасть по старой ссылке или из уведомления
+const switchedOff = (doc, page, actions) => card(doc, 'Функция выключена',
+  text(doc, 'Ваши данные сохранены. Включите функцию, и они появятся.'),
+  button(doc, 'Включить', () => actions.onFeature(FEATURES.find((f) => f.id === page.needs[0]), true)),
+  linkButton(doc, 'Все функции', '#features', 'plain'));
 
 function hello({ data, today, hour }) {
   const name = setting(data, 'look').name.trim();
@@ -355,5 +369,5 @@ export function renderSection(doc, content, section, state, actions) {
       el(doc, 'h2', {}, 'Обновление загружено'),
       text(doc, 'Новая версия включится сама при следующем запуске.'),
       button(doc, 'Обновить сейчас', actions.onUpdate)) : null,
-    VIEWS[section.id](doc, state, actions, section)));
+    section.needs && !available(state.data, section) ? switchedOff(doc, section, actions) : VIEWS[section.id](doc, state, actions, section)));
 }

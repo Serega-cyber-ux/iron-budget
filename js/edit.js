@@ -4,6 +4,7 @@ import { CURRENCIES, fromBase, moneyInput, parseMoney, parseRate, rateInput, sca
 import { fits } from './data.js';
 import { rateOf } from './stats.js';
 import { putSetting, setting } from './settings.js';
+import { isOn } from './features.js';
 
 export class FormError extends Error {}
 
@@ -48,8 +49,8 @@ export const accountOf = (data, id) => data.accounts.find((a) => a.id === id);
 export const currencyOf = (item) => item?.currency ?? 'UAH';
 
 // Предлагать ли выбор валюты: только тем, кто ею пользуется
-export const usesCurrency = (data, item) => currencyOf(item) !== 'UAH' || data.accounts.some((a) => a.currency !== 'UAH')
-  || Boolean(rateOf(data, 'USD') || rateOf(data, 'EUR'));
+export const usesCurrency = (data, item) => currencyOf(item) !== 'UAH' || (isOn(data, 'currency')
+  && (data.accounts.some((a) => a.currency !== 'UAH') || Boolean(rateOf(data, 'USD') || rateOf(data, 'EUR'))));
 
 // Валюта счёта зачисления, если сумму прихода нужно указать отдельно
 export function arrivesIn(data, draft) {

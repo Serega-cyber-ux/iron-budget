@@ -29,7 +29,7 @@ export function renderNav(doc, nav, activeId, sections = SECTIONS) {
   const active = sections.some((s) => s.id === activeId) ? activeId : 'more';
   // Если состав не менялся, меняем только отметку: так она переходит плавно
   const links = [...nav.children];
-  if (links.length === sections.length && sections.every((s, i) => links[i].getAttribute('href') === `#${s.id}`)) {
+  if (links.length === sections.length && sections.every((s, i) => links[i].getAttribute('href') === `#${s.id}` && links[i].textContent === (s.label ?? s.title))) {
     links.forEach((link, i) => {
       if (sections[i].id === active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');

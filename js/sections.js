@@ -21,12 +21,14 @@ export const SECTIONS = [
   {
     id: 'budget',
     title: 'Бюджет',
+    needs: ['budget'],
     icon: 'M12 3a9 9 0 1 0 9 9h-9zM16 3.5A9 9 0 0 1 20.5 8H16z',
     empty: 'Задайте, сколько можно тратить в месяц на каждую категорию, и приложение посчитает сумму на день.',
   },
   {
     id: 'goals',
     title: 'Цели',
+    needs: ['goals', 'payments', 'debts'],
     icon: 'M5 21V4h13l-3 4.5L18 13H5',
   },
   {
@@ -37,13 +39,14 @@ export const SECTIONS = [
   },
 ];
 
-// Страницы внутри разделов: parent — раздел в панели, back — куда ведёт «Назад»
+// Страницы внутри разделов: parent — раздел в панели, back — куда ведёт «Назад».
+// needs — без какой функции страницы нет (хватит одной из списка)
 const PAGES = [
   { id: 'edit', title: 'Операция', parent: 'operations', back: 'operations' },
-  { id: 'limits', title: 'Лимиты на месяц', parent: 'budget', back: 'budget' },
-  { id: 'goal', title: 'Цель', parent: 'goals', back: 'goals' },
-  { id: 'payment', title: 'Регулярный платёж', parent: 'goals', back: 'goals' },
-  { id: 'debt', title: 'Долг', parent: 'goals', back: 'goals' },
+  { id: 'limits', title: 'Лимиты на месяц', parent: 'budget', back: 'budget', needs: ['budget'] },
+  { id: 'goal', title: 'Цель', parent: 'goals', back: 'goals', needs: ['goals'] },
+  { id: 'payment', title: 'Регулярный платёж', parent: 'goals', back: 'goals', needs: ['payments'] },
+  { id: 'debt', title: 'Долг', parent: 'goals', back: 'goals', needs: ['debts'] },
   { id: 'accounts', title: 'Счета', parent: 'more', back: 'more' },
   { id: 'account', title: 'Счёт', parent: 'more', back: 'accounts' },
   { id: 'order-accounts', title: 'Порядок счетов', parent: 'more', back: 'accounts', arrange: 'accounts' },
@@ -56,8 +59,9 @@ const PAGES = [
   { id: 'order-overview', title: 'Главный экран', parent: 'more', back: 'more', arrange: 'overview' },
   { id: 'order-nav', title: 'Панель разделов', parent: 'more', back: 'more', arrange: 'nav' },
   { id: 'lock', title: 'Код на экран', parent: 'more', back: 'more' },
-  { id: 'push', title: 'Уведомления', parent: 'more', back: 'more' },
-  { id: 'sync', title: 'Синхронизация', parent: 'more', back: 'more' },
+  { id: 'push', title: 'Уведомления', parent: 'more', back: 'more', needs: ['push'] },
+  { id: 'sync', title: 'Синхронизация', parent: 'more', back: 'more', needs: ['sync'] },
+  { id: 'features', title: 'Функции приложения', parent: 'more', back: 'more' },
 ];
 
 export const link = (page, id) => `#${page}/${encodeURIComponent(id)}`;

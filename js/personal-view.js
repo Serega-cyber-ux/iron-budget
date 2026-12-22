@@ -5,6 +5,7 @@ import { field, form } from './forms.js';
 import { SECTIONS } from './sections.js';
 import { dayLabel } from './dates.js';
 import { BLOCKS, setting } from './settings.js';
+import { available } from './features.js';
 
 export function ratesForm(doc, { data, draft }, actions, page) {
   const { at } = setting(data, 'rates');
@@ -41,11 +42,12 @@ export function arrangeForm(doc, { data, draft }, actions, page) {
   };
   const name = ({ id, title, fixed }) => {
     if (fixed) return el(doc, 'span', {}, title);
+    const on = available(data, items.get(id));
     const box = el(doc, 'input', { type: 'checkbox', id: `show-${id}`, change: (e) => {
       draft.hidden = e.target.checked ? draft.hidden.filter((x) => x !== id) : [...draft.hidden, id];
     } });
     if (!draft.hidden.includes(id)) box.setAttribute('checked', '');
-    return el(doc, 'label', { class: 'switch' }, box, el(doc, 'span', {}, title));
+    return el(doc, 'label', { class: 'switch' }, box, el(doc, 'span', {}, title, on ? null : el(doc, 'small', {}, 'Функция выключена')));
   };
   return [
     form(doc, draft, actions.onSaveOrder, page.back,

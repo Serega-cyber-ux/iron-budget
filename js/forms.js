@@ -9,6 +9,7 @@ import { dateWords } from './dates.js';
 import { CURRENCIES, formatMoney } from './money.js';
 import { accountBalances, rateOf } from './stats.js';
 import { averages } from './budget.js';
+import { isOn } from './features.js';
 
 // Само поле пишет дату на языке телефона (12/21/2026), поэтому поверх него — слова.
 // Касание проходит сквозь них, и открывается обычный выбор даты.
@@ -155,7 +156,7 @@ export function accountForm(doc, state, actions, page) {
   return [
     form(doc, state.draft, actions.onSaveAccount, page.back,
       field(doc, state.draft, 'name', 'Название'),
-      fixed ? null : chips(doc, draft, 'currency', 'Валюта счёта', CURRENCY, actions.onDraftCurrency),
+      fixed || (draft.currency === 'UAH' && !isOn(data, 'currency')) ? null : chips(doc, draft, 'currency', 'Валюта счёта', CURRENCY, actions.onDraftCurrency),
       draft.currency !== 'UAH' && !rateOf(data, draft.currency)
         ? field(doc, draft, 'rate', `Курс: сколько гривен стоит 1 ${CURRENCIES[draft.currency]}`, { inputmode: 'decimal', placeholder: '0' }) : null,
       field(doc, draft, 'start', `Сколько было до первой записи, ${CURRENCIES[draft.currency]}`, { placeholder: '0' }),
@@ -170,7 +171,7 @@ export function categoryForm(doc, state, actions, page) {
   return [
     form(doc, state.draft, actions.onSaveCategory, page.back,
       field(doc, state.draft, 'name', state.draft.type === 'income' ? 'Источник дохода' : 'Категория расхода'),
-      state.draft.type === 'expense' ? field(doc, state.draft, 'limit', 'Лимит на месяц, ₴', { inputmode: 'decimal', placeholder: 'Без лимита' }) : null,
+      state.draft.type === 'expense' && isOn(state.data, 'budget') ? field(doc, state.draft, 'limit', 'Лимит на месяц, ₴', { inputmode: 'decimal', placeholder: 'Без лимита' }) : null,
       signs(doc, state.draft, actions)),
     original ? manage(doc, state, actions, 'categories', original) : null,
   ];
@@ -192,7 +193,7 @@ export function accountList(doc, { data }) {
 export function categoryList(doc, { data }) {
   const list = (type, title, add) => card(doc, title,
     el(doc, 'ul', { class: 'list' }, data.categories.filter((c) => c.type === type)
-      .map((c) => choice(doc, 'category', c, c.limit ? `лимит ${formatMoney(c.limit)}` : null))),
+      .map((c) => choice(doc, 'category', c, c.limit && isOn(data, 'budget') ? `лимит ${formatMoney(c.limit)}` : null))),
     linkButton(doc, add, link('category', `new-${type}`)),
     linkButton(doc, 'Изменить порядок', `#order-${type}`, 'plain'));
   return [list('expense', 'Расходы', 'Добавить категорию'), list('income', 'Доходы', 'Добавить источник')];

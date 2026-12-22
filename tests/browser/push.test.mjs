@@ -144,3 +144,18 @@ test('нажатие на уведомление открывает нужный
   await page.waitForTimeout(100);
   assert.equal(await page.locator('#name').inputValue(), 'Аренда');
 });
+
+test('выключенная функция убирает напоминания с сервера, включённая — возвращает', async (t) => {
+  const { page, requests, last, until } = await start(t);
+  await connect(page);
+  assert.equal(last().length, 2);
+  await go(page, 'features');
+  for (const name of ['Регулярные платежи', 'Уведомления']) {
+    const box = page.getByRole('checkbox', { name, exact: true });
+    await box.uncheck();
+    await until(() => last().length === 0);
+    await box.check();
+    await until(() => last().length === 2);
+  }
+  assert.ok(!requests.some(([path]) => path.startsWith('DELETE')), 'подключаться заново не нужно');
+});
