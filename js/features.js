@@ -1,12 +1,13 @@
 // Функции приложения, которые можно выключить. Выключенная пропадает из разделов,
 // форм, главного экрана и напоминаний, но её записи остаются и возвращаются вместе с ней.
 import { SECTIONS } from './sections.js';
-import { BLOCKS, setting } from './settings.js';
+import { BLOCKS, TEMPLATE, setting } from './settings.js';
 
 const count = (n) => (n ? `Сохранено записей: ${n}` : '');
 export const FEATURES = [
   { id: 'budget', title: 'Бюджет', sign: 'accounts', about: 'Лимиты по категориям и сколько можно потратить сегодня.', kept: (data) => count(data.categories.filter((c) => c.limit).length) },
   { id: 'quick', title: 'Быстрый ввод', sign: 'quick', about: 'Строка «такси 240 вчера»: приложение само заполнит форму.' },
+  { id: 'templates', title: 'Шаблоны', sign: 'repeat', about: 'Кофе, проезд, обед — запись одним нажатием.', kept: (data) => count(data.settings.filter((s) => s.id.startsWith(TEMPLATE)).length) },
   { id: 'goals', title: 'Цели', sign: 'target', about: 'Накопления: сколько уже есть и сколько откладывать.', kept: (data) => count(data.goals.length) },
   { id: 'payments', title: 'Регулярные платежи', sign: 'due', about: 'Подписки и счета, которые повторяются.', kept: (data) => count(data.payments.length) },
   { id: 'debts', title: 'Долги', sign: 'debt', about: 'Кто кому должен и сколько осталось.', kept: (data) => count(data.debts.length) },

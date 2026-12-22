@@ -3,7 +3,7 @@ import { isDate } from './dates.js';
 import { CURRENCIES, fromBase, moneyInput, parseMoney, parseRate, rateInput, scaled, toBase } from './money.js';
 import { fits } from './data.js';
 import { rateOf } from './stats.js';
-import { putSetting, setting } from './settings.js';
+import { TEMPLATE, putSetting, setting } from './settings.js';
 import { isOn } from './features.js';
 
 export class FormError extends Error {}
@@ -210,9 +210,9 @@ export function buildCategory(data, draft, original, id) {
 export const usedBy = (data, id) => data.operations
   .filter((o) => o.accountId === id || o.toAccountId === id || o.categoryId === id).length;
 
-// Цели и регулярные платежи, которые ссылаются на счёт или категорию
-export const plansWith = (data, id) => [...data.goals, ...data.payments]
-  .filter((x) => x.accountId === id || x.categoryId === id).length;
+// Цели, регулярные платежи и шаблоны, которые ссылаются на счёт или категорию
+export const plansWith = (data, id) => [...data.goals, ...data.payments, ...data.settings.filter((s) => s.id.startsWith(TEMPLATE)).map((s) => s.value)]
+  .filter((x) => x.accountId === id || x.toAccountId === id || x.categoryId === id).length;
 
 export const put = (list, item) => (data) => ({
   ...data,

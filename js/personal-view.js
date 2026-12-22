@@ -6,6 +6,7 @@ import { SECTIONS } from './sections.js';
 import { dayLabel } from './dates.js';
 import { BLOCKS, setting } from './settings.js';
 import { available } from './features.js';
+import { templatesOf } from './templates.js';
 
 export function ratesForm(doc, { data, draft }, actions, page) {
   const { at } = setting(data, 'rates');
@@ -24,7 +25,7 @@ export function ratesForm(doc, { data, draft }, actions, page) {
 export function arrangeItems(data, what) {
   if (what === 'overview') return BLOCKS;
   if (what === 'nav') return SECTIONS.map((s) => ({ ...s, title: s.label ?? s.title }));
-  const list = what === 'accounts' ? data.accounts : data.categories.filter((c) => c.type === what);
+  const list = what === 'templates' ? templatesOf(data) : what === 'accounts' ? data.accounts : data.categories.filter((c) => c.type === what);
   return list.map((x) => ({ id: x.id, title: x.name, fixed: true }));
 }
 

@@ -1,4 +1,5 @@
 import { lookPage } from './look-view.js';
+import { templateForm, templateList, templatesCard } from './templates-view.js';
 import { pushPage } from './push-view.js';
 import { featuresPage } from './features-view.js';
 import { FEATURES, available, blocksOf, isOn, sectionsOf } from './features.js';
@@ -70,7 +71,7 @@ function change(doc, now, before, id) {
 
 function overview(doc, state, actions, section) {
   const none = nothing(doc, state, section);
-  if (none) return [quickBar(doc, state, actions), dueCard(doc, state, actions), none];
+  if (none) return [quickBar(doc, state, actions), templatesCard(doc, state, actions), dueCard(doc, state, actions), none];
   const { data, today } = state;
   const shown = visible(blocksOf(data), setting(data, 'overview'));
   // Без переключателя месяца показываем текущий
@@ -97,6 +98,7 @@ function overview(doc, state, actions, section) {
   const blocks = {
     balance: () => el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), accounts(doc, data), rateNote(doc, data)),
     quick: () => quickBar(doc, state, actions),
+    templates: () => templatesCard(doc, state, actions),
     due: () => dueCard(doc, state, actions),
     month: () => [
       monthSwitch(doc, state, actions),
@@ -299,6 +301,7 @@ function more(doc, state, actions) {
     card(doc, 'Настройка', menu([
       ['accounts', 'Счета', 'accounts'],
       ['categories', 'Категории', 'categories'],
+      isOn(data, 'templates') ? ['templates', 'Шаблоны', 'repeat'] : null,
       isOn(data, 'currency') ? ['rates', 'Курсы валют', 'rates'] : null,
     ])),
     card(doc, 'Под себя', menu([
@@ -331,7 +334,13 @@ const VIEWS = {
   goal: goalForm,
   payment: paymentForm,
   debt: debtForm,
-  add: operationForm,
+  add: (doc, state, actions, page) => {
+    const [line, ...rest] = operationForm(doc, state, actions, page);
+    return [line, templatesCard(doc, state, actions), ...rest];
+  },
+  templates: templateList,
+  template: templateForm,
+  'order-templates': arrangeForm,
   edit: operationForm,
   limits: limitsForm,
   accounts: accountList,

@@ -191,9 +191,9 @@ test('главный экран и панель: переставить, скр�
   const { page } = await open(t);
   await load(page, sample());
   await go(page, 'order-overview');
-  await click(page, 'Ниже: Остаток и счета');
-  await click(page, 'Ниже: Остаток и счета');
-  await click(page, 'Ниже: Остаток и счета');
+  // Опускаем «Остаток» под «Доход и расход», сколько бы блоков между ними ни было
+  const below = () => page.evaluate(() => Boolean(document.getElementById('down-month').compareDocumentPosition(document.getElementById('down-balance')) & Node.DOCUMENT_POSITION_FOLLOWING));
+  for (let i = 0; i < 10 && !(await below()); i++) await click(page, 'Ниже: Остаток и счета');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'down-balance');
   await page.getByRole('checkbox', { name: 'Крупные траты' }).uncheck();
   await click(page, 'Сохранить');

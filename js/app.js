@@ -6,11 +6,12 @@ import { screenInfo, startViewportGuard } from './viewport.js';
 import { createStore, idbStorage, KEY } from './store.js';
 import { DataError, readBackup, toBackup } from './data.js';
 import { difference, merge } from './merge.js';
-import { DEFAULTS, THEME, arrange, arranged, putSetting, setting, visible } from './settings.js';
+import { DEFAULTS, TEMPLATE, THEME, arrange, arranged, putSetting, setting, visible } from './settings.js';
 import { analyzeStyle, applyLook, cleanOverrides, contrast, derivePalette, readThemeCode, systemDark, themeCode, tokens } from './look.js';
 import { PALETTES, PRESETS } from './themes.js';
 import { active, isOn, sectionsOf, switched } from './features.js';
 import { parseQuick } from './quick.js';
+import { buildTemplate, draftLike, templateDraft, templatesOf, useTemplate } from './templates.js';
 import { arrangeItems } from './personal-view.js';
 import { createLock } from './lock.js';
 import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
@@ -80,11 +81,12 @@ const DRAFTS = {
   debt: (id) => debtDraft(find('debts', id), today()),
   account: (id) => accountDraft(store.data.accounts.find((a) => a.id === id)),
   category: (id) => categoryDraft(store.data.categories.find((c) => c.id === id), id === 'new-income' ? 'income' : 'expense'),
+  template: (item) => templateDraft(shown(), item, today()),
   rates: () => ratesDraft(store.data),
   look: () => setting(store.data, 'look'),
   lock: lockDraft,
   push: () => ({ url: '', submit: 'Подключить', ...push.settings }),
-  ...Object.fromEntries(['accounts', 'expense', 'income', 'overview', 'nav'].map((what) => [`order-${what}`, () => orderDraft(what)])),
+  ...Object.fromEntries(['accounts', 'expense', 'income', 'templates', 'overview', 'nav'].map((what) => [`order-${what}`, () => orderDraft(what)])),
 };
 
 function orderDraft(what, saved = OWN_ORDER.includes(what) ? setting(store.data, what) : { order: setting(store.data, 'order')[what], hidden: [] }) {
@@ -157,7 +159,7 @@ function toTop() {
   content.scrollTop = 0;
   const r = route();
   // После быстрого ввода сумма уже есть: клавиатура закрыла бы форму, которую нужно проверить
-  const target = r.page.id === 'add' && !(draftOf(r).from && draftOf(r).amount) ? document.getElementById('amount') : content;
+  const target = r.page.id === 'add' && !((draftOf(r).from || draftOf(r).hint) && draftOf(r).amount) ? document.getElementById('amount') : content;
   target.focus({ preventScroll: true });
 }
 
@@ -265,6 +267,18 @@ function limitNews(o) {
   return x.left < 0 ? `. ⚠ Лимит превышен на ${formatMoney(-x.left)}` : `. ⚠ До лимита ${formatMoney(x.left)}`;
 }
 
+// Заполненная форма новой операции
+function openAdd(draft) {
+  view.drafts['add/'] = draft;
+  if (route().page.id !== 'add') {
+    location.hash = 'add'; // дальше — как при обычном переходе
+    return;
+  }
+  view.message = null;
+  render();
+  toTop();
+}
+
 const newId = () => crypto.randomUUID();
 const find = (list, id) => store.data[list].find((x) => x.id === id);
 
@@ -290,15 +304,31 @@ const actions = {
       return;
     }
     autofill(store.data, draft);
-    view.drafts['add/'] = draft;
-    if (route().page.id !== 'add') {
-      location.hash = 'add'; // дальше — как при обычном переходе
-      return;
-    }
-    view.message = null;
-    render();
-    toTop();
+    openAdd(draft);
   },
+  onRepeat(operation) {
+    openAdd({ ...draftLike(shown(), operation, today()), hint: 'Копия записи с сегодняшней датой. Проверьте и сохраните.' });
+  },
+  onTemplate(template) {
+    const { operation, draft } = useTemplate(shown(), template, today(), newId());
+    if (draft) return openAdd(draft);
+    return run(async () => {
+      const started = view.drafts['add/'];
+      view.month = monthOf(operation.date);
+      view.filter = noFilter();
+      lastSaved = operation.id;
+      const message = await change(`Добавлено: ${template.name}, ${describe(operation)}`, put('operations', operation), route().page.id, () => limitNews(operation));
+      if (started) view.drafts['add/'] = started; // начатая запись ни при чём
+      return message;
+    });
+  },
+  onSaveTemplate: () => save(
+    (draft, id) => {
+      const original = templatesOf(store.data).find((t) => t.id === id);
+      return { id: original?.id ?? `${TEMPLATE}${newId()}`, value: buildTemplate(store.data, draft, original, Date.now()) };
+    },
+    ({ id, value }) => change(`Шаблон «${value.name}» сохранён`, putSetting(id, value), 'templates')),
+  onRemoveTemplate: (t) => run(() => change(`Удалён шаблон «${t.name}»`, remove('settings', t.id), 'templates')),
   onDraftType(focusId) {
     const draft = draftOf(route());
     draft.categoryId = '';
@@ -687,7 +717,7 @@ window.addEventListener('hashchange', async () => {
   view.sync.visible = false;
   // Начатая новая операция остаётся, остальной незаконченный ввод сбрасывается
   const started = view.drafts['add/'];
-  view.drafts = started && (started.amount || started.note || started.from) ? { 'add/': started } : {};
+  view.drafts = started && (started.amount || started.note || started.from || started.hint) ? { 'add/': started } : {};
   render();
   toTop();
 });

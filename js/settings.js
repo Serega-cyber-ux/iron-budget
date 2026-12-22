@@ -1,3 +1,4 @@
+import { CURRENCIES } from './money.js';
 import { cleanLook } from './look.js';
 import { fromOldLook, isOldLook } from './old-look.js';
 
@@ -6,6 +7,7 @@ import { fromOldLook, isOldLook } from './old-look.js';
 export const BLOCKS = [
   { id: 'balance', title: 'Остаток и счета' },
   { id: 'quick', title: 'Быстрый ввод', needs: ['quick'], after: 'balance' },
+  { id: 'templates', title: 'Шаблоны', needs: ['templates'], after: 'quick' },
   { id: 'due', title: 'Ближайшие платежи', needs: ['payments'] },
   { id: 'month', title: 'Доход и расход за месяц' },
   { id: 'daily', title: 'Сколько можно сегодня', needs: ['budget'] },
@@ -24,7 +26,7 @@ export const DEFAULTS = {
   overview: { order: [], hidden: ['goals'] },
   nav: { order: [], hidden: [] },
   features: { off: [] }, // выключенные функции
-  order: { accounts: [], expense: [], income: [] },
+  order: { accounts: [], expense: [], income: [], templates: [] },
 };
 
 // Оформление версий 1.0–1.2 записано по-другому: переводим при чтении, сама запись остаётся
@@ -50,15 +52,23 @@ const RULES = {
   overview: (v) => isIds(v.order) && isIds(v.hidden),
   features: (v) => isIds(v.off),
   nav: (v) => isIds(v.order) && isIds(v.hidden),
-  order: (v) => isIds(v.accounts) && isIds(v.expense) && isIds(v.income),
+  order: (v) => isIds(v.accounts) && isIds(v.expense) && isIds(v.income) && isIds(v.templates),
 };
 // Каждая своя тема — отдельная запись, чтобы при объединении устройств сохранились все
 export const THEME = 'theme:';
 export const ownThemes = (data) => data.settings.filter((s) => s.id.startsWith(THEME)).map(({ id, value }) => ({ id, name: value.name, look: lookOf(value.look) }));
 
+// Шаблоны операций — тоже по одному. Счёт и категорию могли удалить на другом устройстве, это не ошибка
+export const TEMPLATE = 'tpl:';
+const isId = (v) => typeof v === 'string' || v === null;
+const isTemplate = (v) => typeof v.name === 'string' && Boolean(v.name) && ['expense', 'income', 'transfer'].includes(v.type)
+  && Number.isSafeInteger(v.amount) && v.amount >= 0 && Object.hasOwn(CURRENCIES, v.currency)
+  && isId(v.accountId) && isId(v.toAccountId) && isId(v.categoryId) && typeof v.note === 'string';
+
 export const isSetting = ({ id, value }) => {
   if (!value || typeof value !== 'object') return false;
   if (id.startsWith(THEME)) return typeof value.name === 'string' && Boolean(value.name) && isSetting({ id: 'look', value: value.look });
+  if (id.startsWith(TEMPLATE)) return isTemplate(value);
   return !Object.hasOwn(RULES, id) || RULES[id](id === 'look' ? value : { ...DEFAULTS[id], ...value });
 };
 
@@ -66,7 +76,12 @@ export const isSetting = ({ id, value }) => {
 // Новое встаёт в конец, а с пометкой after — сразу за названным
 export function arrange(items, order) {
   const at = new Map(order.map((id, i) => [id, i]));
-  const place = (x) => at.get(x.id) ?? (at.has(x.after) ? at.get(x.after) + 0.5 : order.length);
+  const place = (x) => {
+    if (at.has(x.id)) return at.get(x.id);
+    const before = items.find((y) => x.after && y.id === x.after);
+    const near = before ? place(before) : order.length;
+    return near < order.length ? near + 0.1 : order.length;
+  };
   return [...items].sort((a, b) => place(a) - place(b));
 }
 export function visible(items, { order, hidden }) {
