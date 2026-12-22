@@ -5,9 +5,20 @@ import { COLORS, ICONS } from './icons.js';
 import {
   accountChoices, accountOf, arrivesIn, autofill, categoryChoices, currencyFixed, limitCategories, plansWith, usedBy, usesCurrency,
 } from './edit.js';
+import { dateWords } from './dates.js';
 import { CURRENCIES, formatMoney } from './money.js';
 import { accountBalances, rateOf } from './stats.js';
 import { averages } from './budget.js';
+
+// Само поле пишет дату на языке телефона (12/21/2026), поэтому поверх него — слова.
+// Касание проходит сквозь них, и открывается обычный выбор даты.
+export function dateField(doc, draft, name, label, today, attrs = {}) {
+  const words = el(doc, 'span', { class: 'when', 'aria-hidden': 'true' }, dateWords(draft[name], today));
+  const box = field(doc, draft, name, label, { ...attrs, type: 'date' }, () => words.replaceChildren(dateWords(draft[name], today)));
+  const [title, input] = box.children;
+  box.replaceChildren(title, el(doc, 'div', { class: 'date' }, input, words));
+  return box;
+}
 
 export const TYPES = [['expense', 'Расход'], ['income', 'Доход'], ['transfer', 'Перевод']];
 
@@ -105,7 +116,7 @@ export function operationForm(doc, state, actions, page) {
       transfer ? null : chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, categoryChoices(data, draft.type, original?.categoryId))),
       select(doc, draft, 'accountId', transfer ? 'Со счёта' : 'Счёт', accounts, () => actions.onDraftAccount()),
       transfer ? select(doc, draft, 'toAccountId', 'На счёт', [['', 'Выберите'], ...targets], () => actions.onDraftChange('toAccountId')) : null,
-      field(doc, draft, 'date', 'Дата', { type: 'date' }),
+      dateField(doc, draft, 'date', 'Дата', state.today),
       field(doc, draft, 'note', 'Комментарий', { enterkeyhint: 'done' })),
     original ? card(doc, null, button(doc, 'Удалить операцию', actions.onDeleteOperation, 'plain')) : null,
   ];

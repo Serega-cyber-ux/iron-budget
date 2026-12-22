@@ -6,7 +6,7 @@ import {
 import { FONTS, FONT_NAMES, PALETTES, PRESETS } from '../js/themes.js';
 import { ICONS, iconOf } from '../js/icons.js';
 import { buildCategory, categoryDraft } from '../js/edit.js';
-import { greeting, weekday } from '../js/dates.js';
+import { dateWords, greeting, weekday } from '../js/dates.js';
 import { analyzeStyle, cleanLook, cleanOverrides, contrast, derivePalette, luminance, palette, readThemeCode, themeCode, tokens, warnings } from '../js/look.js';
 import { DataError, validateData } from '../js/data.js';
 import { SECTIONS } from '../js/sections.js';
@@ -152,6 +152,12 @@ test('значок категории: без выбора запись преж
   assert.deepEqual([next.icon, next.color], ['coffee', '#338ced']);
   assert.deepEqual(validateData({ ...data, categories: [next, ...data.categories.slice(1)] }).categories[0], next);
   assert.throws(() => validateData({ ...data, categories: [{ ...food, color: 'red;}' }, ...data.categories.slice(1)] }), DataError);
+});
+
+test('дата словами', () => {
+  const words = (date) => dateWords(date, '2027-01-01');
+  assert.deepEqual(['2027-01-01', '2026-12-31', '2027-01-02', '2027-03-08', '2026-12-30', ''].map(words),
+    ['1 января, сегодня', '31 декабря 2026, вчера', '2 января, завтра', '8 марта, понедельник', '30 декабря 2026, среда', 'Не указана']);
 });
 
 test('приветствие и день недели', () => {

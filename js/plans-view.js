@@ -2,7 +2,7 @@
 import { el } from './shell.js';
 import { link } from './sections.js';
 import { beside, button, card, linkButton, scale, text, tile, uiTile } from './ui.js';
-import { chips, currencyChips, field, form, missing, pairs, select, withTiles } from './forms.js';
+import { chips, currencyChips, dateField, field, form, missing, pairs, select, withTiles } from './forms.js';
 import { accountChoices, accountOf, categoryChoices, currencyOf } from './edit.js';
 import { PERIODS, fits } from './data.js';
 import { CURRENCIES, formatMoney } from './money.js';
@@ -106,7 +106,7 @@ export function goalForm(doc, state, actions, page) {
       select(doc, draft, 'accountId', 'Где копите', [['', 'Отмечаю вручную'], ...pairs(accountChoices(data, goal?.accountId)).map(([id, name]) => [id, `На счёте «${name}»`])],
         () => actions.onDraftChange('accountId')),
       draft.accountId ? null : field(doc, draft, 'saved', `Уже отложено, ${sign}`, money),
-      field(doc, draft, 'date', 'К какому числу (можно не указывать)', { type: 'date' })),
+      dateField(doc, draft, 'date', 'К какому числу (можно не указывать)', state.today)),
     goal && !goal.accountId ? card(doc, 'Отложить или взять',
       field(doc, draft.add, 'amount', `Сумма, ${CURRENCIES[goalCurrency(data, goal)]}`, money),
       problem(doc, draft.add),
@@ -131,7 +131,7 @@ export function paymentForm(doc, state, actions, page) {
       chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, categoryChoices(data, draft.type, payment?.categoryId))),
       select(doc, draft, 'accountId', 'Счёт', pairs(accountChoices(data, payment?.accountId)), () => actions.onDraftAccount()),
       select(doc, draft, 'every', 'Как часто', Object.entries(PERIODS)),
-      field(doc, draft, 'next', 'Следующий срок', { type: 'date' })),
+      dateField(doc, draft, 'next', 'Следующий срок', state.today)),
     payment ? card(doc, null,
       button(doc, payment.archived ? 'Включить снова' : 'Приостановить', () => actions.onPause(payment), 'plain'),
       button(doc, 'Удалить', () => actions.onRemovePlan('payments', payment), 'plain'),
@@ -151,7 +151,7 @@ export function debtForm(doc, state, actions, page) {
   return [
     left ? card(doc, `Осталось вернуть ${formatMoney(left, currencyOf(debt))}`,
       field(doc, repay, 'amount', `Возврат, ${CURRENCIES[currencyOf(debt)]}`, part('amount')),
-      field(doc, repay, 'date', 'Дата возврата', { id: 'repay-date', type: 'date' }),
+      dateField(doc, repay, 'date', 'Дата возврата', state.today, { id: 'repay-date' }),
       select(doc, repay, 'accountId', 'Записать в операции', [['', 'Не записывать'], ...pairs(accountChoices(data).filter((a) => fits(a, currencyOf(debt))))], () => actions.onDraftChange('accountId')),
       repay.accountId ? chips(doc, repay, 'categoryId', type === 'expense' ? 'Категория расхода' : 'Источник дохода', withTiles(doc, categoryChoices(data, type))) : null,
       problem(doc, repay),
@@ -164,7 +164,7 @@ export function debtForm(doc, state, actions, page) {
       field(doc, draft, 'name', 'Кому или кто'),
       field(doc, draft, 'amount', `Сумма долга, ${CURRENCIES[draft.currency]}`, money),
       debt?.repaid.length ? null : currencyChips(doc, data, draft, actions),
-      field(doc, draft, 'date', 'Вернуть до (можно не указывать)', { type: 'date' }),
+      dateField(doc, draft, 'date', 'Вернуть до (можно не указывать)', state.today),
       field(doc, draft, 'note', 'Комментарий')),
     debt ? removal(doc, actions, 'debts', debt) : null,
   ];
