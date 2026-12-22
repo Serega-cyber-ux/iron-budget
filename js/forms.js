@@ -5,7 +5,7 @@ import { accountChoices, categoryChoices, usedBy } from './edit.js';
 import { CURRENCIES, formatMoney } from './money.js';
 import { accountBalances } from './stats.js';
 
-const TYPES = [['expense', 'Расход'], ['income', 'Доход'], ['transfer', 'Перевод']];
+export const TYPES = [['expense', 'Расход'], ['income', 'Доход'], ['transfer', 'Перевод']];
 
 function field(doc, draft, name, label, attrs = {}) {
   const input = el(doc, 'input', {
@@ -16,13 +16,15 @@ function field(doc, draft, name, label, attrs = {}) {
   return el(doc, 'label', { class: 'field' }, el(doc, 'span', {}, label), input);
 }
 
-function select(doc, draft, name, label, options) {
-  const box = el(doc, 'select', { id: name, name, change: (e) => { draft[name] = e.target.value; } },
-    options.map(([value, title]) => {
-      const option = el(doc, 'option', { value }, title);
-      if (value === draft[name]) option.setAttribute('selected', '');
-      return option;
-    }));
+// options: [значение, подпись] или [[…], подпись группы]
+export function select(doc, draft, name, label, options, onChange) {
+  const make = ([value, title]) => {
+    if (Array.isArray(value)) return value.length ? el(doc, 'optgroup', { label: title }, value.map(make)) : null;
+    const option = el(doc, 'option', { value }, title);
+    if (value === draft[name]) option.setAttribute('selected', '');
+    return option;
+  };
+  const box = el(doc, 'select', { id: name, name, change: (e) => { draft[name] = e.target.value; onChange?.(); } }, options.map(make));
   return el(doc, 'label', { class: 'field' }, el(doc, 'span', {}, label), box);
 }
 

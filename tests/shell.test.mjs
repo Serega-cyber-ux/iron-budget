@@ -6,12 +6,13 @@ import { renderNav } from '../js/shell.js';
 import { renderSection as render } from '../js/views.js';
 import { emptyData } from '../js/data.js';
 import { offlineLabel, hasUpdate } from '../js/offline.js';
+import { noFilter } from '../js/stats.js';
 import { VERSION } from '../js/version.js';
 import { doc, node } from './dom.mjs';
 
 const TODAY = '2026-12-21';
 const renderSection = (d, content, section, { offline, ...actions }) => render(d, content, section,
-  { offline, data: emptyData(), previous: null, pending: null, item: '', draft: operationDraft(emptyData(), null, TODAY), month: '2026-12', today: TODAY }, actions);
+  { offline, data: emptyData(), previous: null, pending: null, item: '', draft: operationDraft(emptyData(), null, TODAY), month: '2026-12', today: TODAY, filter: noFilter() }, actions);
 const ready = { supported: true, version: VERSION };
 
 test('адрес открывает свой раздел, неизвестный — первый', () => {
