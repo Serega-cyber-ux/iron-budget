@@ -2,12 +2,13 @@ import { SECTIONS, routeFromHash } from './sections.js';
 import { renderMessage, renderNav } from './shell.js';
 import { renderSection } from './views.js';
 import { startOffline } from './offline.js';
-import { startViewportGuard } from './viewport.js';
+import { screenInfo, startViewportGuard } from './viewport.js';
 import { createStore, idbStorage, KEY } from './store.js';
 import { DataError, readBackup, toBackup } from './data.js';
 import { difference, merge } from './merge.js';
-import { DEFAULTS, THEME, arrange, arranged, putSetting, setting, visible, withoutName } from './settings.js';
-import { applyLook } from './look.js';
+import { DEFAULTS, THEME, arrange, arranged, putSetting, setting, visible } from './settings.js';
+import { analyzeStyle, applyLook, cleanOverrides, contrast, derivePalette, readThemeCode, systemDark, themeCode, tokens } from './look.js';
+import { PALETTES, PRESETS } from './themes.js';
 import { arrangeItems } from './personal-view.js';
 import { createLock } from './lock.js';
 import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
@@ -46,6 +47,10 @@ const view = {
   drafts: {}, // незаконченный ввод по адресу страницы
   busy: false,
   lookTab: 'templates',
+  lookMode: 'all', // какие шаблоны показывать
+  lookUndo: [], // шаги на странице оформления
+  styleFound: '',
+  themeForm: { name: '', code: '' },
   sync: { password: '', visible: false, pending: null }, // пароль живёт, пока приложение открыто
 };
 // То, что показываем: счета и категории в порядке, выбранном человеком
@@ -73,7 +78,7 @@ const DRAFTS = {
   account: (id) => accountDraft(store.data.accounts.find((a) => a.id === id)),
   category: (id) => categoryDraft(store.data.categories.find((c) => c.id === id), id === 'new-income' ? 'income' : 'expense'),
   rates: () => ratesDraft(store.data),
-  look: () => ({ ...setting(store.data, 'look'), themeName: '' }),
+  look: () => setting(store.data, 'look'),
   lock: lockDraft,
   push: () => ({ url: '', submit: 'Подключить', ...push.settings }),
   ...Object.fromEntries(['accounts', 'expense', 'income', 'overview', 'nav'].map((what) => [`order-${what}`, () => orderDraft(what)])),
@@ -126,6 +131,8 @@ function render() {
   renderSection(document, content, r.page, {
     ...view,
     enter: entrance(r),
+    dark: systemDark(window),
+    screen: () => screenInfo(window),
     hour: new Date().getHours(),
     data: shown(),
     lock,
@@ -186,14 +193,23 @@ const askToKeep = () => { navigator.storage?.persist?.().catch(() => {}); };
 
 const undoable = (text) => ({ text, action: 'Отменить', run: undo });
 
+// Начатое на странице оформления остаётся, если отмена касалась другого
+async function keepingLook(edit) {
+  const before = JSON.stringify(setting(store.data, 'look'));
+  const result = await edit();
+  const started = view.drafts['look/'];
+  const same = before === JSON.stringify(setting(store.data, 'look'));
+  view.drafts = started && same ? { 'look/': started } : {};
+  return result;
+}
+
 async function undo() {
-  const entry = await store.undo();
-  view.drafts = {};
+  const entry = await keepingLook(() => store.undo());
   return {
     text: `Отменено: ${entry.label}`,
     action: 'Вернуть',
     run: async () => {
-      await store.redo(entry);
+      await keepingLook(() => store.redo(entry));
       return undoable(entry.label);
     },
   };
@@ -241,7 +257,6 @@ function limitNews(o) {
   return x.left < 0 ? `. ⚠ Лимит превышен на ${formatMoney(-x.left)}` : `. ⚠ До лимита ${formatMoney(x.left)}`;
 }
 
-const lookOf = ({ error, themeName, ...look }) => ({ ...look, name: look.name.trim() });
 const newId = () => crypto.randomUUID();
 const find = (list, id) => store.data[list].find((x) => x.id === id);
 
@@ -357,11 +372,30 @@ const actions = {
     (draft) => buildRates(store.data, draft, today()),
     (rates) => change('Курсы сохранены', putSetting('rates', rates), 'more')),
 
-  onPreview: dress,
-  onDraftLook: (focusId) => actions.onDraftChange(focusId),
-  onDefaultLook() {
-    Object.assign(draftOf(route()), withoutName(DEFAULTS.look));
+  // Пока двигают ползунок или выбирают цвет, видно сразу, но шаг ещё не записан
+  onLookTry(patch) {
+    const look = draftOf(route());
+    applyLook(window, { ...look, overrides: { ...look.overrides, ...patch } });
+  },
+  onLook(patch, focusId) {
+    actions.onTheme({ overrides: cleanOverrides({ ...draftOf(route()).overrides, ...patch }) }, focusId);
+  },
+  onTheme(patch, focusId) {
+    const draft = draftOf(route());
+    view.lookUndo = [...view.lookUndo, { ...draft }].slice(-30);
+    Object.assign(draft, patch);
     render();
+    if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+  },
+  onLookUndo() {
+    const { name, ...step } = view.lookUndo.pop();
+    Object.assign(draftOf(route()), step);
+    render();
+  },
+  onLookMode(focusId) {
+    view.lookMode = focusId.slice('mode-'.length);
+    render();
+    document.getElementById(focusId).focus({ preventScroll: true });
   },
   onLookTab(id) {
     view.lookTab = id;
@@ -372,34 +406,62 @@ const actions = {
     tab.focus({ preventScroll: true });
     tab.scrollIntoView({ block: 'nearest', inline: 'center' });
   },
-  onTemplate(look) {
-    Object.assign(draftOf(route()), look);
-    const at = [...content.querySelectorAll('.theme')].indexOf(document.activeElement);
-    render();
-    content.querySelectorAll('.theme')[at]?.focus({ preventScroll: true });
+  onDescribe(description) {
+    const { preset, overrides, found } = analyzeStyle(description);
+    if (!found.length) {
+      view.styleFound = 'Не нашлось понятных признаков. Назовите цвет, настроение (тёмный, светлый, неон, роскошь, стекло), шрифт или анимацию.';
+      draftOf(route()).description = description;
+      render();
+      return;
+    }
+    view.styleFound = `Учтено: ${found.join(', ')}.`;
+    actions.onTheme({ ...(preset ? { preset } : {}), overrides, description });
   },
-  onSecondColor(own, focusId) {
-    const draft = draftOf(route());
-    draft.accent2 = own ? '#f29e4c' : '';
-    actions.onDraftChange(focusId);
+  onDerive(dark) {
+    const { accent } = tokens(draftOf(route()), systemDark(window));
+    actions.onLook({ ...derivePalette(accent, dark), shadow: dark ? 'medium' : 'soft' });
   },
-  onSaveTheme: () => save(
-    (draft) => {
-      const name = draft.themeName.trim();
-      if (!name) throw new FormError('Укажите название темы.');
-      return { name, look: lookOf(draft) };
-    },
-    ({ name, look }) => change(`Тема «${name}» сохранена`,
-      (data) => putSetting(`${THEME}${newId()}`, { name, look: withoutName(look) })(putSetting('look', look)(data)), 'look')),
-  onRemoveTheme: (theme) => run(async () => {
-    const draft = draftOf(route());
-    const message = await change(`Удалена тема «${theme.name}»`, remove('settings', theme.id), 'look');
-    view.drafts[draftKey(route())] = draft; // несохранённые изменения оформления остаются
-    return message;
+  onRandomLook() {
+    const any = (list) => list[Math.floor(Math.random() * list.length)];
+    const [preset, { t }] = any(Object.entries(PRESETS));
+    const pairs = PALETTES.filter(([a]) => contrast(a, t.bg) >= 3);
+    const [accent, accent2] = any(pairs);
+    actions.onTheme({ preset, overrides: {
+      ...(Math.random() < 0.6 ? { accent, accent2 } : {}),
+      ...(Math.random() < 0.5 ? { bgFx: any(['glow', 'aurora', 'grid', 'dots', 'gradient']), bgAmt: 0.25 } : {}),
+    } });
+  },
+  onSaveTheme: () => run(async () => {
+    const name = view.themeForm.name.trim();
+    view.themeForm.error = name ? '' : 'Укажите название темы.';
+    if (!name) return null;
+    const { name: _, description, ...look } = draftOf(route());
+    await store.change(`Тема «${name}» сохранена`, putSetting(`${THEME}${newId()}`, { name, look }));
+    view.themeForm.name = '';
+    return undoable(`Тема «${name}» сохранена`);
   }),
-  onSaveLook: () => save(
-    lookOf,
-    (look) => change('Оформление сохранено', putSetting('look', look), 'more')),
+  onRemoveTheme: (theme) => run(async () => {
+    const label = `Удалена тема «${theme.name}»`;
+    await store.change(label, remove('settings', theme.id));
+    return undoable(label);
+  }),
+  onCopyTheme: () => run(async () => {
+    const code = themeCode(draftOf(route()));
+    try {
+      await navigator.clipboard.writeText(code);
+      return { text: 'Код темы скопирован.' };
+    } catch {
+      view.themeForm.code = code;
+      return { text: 'Скопируйте код из поля ниже.' };
+    }
+  }),
+  onPasteTheme() {
+    const look = readThemeCode(view.themeForm.code);
+    view.themeForm.codeError = look ? '' : 'Это не похоже на код темы.';
+    if (look) view.themeForm.code = '';
+    if (look) actions.onTheme(look);
+    else render();
+  },
 
   onMove(id, by) {
     const { order } = draftOf(route());
@@ -560,8 +622,26 @@ function keepOneAccount(list, item) {
   }
 }
 
-window.addEventListener('hashchange', () => {
-  view.message = null;
+// Оформление сохраняется само: при выходе со страницы и когда приложение сворачивают
+async function keepLook() {
+  const look = view.drafts['look/'];
+  if (!look || JSON.stringify(look) === JSON.stringify(setting(store.data, 'look'))) return null;
+  await store.change('Оформление изменено', putSetting('look', { ...look, name: look.name.trim() }));
+  askToKeep();
+  return undoable('Оформление изменено');
+}
+
+window.addEventListener('hashchange', async () => {
+  let message = null;
+  if (route().page.id !== 'look') {
+    try {
+      message = await keepLook();
+    } catch (e) {
+      message = { text: `Оформление не сохранилось: ${e instanceof DataError ? e.message : 'неизвестная ошибка'}.` };
+    }
+    Object.assign(view, { lookUndo: [], styleFound: '', themeForm: { name: '', code: '' } });
+  }
+  view.message = message;
   view.sync.pending = null;
   view.sync.visible = false;
   // Начатая новая операция остаётся, остальной незаконченный ввод сбрасывается
@@ -586,6 +666,12 @@ navigator.serviceWorker?.addEventListener('message', (event) => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') updateReminders();
+  else keepLook().then((kept) => {
+    if (!kept) return;
+    // Кнопка «Отменить» относилась к прошлой правке, а она уже не последняя
+    view.message = null;
+    renderMessage(document, messageBox, null);
+  }).catch(() => {}); // повторится при выходе со страницы
 });
 window.addEventListener('online', updateReminders);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', dress);

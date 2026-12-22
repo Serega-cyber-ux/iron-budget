@@ -14,6 +14,7 @@ export async function setup(t, { intercept, ...context } = {}) {
   });
   const ctx = await browser.newContext({ timezoneId: 'Europe/Kyiv', locale: 'en-US', ...context });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

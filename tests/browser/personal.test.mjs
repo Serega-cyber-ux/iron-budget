@@ -51,38 +51,139 @@ test('валюта: счёт с курсом, обмен, трата, смена
   assert.deepEqual(errors, []);
 });
 
-test('оформление: видно сразу, без «Сохранить» не остаётся, переживает перезапуск', async (t) => {
+const slide = (page, label, value) => page.getByRole('slider', { name: label }).fill(String(value));
+const variable = (page, name) => page.evaluate((n) => document.documentElement.style.getPropertyValue(n), name);
+const leave = async (page) => { await page.locator('.back').click(); await message(page, 'Оформление изменено'); };
+
+test('оформление: видно сразу, сохраняется само, отменяется, переживает перезапуск', async (t) => {
   const { page, errors } = await open(t);
-  await go(page, 'look');
-  await click(page, 'Фон');
   const before = await color(page, 'body');
-  await page.getByRole('radio', { name: 'Светлая' }).check();
-  assert.equal(await color(page, 'body'), 'rgb(242, 242, 244)');
-  await page.getByRole('link', { name: 'Отмена' }).click();
+  await go(page, 'look');
+  await page.locator('.back').click();
   await page.locator('#version').waitFor();
+  assert.ok(await page.locator('#message').isHidden(), 'без изменений и сохранять нечего');
+
+  await go(page, 'look');
+  await click(page, 'Мятный');
+  assert.equal(await color(page, 'body'), 'rgb(241, 250, 246)');
+  await leave(page);
+  await page.locator('#message button').click();
+  await message(page, 'Отменено');
   assert.equal(await color(page, 'body'), before);
 
   await go(page, 'look');
-  await page.getByRole('radio', { name: 'Свой фон' }).check();
-  await page.locator('#background').fill('#ffeedd');
   await click(page, 'Цвета');
-  await page.getByRole('radio', { name: 'Синий' }).check();
+  await page.getByLabel('Фон', { exact: true }).fill('#ffeedd');
+  await page.getByLabel('Акцент', { exact: true }).fill('#1c6dd0');
   await click(page, 'Текст');
-  await page.getByRole('radio', { name: 'Очень крупный' }).check();
-  await page.locator('#name').fill('Оля');
-  await click(page, 'Форма');
-  await page.getByRole('radio', { name: 'Прямые', exact: true }).check();
-  await click(page, 'Сохранить');
-  await message(page, 'Оформление сохранено');
+  await slide(page, 'Размер текста', 130);
+  await page.getByLabel('Имя для приветствия').fill('Оля');
+  await click(page, 'Форма и плотность');
+  await slide(page, 'Скругление углов', 0);
+  await leave(page);
   await page.reload();
   await page.locator('#version').waitFor();
   assert.equal(await color(page, 'body'), 'rgb(255, 238, 221)');
-  assert.equal(await color(page, 'body', 'color'), 'rgb(0, 0, 0)');
   assert.equal(await color(page, '.button:not(.plain)'), 'rgb(28, 109, 208)');
   assert.equal(await color(page, '.card', 'borderRadius'), '0px');
+  assert.equal(await variable(page, '--size'), '1.3');
   assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'), '#ffeedd');
   await tab(page, 'overview');
   assert.equal(await page.locator('#today').textContent(), 'Добрый день, Оля · понедельник, 21 декабря');
+  assert.deepEqual(errors, []);
+});
+
+test('закрыли приложение на странице оформления — изменения не пропали', async (t) => {
+  const { page } = await open(t);
+  await go(page, 'look');
+  await click(page, 'Океан');
+  await page.reload();
+  await page.locator('.back').waitFor();
+  assert.equal(await color(page, 'body'), 'rgb(4, 20, 28)');
+});
+
+test('вкладки оформления: каждая настройка действует, шаг назад, сброс', async (t) => {
+  const { page, errors } = await open(t);
+  await go(page, 'look');
+  assert.equal(await page.locator('.theme').count(), 29);
+  await page.getByRole('radio', { name: 'Светлые' }).check();
+  const light = await page.locator('.theme').count();
+  await page.getByRole('radio', { name: 'Тёмные' }).check();
+  assert.equal(light + await page.locator('.theme').count(), 29);
+
+  await page.getByLabel('Какой вид вы хотите').fill('светлый, мятные акценты, без анимации');
+  await click(page, 'Подобрать по описанию');
+  await page.getByText('Учтено: основа «Светлый минимализм»').waitFor();
+  assert.equal(await variable(page, '--accent'), '#3ddc84');
+  await click(page, 'Отменить шаг');
+  assert.equal(await variable(page, '--bg'), '#07080B'.toLowerCase());
+
+  await click(page, 'Цвета');
+  await click(page, 'Пара цветов 3');
+  assert.equal(await page.getByRole('button', { name: 'Пара цветов 3', exact: true }).getAttribute('aria-pressed'), 'true');
+  await page.getByLabel('Текст', { exact: true }).fill('#222222');
+  await page.locator('#look-warning', { hasText: 'плохо читается' }).waitFor();
+  await click(page, 'Вернуть как в шаблоне: Текст');
+  assert.equal(await page.locator('#look-warning').count(), 0);
+  await click(page, 'Светлая');
+  assert.ok(await page.evaluate(() => document.documentElement.style.colorScheme === 'light'));
+  await click(page, 'Сбросить к шаблону');
+  assert.equal(await variable(page, '--bg'), '#07080b');
+
+  await click(page, 'Фон');
+  await page.getByRole('radio', { name: 'Градиент' }).check();
+  await slide(page, 'Угол', 90);
+  await slide(page, 'Яркость узора', 100);
+  await page.getByLabel('Цвет 1').fill('#00ff00');
+  assert.match(await variable(page, '--bg-image'), /linear-gradient\(90deg, ?rgba\(0, ?255, ?0, ?1\)/);
+
+  await click(page, 'Текст');
+  await page.getByLabel('Шрифт заголовков и сумм').selectOption({ label: 'Моноширинный' });
+  await slide(page, 'Жирность заголовков', 300);
+  await page.getByRole('radio', { name: 'Широко' }).check();
+  await slide(page, 'Толщина значков', 3);
+  await page.getByLabel('Заголовки заглавными').check();
+  const h1 = await page.locator('h1').evaluate((n) => { const s = getComputedStyle(n); return [s.fontWeight, s.textTransform, s.letterSpacing !== 'normal', s.fontFamily.includes('Menlo')]; });
+  assert.deepEqual(h1, ['300', 'uppercase', true, true]);
+  assert.equal(await color(page, '#nav a[href="#more"] svg', 'strokeWidth'), '3px');
+
+  await click(page, 'Форма и плотность');
+  await page.getByRole('radio', { name: 'Компактно' }).check();
+  await slide(page, 'Толщина рамок', 3);
+  await page.getByRole('radio', { name: 'Без теней' }).check();
+  await slide(page, 'Непрозрачность карточек', 50);
+  await slide(page, 'Размытие под карточками', 20);
+  await page.getByLabel('Свечение акцентов').check();
+  const card = await page.locator('.card').first().evaluate((n) => { const s = getComputedStyle(n); return [s.borderTopWidth, s.paddingTop, s.backdropFilter, s.backgroundColor]; });
+  assert.deepEqual([card[0], card[1]], ['3px', '12.8px']);
+  assert.match(card[2], /blur\(20px\)/);
+  assert.match(card[3], /0\.5\)/);
+
+  await click(page, '🎲 Случайная тема');
+  await click(page, 'Отменить шаг');
+  assert.equal(await variable(page, '--border'), '3px');
+  assert.deepEqual(errors, []);
+});
+
+test('код темы: скопировать, вставить, неверный не ломает', async (t) => {
+  const { page, errors } = await open(t, { permissions: ['clipboard-read', 'clipboard-write'] });
+  await go(page, 'look');
+  await click(page, 'Ретро-волна');
+  await click(page, 'Мои темы');
+  await click(page, 'Скопировать код');
+  await message(page, 'Код темы скопирован');
+  const code = await page.evaluate(() => navigator.clipboard.readText());
+  await page.getByLabel('Вставить код').fill('не код');
+  await click(page, 'Применить код');
+  await page.getByRole('alert').getByText('не похоже на код').waitFor();
+  assert.equal(await page.getByLabel('Вставить код').inputValue(), 'не код');
+  const retro = await color(page, 'body');
+  await click(page, 'Шаблоны');
+  await click(page, 'Мятный');
+  await click(page, 'Мои темы');
+  await page.getByLabel('Вставить код').fill(code);
+  await click(page, 'Применить код');
+  assert.equal(await color(page, 'body'), retro);
   assert.deepEqual(errors, []);
 });
 
@@ -145,8 +246,7 @@ test('шаблон и своя тема: применить, сохранить,
   await click(page, 'Бумага');
   await click(page, 'Мои темы');
   await click(page, 'Глубина');
-  await click(page, 'Сохранить');
-  await message(page, 'Оформление сохранено');
+  await leave(page);
   await page.reload();
   await page.locator('#version').waitFor();
   assert.equal(await color(page, 'body'), 'rgb(4, 20, 28)');
@@ -156,7 +256,13 @@ test('шаблон и своя тема: применить, сохранить,
   await click(page, 'Удалить');
   await message(page, 'Удалена тема');
   assert.equal(await page.locator('.theme').count(), 0);
+  await click(page, 'Цвета');
+  await click(page, 'Пара цветов 1');
+  const picked = await variable(page, '--accent');
   await click(page, 'Отменить');
+  await message(page, 'Отменено');
+  assert.equal(await variable(page, '--accent'), picked, 'несохранённый цвет остался');
+  await click(page, 'Мои темы');
   await page.locator('.theme', { hasText: 'Глубина' }).waitFor();
   assert.deepEqual(errors, []);
 });
@@ -186,10 +292,8 @@ test('появление — при переходе, а не при каждо�
   await page.waitForFunction(() => !document.getElementById('content').getAnimations({ subtree: true }).some((a) => a.playState === 'running'));
 
   await go(page, 'look');
-  await click(page, 'Форма');
+  await click(page, 'Форма и плотность');
   await page.getByRole('radio', { name: 'Выключены' }).check();
-  await click(page, 'Сохранить');
-  await message(page, 'Оформление сохранено');
   await page.locator('#nav a[href="#overview"]').click();
   assert.equal(await moving(page), 0);
 });
@@ -213,6 +317,14 @@ test('на узком экране и с крупным текстом ниче�
     await settle(page);
     bad.push(...await page.evaluate((where) => [...document.querySelectorAll('.content, .card, .chips.segments, .op')]
       .filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => `${where}: ${n.className} ${n.textContent.slice(0, 30)}`), id));
+  }
+  for (const name of ['Цвета', 'Фон', 'Текст', 'Форма и плотность', 'Мои темы']) {
+    await go(page, 'look');
+    await click(page, name);
+    if (name === 'Фон') await page.getByRole('radio', { name: 'Градиент' }).check();
+    await settle(page);
+    bad.push(...await page.evaluate((where) => [...document.querySelectorAll('.content, .card, .color, .theme')]
+      .filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => `${where}: ${n.className} ${n.textContent.slice(0, 30)}`), name));
   }
   assert.deepEqual(bad, []);
 });

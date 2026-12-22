@@ -1,18 +1,10 @@
-// «Под себя»: курсы, оформление, порядок блоков, разделов, счетов и категорий.
+// «Под себя»: курсы, порядок блоков, разделов, счетов и категорий.
 import { el, icon } from './shell.js';
-import { button, card, linkButton, ring, scale, text } from './ui.js';
-import { chips, field, form } from './forms.js';
+import { button, card, text } from './ui.js';
+import { field, form } from './forms.js';
 import { SECTIONS } from './sections.js';
 import { dayLabel } from './dates.js';
-import { formatMoney } from './money.js';
-import { palette } from './look.js';
-import { TEMPLATES, isTemplate } from './themes.js';
-import {
-  ACCENT, BLOCKS, CARDS, CORNERS, DEFAULTS, DENSITIES, FONTS, FX, MOTIONS, SHADOWS, SIZES, THEMES, ownThemes, setting, withoutName,
-} from './settings.js';
-
-const ACCENTS = [[ACCENT, 'Красный'], ['#b51f2b', 'Тёмно-красный'], ['#d9480f', 'Оранжевый'], ['#c99700', 'Золотой'], ['#2b8a3e', 'Зелёный'], ['#0c8599', 'Бирюзовый'],
-  ['#1c6dd0', 'Синий'], ['#6741d9', 'Фиолетовый'], ['#c2255c', 'Розовый'], ['#868e96', 'Стальной']];
+import { BLOCKS, setting } from './settings.js';
 
 export function ratesForm(doc, { data, draft }, actions, page) {
   const { at } = setting(data, 'rates');
@@ -25,90 +17,6 @@ export function ratesForm(doc, { data, draft }, actions, page) {
       at ? text(doc, `Курс введён ${dayLabel(at)}.`) : null,
       text(doc, 'С курсом в операциях, платежах и долгах можно выбирать валюту. По нему пересчитываются остаток и новые записи. Старые операции остаются по своему курсу.')),
   ];
-}
-
-const TABS = [['templates', 'Шаблоны'], ['colors', 'Цвета'], ['back', 'Фон'], ['type', 'Текст'], ['shape', 'Форма'], ['own', 'Мои темы']];
-
-// Маленький экран в цветах темы
-function themeCard(doc, title, look, on, pick) {
-  const { vars } = palette({ ...DEFAULTS.look, ...look });
-  const card = el(doc, 'button', { class: 'theme', type: 'button', 'aria-pressed': String(on), click: pick },
-    el(doc, 'span', { class: 'dots', 'aria-hidden': 'true' }, el(doc, 'i'), el(doc, 'i'), el(doc, 'i')),
-    el(doc, 'b', {}, title));
-  for (const [name, value] of Object.entries(vars)) if (name !== '--size' && name !== '--dur') card.style.setProperty(name, value);
-  return card;
-}
-
-const TAB = {
-  templates: (doc, { draft }, actions) => ['Тёмные', 'Светлые'].map((title, i) => card(doc, title, el(doc, 'div', { class: 'themes' },
-    TEMPLATES.filter(([, , dark]) => dark === !i).map(([, name, , look]) => themeCard(doc, name, look, isTemplate(draft, look), () => actions.onTemplate(look)))))),
-
-  colors(doc, { draft }, actions) {
-    const colors = chips(doc, draft, 'accent', 'Главный цвет', ACCENTS, actions.onDraftLook, 'colors');
-    // Цвет кнопки — через свойство: стили в разметке запрещены политикой страницы
-    for (const label of colors.children[1].children) {
-      const [input, swatch] = label.children;
-      const [value, name] = ACCENTS.find(([id]) => input.getAttribute('value') === id);
-      input.setAttribute('aria-label', name);
-      swatch.style.setProperty('--swatch', value);
-      swatch.replaceChildren();
-    }
-    const second = { kind: draft.accent2 ? 'own' : 'auto' };
-    return card(doc, null,
-      colors,
-      field(doc, draft, 'accent', 'Свой главный цвет', { type: 'color', id: 'accent-own' }, actions.onPreview),
-      chips(doc, second, 'kind', 'Второй цвет', [['auto', 'Подобрать к главному'], ['own', 'Свой']], (id) => actions.onSecondColor(second.kind === 'own', id)),
-      draft.accent2 ? field(doc, draft, 'accent2', 'Свой второй цвет', { type: 'color' }, actions.onPreview) : null);
-  },
-
-  back: (doc, { draft }, actions) => card(doc, null,
-    chips(doc, draft, 'theme', 'Тема', THEMES, actions.onDraftLook),
-    draft.theme === 'own' ? field(doc, draft, 'background', 'Цвет фона', { type: 'color' }, actions.onPreview) : null,
-    chips(doc, draft, 'fx', 'Рисунок', FX, actions.onDraftLook)),
-
-  type: (doc, { draft }, actions) => card(doc, null,
-    field(doc, draft, 'name', 'Как к вам обращаться', { maxlength: '30', placeholder: 'Имя для главного экрана' }),
-    chips(doc, draft, 'size', 'Размер текста', SIZES, actions.onDraftLook),
-    chips(doc, draft, 'head', 'Шрифт заголовков и сумм', FONTS, actions.onDraftLook),
-    chips(doc, draft, 'font', 'Шрифт текста', FONTS, actions.onDraftLook)),
-
-  shape: (doc, { draft }, actions) => card(doc, null,
-    chips(doc, draft, 'corners', 'Углы', CORNERS, actions.onDraftLook),
-    chips(doc, draft, 'cards', 'Карточки', CARDS, actions.onDraftLook),
-    chips(doc, draft, 'shadow', 'Тень', SHADOWS, actions.onDraftLook),
-    chips(doc, draft, 'density', 'Отступы', DENSITIES, actions.onDraftLook),
-    chips(doc, draft, 'motion', 'Анимации', MOTIONS, actions.onDraftLook)),
-
-  own(doc, { data, draft }, actions) {
-    const list = ownThemes(data);
-    return [
-      list.length ? card(doc, null, el(doc, 'div', { class: 'themes' }, list.map((t) => el(doc, 'div', {},
-        themeCard(doc, t.name, t.look, isTemplate(draft, withoutName(t.look)), () => actions.onTemplate(withoutName(t.look))),
-        button(doc, 'Удалить', () => actions.onRemoveTheme(t), 'plain'))))) : null,
-      card(doc, 'Сохранить то, что сейчас',
-        field(doc, draft, 'themeName', 'Название темы', { maxlength: '30' }),
-        draft.error ? el(doc, 'p', { class: 'error', role: 'alert' }, draft.error) : null,
-        button(doc, 'Сохранить как свою тему', actions.onSaveTheme, 'plain')),
-    ];
-  },
-};
-
-export function lookForm(doc, state, actions, page) {
-  const { draft, lookTab } = state;
-  return el(doc, 'form', { novalidate: '', submit: (e) => { e.preventDefault(); actions.onSaveLook(); } },
-    el(doc, 'div', { class: 'tabs', id: 'tabs' }, TABS.map(([id, title]) => el(doc, 'button', {
-      type: 'button', id: `tab-${id}`, 'aria-pressed': String(id === lookTab), click: () => actions.onLookTab(id),
-    }, title))),
-    card(doc, null, el(doc, 'div', { class: 'gauge' },
-      el(doc, 'div', {}, el(doc, 'h2', {}, 'Так это выглядит'), el(doc, 'p', { class: 'big' }, formatMoney(1250000)),
-        scale(doc, 'Продукты', formatMoney(320000), 0.64, 'Осталось 1 800 ₴')),
-      ring(doc, 0.64, 'accounts'))),
-    TAB[lookTab](doc, state, actions),
-    card(doc, null, text(doc, 'Изменения видны сразу, но останутся только после «Сохранить».'),
-      button(doc, 'Вернуть обычное оформление', actions.onDefaultLook, 'plain')),
-    el(doc, 'div', { class: 'acts' },
-      linkButton(doc, 'Отмена', `#${page.back}`, 'plain'),
-      el(doc, 'button', { class: 'button', type: 'submit' }, 'Сохранить')));
 }
 
 // Что переставляем и что из этого можно скрыть
