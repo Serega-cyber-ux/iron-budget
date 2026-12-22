@@ -175,6 +175,7 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 
 .hint { margin: 0 4px var(--gap); color: var(--muted); font-size: 14px; }
 .tiles .card { margin-bottom: 8px; }
+.card p + p { margin-top: 6px; }
 
 /* Столбики по дням: касание в любом месте столбца выбирает день */
 .card p.readout { margin-bottom: 8px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }

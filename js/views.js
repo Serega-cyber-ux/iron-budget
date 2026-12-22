@@ -4,13 +4,14 @@ import { offlineLabel, hasUpdate } from './offline.js';
 import { formatMoney } from './money.js';
 import { dayLabel, dayOf, monthLabel, monthOf, shortDay, toDate } from './dates.js';
 import {
-  accountBalances, balance, byCategory, byDay, comparison, daily, inMonth, isFiltered, limits,
+  accountBalances, balance, byCategory, byDay, comparison, daily as spentByDay, inMonth, isFiltered, limits,
   monthFacts, months, search, summary, totals,
 } from './stats.js';
+import { allowance, limitState } from './budget.js';
 import { dayChart } from './chart.js';
 import { link } from './sections.js';
 import { button, card, linkButton, text } from './ui.js';
-import { accountForm, accountList, categoryForm, categoryList, operationForm, select, TYPES } from './forms.js';
+import { accountForm, accountList, categoryForm, categoryList, limitsForm, operationForm, select, TYPES } from './forms.js';
 
 const fact = (doc, name, value, id) => el(doc, 'div', {}, el(doc, 'dt', {}, name), el(doc, 'dd', id ? { id } : {}, value));
 
@@ -71,7 +72,7 @@ function overview(doc, state, actions, section) {
   const versus = comparison(data, month, today);
   const [thisTime, lastTime] = [totals(versus.now), totals(versus.before)];
   const facts = monthFacts(data, month, today);
-  const days = daily(data, month);
+  const days = spentByDay(data, month);
   const list = (title, type, total) => {
     const rows = byCategory(data, ops, type);
     const before = new Map(byCategory(data, versus.before, type).map((x) => [x.category.id, x.total]));
@@ -96,6 +97,8 @@ function overview(doc, state, actions, section) {
       card(doc, 'Доход', el(doc, 'p', { class: 'sum', id: 'income' }, formatMoney(now.income)), change(doc, thisTime.income, lastTime.income, 'income-change')),
       card(doc, 'Расход', el(doc, 'p', { class: 'sum', id: 'expense' }, formatMoney(now.expense)), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
     el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`),
+    month === monthOf(today) ? daily(doc, data, today) : null,
+    warnings(doc, data, month),
     now.expense ? card(doc, 'Расходы по дням', dayChart(doc, days, month,
       month === monthOf(today) ? dayOf(today) - 1 : days.indexOf(Math.max(...days)))) : null,
     list('Расходы по категориям', 'expense', now.expense),
@@ -177,19 +180,45 @@ function operations(doc, state, actions, section) {
   return [el(doc, 'section', { class: 'card search' }, query, filters, reset), months, results];
 }
 
+const STATES = {
+  over: (x) => `⚠ Превышен на ${formatMoney(-x.left)}`,
+  near: (x) => `⚠ Почти исчерпан, осталось ${formatMoney(x.left)}`,
+  ok: (x) => `Осталось ${formatMoney(x.left)}`,
+};
+const limitRow = (doc, x) => row(doc, x.category.name, `${formatMoney(x.spent)} из ${formatMoney(x.category.limit)}`,
+  x.spent / x.category.limit, STATES[limitState(x)](x));
+
+function daily(doc, data, today) {
+  const a = allowance(data, today);
+  if (!a) return null;
+  return card(doc, a.today < 0 ? 'Сегодня сверх нормы' : 'Сегодня ещё можно',
+    el(doc, 'p', { class: 'big', id: 'allowance' }, formatMoney(Math.abs(a.today))),
+    text(doc, `Норма на день ${formatMoney(a.norm)}, сегодня потрачено ${formatMoney(a.spentToday)}.`),
+    a.next === null ? null : text(doc, `Если сегодня больше не тратить, дальше — по ${formatMoney(a.next)} в день, дней: ${a.days - 1}.`),
+    a.byMoney ? text(doc, 'Денег на счетах меньше, чем осталось по лимитам, поэтому считаем от остатка.') : null);
+}
+
 function budget(doc, state, actions, section) {
-  const list = limits(state.data, inMonth(state.data, state.month));
-  if (!list.length) return [card(doc, 'Лимитов пока нет', text(doc, section.empty))];
+  const { data, month, today } = state;
+  const list = limits(data, inMonth(data, month));
+  if (!list.length) return [card(doc, 'Лимитов пока нет', text(doc, section.empty), linkButton(doc, 'Задать лимиты', '#limits'))];
   const limit = list.reduce((s, x) => s + x.category.limit, 0);
   const spent = list.reduce((s, x) => s + x.spent, 0);
-  const note = (left) => (left < 0 ? `Превышен на ${formatMoney(-left)}` : `Осталось ${formatMoney(left)}`);
   return [
     monthSwitch(doc, state, actions),
+    month === monthOf(today) ? daily(doc, data, today) : null,
     card(doc, 'Лимиты на месяц', el(doc, 'ul', { class: 'list' },
-      row(doc, 'Всего', `${formatMoney(spent)} из ${formatMoney(limit)}`, spent / limit, note(limit - spent)),
-      list.map((x) => row(doc, x.category.name, `${formatMoney(x.spent)} из ${formatMoney(x.category.limit)}`, x.spent / x.category.limit, note(x.left)))),
-    text(doc, 'Категории без лимита сюда не входят.')),
+      limitRow(doc, { category: { name: 'Всего', limit }, spent, left: limit - spent }),
+      list.map((x) => limitRow(doc, x))),
+    text(doc, 'Категории без лимита сюда не входят.'),
+    linkButton(doc, 'Изменить лимиты', '#limits', 'plain')),
   ];
+}
+
+// В «Обзоре» — только то, что требует внимания
+function warnings(doc, data, month) {
+  const list = limits(data, inMonth(data, month)).filter((x) => limitState(x) !== 'ok');
+  return list.length ? card(doc, 'Следите за лимитами', el(doc, 'ul', { class: 'list', id: 'warnings' }, list.map((x) => limitRow(doc, x)))) : null;
 }
 
 function describe(doc, data) {
@@ -240,6 +269,7 @@ const VIEWS = {
   overview, operations, budget, more,
   add: operationForm,
   edit: operationForm,
+  limits: limitsForm,
   accounts: accountList,
   account: accountForm,
   categories: categoryList,

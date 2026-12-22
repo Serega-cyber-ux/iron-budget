@@ -22,7 +22,7 @@ export const SECTIONS = [
     id: 'budget',
     title: 'Бюджет',
     icon: 'M12 3a9 9 0 1 0 9 9h-9zM16 3.5A9 9 0 0 1 20.5 8H16z',
-    empty: 'Лимит задаётся в категории: «Ещё» → «Категории».',
+    empty: 'Задайте, сколько можно тратить в месяц на каждую категорию, и приложение посчитает сумму на день.',
   },
   {
     id: 'goals',
@@ -40,6 +40,7 @@ export const SECTIONS = [
 // Страницы внутри разделов: parent — раздел в панели, back — куда ведёт «Назад»
 const PAGES = [
   { id: 'edit', title: 'Операция', parent: 'operations', back: 'operations' },
+  { id: 'limits', title: 'Лимиты на месяц', parent: 'budget', back: 'budget' },
   { id: 'accounts', title: 'Счета', parent: 'more', back: 'more' },
   { id: 'account', title: 'Счёт', parent: 'more', back: 'accounts' },
   { id: 'categories', title: 'Категории', parent: 'more', back: 'more' },

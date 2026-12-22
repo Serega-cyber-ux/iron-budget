@@ -1,9 +1,10 @@
 import { el } from './shell.js';
 import { link } from './sections.js';
 import { button, card, linkButton, text } from './ui.js';
-import { accountChoices, categoryChoices, usedBy } from './edit.js';
+import { accountChoices, categoryChoices, limitCategories, usedBy } from './edit.js';
 import { CURRENCIES, formatMoney } from './money.js';
 import { accountBalances } from './stats.js';
+import { averages } from './budget.js';
 
 export const TYPES = [['expense', 'Расход'], ['income', 'Доход'], ['transfer', 'Перевод']];
 
@@ -68,6 +69,20 @@ export function operationForm(doc, state, actions, page) {
       field(doc, draft, 'date', 'Дата', { type: 'date' }),
       field(doc, draft, 'note', 'Комментарий', { enterkeyhint: 'done' })),
     original ? card(doc, null, button(doc, 'Удалить операцию', actions.onDeleteOperation, 'plain')) : null,
+  ];
+}
+
+export function limitsForm(doc, state, actions, page) {
+  const { data, draft } = state;
+  const usual = averages(data, state.today);
+  return [
+    usual.months ? card(doc, null,
+      text(doc, `Можно начать со среднего расхода (прошлых месяцев с тратами: ${usual.months}, вверх до 50 ₴), а потом поправить.`),
+      button(doc, 'Подставить средний расход', actions.onSuggestLimits, 'plain')) : null,
+    form(doc, draft, actions.onSaveLimits, page.back,
+      limitCategories(data).map((c) => field(doc, draft.values, c.id,
+        usual.byId.has(c.id) ? `${c.name} · в среднем ${formatMoney(usual.byId.get(c.id))}` : c.name,
+        { inputmode: 'decimal', placeholder: 'Без лимита' }))),
   ];
 }
 

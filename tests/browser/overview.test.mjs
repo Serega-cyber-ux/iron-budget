@@ -16,6 +16,7 @@ test('обзор: сравнение, график, переход к опера
   assert.equal(await read(page, 'versus'), '«Было» — это 1–21 ноября.');
   assert.equal(await read(page, 'day'), '21 декабря: 0 ₴');
 
+  await page.locator('#days').scrollIntoViewIfNeeded();
   const box = await page.locator('#days').boundingBox();
   await page.touchscreen.tap(box.x + 2, box.y + 60);
   assert.equal(await read(page, 'day'), '1 декабря: 373,45 ₴');

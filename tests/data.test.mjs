@@ -93,7 +93,7 @@ test('разделы показывают данные, комментарий �
   assert.match(list, /обед <b>дома<\/b>/);
   assert.match(list, /−10 €в отчётах 500 ₴/);
   assert.match(list, /без суммы/);
-  assert.match(show('budget'), /Превышен на 150 ₴/);
+  assert.match(show('budget'), /⚠ Превышен на 150 ₴/);
 });
 
 test('копия первой версии приложения открывается без потерь', async () => {
