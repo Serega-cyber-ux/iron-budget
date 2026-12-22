@@ -8,6 +8,7 @@
   --muted: #9a9a9a;
   --accent: #b51f2b;
   --on-accent: #fff;
+  --income: #4cc27f;
   --radius: 18px;
   --gap: 12px;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -108,7 +109,7 @@ h2 { margin: 0 0 8px; font-size: 16px; }
   padding: 16px;
   margin-bottom: var(--gap);
 }
-.card p { margin: 0; color: var(--muted); }
+.card p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 
 .facts { margin: 0; }
 .facts div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; }
@@ -129,6 +130,48 @@ h2 { margin: 0 0 8px; font-size: 16px; }
   font-weight: 600;
   cursor: pointer;
 }
+
+.button.plain { background: var(--line); color: var(--text); }
+label.button { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+label.button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+label.button:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
+.button + p { margin-top: 12px; }
+
+.card a { color: var(--text); }
+.card p.strong { color: var(--text); }
+.card p.big { color: var(--text); font-size: 32px; font-weight: 700; line-height: 1.2; }
+.card p.sum { color: var(--text); font-size: 20px; font-weight: 600; }
+.card small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gap); }
+.tiles h2 { color: var(--muted); font-size: 14px; font-weight: 400; }
+
+.month { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--gap); }
+.step {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+}
+.step svg { width: 22px; height: 22px; }
+.step:disabled { opacity: .35; cursor: default; }
+
+.list { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
+.row { padding: 8px 0; }
+.line { overflow-wrap: anywhere; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.bar { height: 8px; margin: 6px 0 4px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 6px; background: var(--accent); }
+
+.op { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; }
+.op + .op { border-top: 1px solid var(--line); }
+.op > div:first-child { min-width: 0; }
+.amount { flex: none; max-width: 65%; text-align: right; overflow-wrap: anywhere; }
+.amount .income { color: var(--income); }
 
 /* Меньше 16px iOS увеличивает страницу при вводе */
 input, select, textarea { font: inherit; font-size: max(16px, 1em); }

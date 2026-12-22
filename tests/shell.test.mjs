@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SECTIONS, sectionFromHash } from '../js/sections.js';
-import { renderNav, renderSection } from '../js/shell.js';
+import { renderNav } from '../js/shell.js';
+import { renderSection as render } from '../js/views.js';
+import { emptyData } from '../js/data.js';
 import { offlineLabel, hasUpdate } from '../js/offline.js';
 import { VERSION } from '../js/version.js';
 import { doc, node } from './dom.mjs';
 
+const TODAY = '2026-12-21';
+const renderSection = (d, content, section, { offline, ...actions }) => render(d, content, section,
+  { offline, data: emptyData(), previous: null, pending: null, message: '', month: '2026-12', today: TODAY }, actions);
 const ready = { supported: true, version: VERSION };
 
 test('адрес открывает свой раздел, неизвестный — первый', () => {

@@ -1,19 +1,26 @@
 {
-  "version": "0.1.0",
-  "id": "0.1.0-6685637a768d",
+  "version": "0.2.0",
+  "id": "0.2.0-7c76c06f6233",
   "files": {
-    "css/app.css": "a8b1a8be56fc4f05bf15eb99566be72097bd14c193437eed0f1c00ac53aa8a23",
+    "css/app.css": "763bb7a19c4e4a9d20a1f71d297558c584a16c1f07f0a27d612e18bcb13fada5",
     "icons/icon-180.png": "f8cc411456cc1914fb55008ce540da80a86c4bbe8d7eed60622ad4053f5bcaea",
     "icons/icon-192.png": "0036a4a938f2a6f9b7e6b655d82475577cb2330e8b6a9bab88860e1ae8e49fa7",
     "icons/icon-512.png": "a165fcc370a72c9514bd8ec5130263efc4fac197b0317873ce3edb4fe3d18b65",
     "icons/icon.svg": "6a629039636e5bc9ce4fa15489ba4c0153f19f44f2e4cfca4f3c251af6f9f1f3",
-    "index.html": "01c70769ebe9462719723cf30633f5782acbf406c1877093b64bfb99caca5ebe",
-    "js/app.js": "3997cededc51a964e41e74f7266d0e0e3576c78360138b679a0c5ef30e443842",
+    "index.html": "e22ede4f2e7f827ba6f958753224f32ab16cafbff2021dabcbbe64b447c22722",
+    "js/app.js": "609950e838017555a585242971c6a64f978491238f92c55e304c2e031b9bbf3c",
+    "js/data.js": "2dcddfb6a1f3f363c173551f71876ba05166a8205e5c7443caeae0cd762708a6",
+    "js/dates.js": "2d4673c799becc8013fff8a1b0e94acc6a48acfcc4d5fa2a7e84d5b966c56f28",
+    "js/file.js": "6a710f3f7370c9cc957c9560144168cd40384d5ba3b6c40a72f9941d341cd3a2",
+    "js/money.js": "c51b343f25bca7c73f8e6f10d1286d3aa5db194b1bbe833e66550f4edb2670e3",
     "js/offline.js": "bc9c106bb5fff2697ea93c3c23c44990964bf5c7f57915e3adfb76b58990e98f",
     "js/sections.js": "5ce0042853e082ae275c55ec578b4dbd9faa03d256df7aac6c2d389b681d97bd",
-    "js/shell.js": "7820fc68abe619433d3ee4ec2419b71830e6cd4614876af94bced5a812268436",
-    "js/version.js": "09c47137100be9487bbad4fa28a30eb33e6691504082f33ebe6b6e43d6e9a917",
+    "js/shell.js": "dd38254616fd76bdc9ba937cc7be318a8a3b077242e762940ae1dcf7cb6a6d08",
+    "js/stats.js": "8d028379c1a6ca5aab8a3b956dcb2fc705e5a5746b4052d5fc4159e126f39372",
+    "js/store.js": "a500535faa29aa402fb4fe7f61d2973c9b96bf8e8aada321e75a62ea33164078",
+    "js/version.js": "28dfdcad39acab2e7233a15e57a388c65499d172a1bd45c4d24848a2c069f67f",
     "js/viewport.js": "aac3837828571e09f2d57a8ab5856423e5d16399f7322778ed548962b536a037",
+    "js/views.js": "1386ac4d0ee026c4baf7f643f36a748eadf69a4dc651195afca7ffd5f1253f65",
     "manifest.webmanifest": "509f74b100f29b92b042a72a068c1e1b61a86b4f9bf450d096fce4cdf3607f39"
   }
 }
