@@ -120,7 +120,7 @@ export function operationForm(doc, state, actions, page) {
   return [
     original ? null : quickBar(doc, state, actions),
     form(doc, draft, actions.onSaveOperation, page.back ?? 'operations',
-      draft.from ? el(doc, 'p', { class: 'hint', id: 'quick-hint', role: 'status' }, quickHint(draft)) : null,
+      draft.hint || draft.from ? el(doc, 'p', { class: 'hint', id: 'quick-hint', role: 'status' }, draft.hint ?? quickHint(draft)) : null,
       chips(doc, draft, 'type', 'Вид', TYPES, actions.onDraftType, 'segments'),
       field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money, recount),
       transfer && !original ? null : currencyChips(doc, data, draft, actions, account),
@@ -131,7 +131,10 @@ export function operationForm(doc, state, actions, page) {
       transfer ? select(doc, draft, 'toAccountId', 'На счёт', [['', 'Выберите'], ...targets], () => actions.onDraftChange('toAccountId')) : null,
       dateField(doc, draft, 'date', 'Дата', state.today),
       field(doc, draft, 'note', 'Комментарий', { enterkeyhint: 'done' })),
-    original ? card(doc, null, button(doc, 'Удалить операцию', actions.onDeleteOperation, 'plain')) : null,
+    original ? card(doc, null,
+      button(doc, 'Повторить сегодня', () => actions.onRepeat(original), 'plain'),
+      isOn(data, 'templates') ? linkButton(doc, 'Сделать шаблоном', link('template', `from-${original.id}`), 'plain') : null,
+      button(doc, 'Удалить операцию', actions.onDeleteOperation, 'plain')) : null,
   ];
 }
 
@@ -154,7 +157,7 @@ function manage(doc, state, actions, list, item) {
   const plans = plansWith(state.data, item.id);
   return card(doc, null,
     text(doc, used || plans
-      ? `Операций: ${used}${plans ? `, целей и платежей: ${plans}` : ''}. Поэтому удалить нельзя, можно скрыть из выбора: записи останутся.`
+      ? `Операций: ${used}${plans ? `, целей, платежей и шаблонов: ${plans}` : ''}. Поэтому удалить нельзя, можно скрыть из выбора: записи останутся.`
       : 'Операций нет, можно удалить.'),
     button(doc, item.archived ? 'Показывать в выборе' : 'Скрыть из выбора', () => actions.onArchive(list, item), 'plain'),
     used || plans ? null : button(doc, 'Удалить', () => actions.onRemove(list, item), 'plain'));

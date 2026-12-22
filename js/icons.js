@@ -56,6 +56,9 @@ const LIST = [
 ];
 export const ICONS = new Map(LIST.map(([id, name, color, words, d]) => [id, { name, color, words: words && new RegExp(`(?:^|[^а-яёa-z])(?:${words.source})`), d }]));
 
+// Есть ли для названия свой значок
+export const knownName = (name) => [...ICONS.values()].some((x) => x.words?.test(name.toLowerCase()));
+
 // Значок записи: выбранный человеком, иначе по названию
 export function iconOf({ name = '', icon, color }) {
   const low = name.toLowerCase();
@@ -64,6 +67,7 @@ export function iconOf({ name = '', icon, color }) {
 }
 
 export const UI_ICONS = {
+  repeat: 'M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3',
   quick: 'M13 2 4 14h7l-1 8 9-12h-7z',
   features: 'M3 6h10M17 6h4M15 4v4M3 12h4M11 12h10M9 10v4M3 18h10M17 18h4M15 16v4',
   transfer: 'M8 3 4 7l4 4M4 7h16M0 0m16 21 4-4-4-4M20 17H4',
