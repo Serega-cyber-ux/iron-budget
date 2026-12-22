@@ -118,9 +118,16 @@ function nameOf(draft, others) {
   return name;
 }
 
+// Значок и цвет: пусто — подбирается по названию
+const signDraft = (item) => ({ icon: item?.icon ?? '', color: item?.color ?? '' });
+// В записи, где их не было и не выбрали, ничего не добавляем
+const signOf = (draft, original) => Object.fromEntries(['icon', 'color']
+  .filter((k) => draft[k] || original?.[k] !== undefined).map((k) => [k, draft[k] ?? '']));
+
 export const accountDraft = (account) => ({
   name: account?.name ?? '',
   start: account?.start ? moneyInput(account.start) : '',
+  ...signDraft(account),
   currency: currencyOf(account),
   rate: '',
 });
@@ -135,6 +142,7 @@ export function buildAccount(data, draft, original, id) {
     id: original?.id ?? id,
     name: nameOf(draft, data.accounts.filter((a) => a.id !== original?.id)),
     start,
+    ...signOf(draft, original),
   };
 }
 
@@ -142,6 +150,7 @@ export const categoryDraft = (category, type) => ({
   type: category?.type ?? type,
   name: category?.name ?? '',
   limit: category?.limit ? moneyInput(category.limit) : '',
+  ...signDraft(category),
 });
 
 // Валюту счёта нельзя сменить, когда по нему уже что-то записано
@@ -193,6 +202,7 @@ export function buildCategory(data, draft, original, id) {
     type: draft.type,
     name: nameOf(draft, data.categories.filter((c) => c.type === draft.type && c.id !== original?.id)),
     limit: limitOf(draft.limit),
+    ...signOf(draft, original),
   };
 }
 

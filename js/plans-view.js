@@ -1,8 +1,8 @@
 // Раздел «Цели»: накопления, регулярные платежи, долги.
 import { el } from './shell.js';
 import { link } from './sections.js';
-import { button, card, linkButton, scale, text } from './ui.js';
-import { chips, currencyChips, field, form, missing, pairs, select } from './forms.js';
+import { beside, button, card, linkButton, scale, text, tile, uiTile } from './ui.js';
+import { chips, currencyChips, field, form, missing, pairs, select, withTiles } from './forms.js';
 import { accountChoices, accountOf, categoryChoices, currencyOf } from './edit.js';
 import { PERIODS, fits } from './data.js';
 import { CURRENCIES, formatMoney } from './money.js';
@@ -11,16 +11,19 @@ import { debtLeft, debtTotals, duePayments, goalCurrency, goalState, soonPayment
 
 const signed = (p) => formatMoney(p.type === 'expense' ? -p.amount : p.amount, currencyOf(p), { plus: true });
 
-const line = (doc, href, title, note, value, kind = '') => el(doc, 'li', {}, el(doc, 'a', { class: 'op', href },
-  el(doc, 'div', {}, el(doc, 'span', {}, title), el(doc, 'small', {}, note)),
+const line = (doc, href, picture, title, note, value, kind = '') => el(doc, 'li', {}, el(doc, 'a', { class: 'op', href },
+  picture,
+  el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, title), el(doc, 'small', {}, note)),
   el(doc, 'div', { class: 'amount' }, el(doc, 'b', { class: kind }, value))));
+
+const sign = (doc, data, payment) => tile(doc, data.categories.find((c) => c.id === payment.categoryId));
 
 // Сроки, которые наступили, и ближайшие семь дней. Сами собой операции не создаются.
 export function dueCard(doc, { data, today }, actions) {
   const due = duePayments(data, today);
   const soon = soonPayments(data, today);
   if (!due.length && !soon.length) return null;
-  const row = (p, note) => line(doc, link('payment', p.id), p.name, note, signed(p), p.type);
+  const row = (p, note) => line(doc, link('payment', p.id), sign(doc, data, p), p.name, note, signed(p), p.type);
   return el(doc, 'section', { class: 'card', id: 'due' },
     el(doc, 'h2', {}, due.length ? 'Пора записать' : 'Скоро'),
     el(doc, 'ul', { class: 'list' },
@@ -49,7 +52,7 @@ function debtNote(debt, today) {
 const goalRows = (doc, data, today) => data.goals.map((g) => {
   const s = goalState(data, g, today);
   return el(doc, 'li', {}, el(doc, 'a', { class: 'row', href: link('goal', g.id) },
-    scale(doc, g.name, `${formatMoney(s.saved, s.currency)} из ${formatMoney(g.target, s.currency)}`, s.saved / g.target, goalNote(g, s))));
+    beside(doc, uiTile(doc, 'target'), scale(doc, g.name, `${formatMoney(s.saved, s.currency)} из ${formatMoney(g.target, s.currency)}`, s.saved / g.target, goalNote(g, s), s.left ? s.late ? 'near' : '' : 'done'))));
 });
 
 // Блок для «Обзора»
@@ -74,14 +77,14 @@ export function plans(doc, state, actions) {
     card(doc, 'Регулярные платежи',
       data.payments.length ? null : text(doc, 'Подписки, связь, кружки. В срок приложение предложит записать платёж.'),
       list([...data.payments].sort((a, b) => a.archived - b.archived || (a.next < b.next ? -1 : 1))
-        .map((p) => line(doc, link('payment', p.id), p.name, p.archived ? 'приостановлен' : `${PERIODS[p.every]} · ${dayLabel(p.next)}`, signed(p), p.type))),
+        .map((p) => line(doc, link('payment', p.id), sign(doc, data, p), p.name, p.archived ? 'приостановлен' : `${PERIODS[p.every]} · ${dayLabel(p.next)}`, signed(p), p.type))),
       linkButton(doc, 'Добавить платёж', link('payment', 'new'), 'plain')),
     card(doc, 'Долги',
       data.debts.length
         ? text(doc, `Я должен ${debtSum(data, 'owe')} · мне должны ${debtSum(data, 'owed')}`)
         : text(doc, 'Кто кому должен и сколько осталось вернуть.'),
       list([...data.debts].sort((a, b) => !debtLeft(a) - !debtLeft(b))
-        .map((d) => line(doc, link('debt', d.id), d.name, debtNote(d, today), formatMoney(debtLeft(d) || d.amount, currencyOf(d))))),
+        .map((d) => line(doc, link('debt', d.id), uiTile(doc, d.direction === 'owe' ? 'up' : 'down'), d.name, debtNote(d, today), formatMoney(debtLeft(d) || d.amount, currencyOf(d))))),
       linkButton(doc, 'Добавить долг', link('debt', 'new'), 'plain')),
   ];
 }
@@ -121,11 +124,11 @@ export function paymentForm(doc, state, actions, page) {
   if (!payment && state.item !== 'new') return missing(doc);
   return [
     form(doc, draft, actions.onSavePayment, page.back,
-      chips(doc, draft, 'type', 'Вид', [['expense', 'Расход'], ['income', 'Доход']], actions.onDraftType),
+      chips(doc, draft, 'type', 'Вид', [['expense', 'Расход'], ['income', 'Доход']], actions.onDraftType, 'segments'),
       field(doc, draft, 'name', 'Название'),
       field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money),
       currencyChips(doc, data, draft, actions, accountOf(data, draft.accountId)),
-      chips(doc, draft, 'categoryId', 'Категория', pairs(categoryChoices(data, draft.type, payment?.categoryId))),
+      chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, categoryChoices(data, draft.type, payment?.categoryId))),
       select(doc, draft, 'accountId', 'Счёт', pairs(accountChoices(data, payment?.accountId)), () => actions.onDraftAccount()),
       select(doc, draft, 'every', 'Как часто', Object.entries(PERIODS)),
       field(doc, draft, 'next', 'Следующий срок', { type: 'date' })),
@@ -150,7 +153,7 @@ export function debtForm(doc, state, actions, page) {
       field(doc, repay, 'amount', `Возврат, ${CURRENCIES[currencyOf(debt)]}`, part('amount')),
       field(doc, repay, 'date', 'Дата возврата', { id: 'repay-date', type: 'date' }),
       select(doc, repay, 'accountId', 'Записать в операции', [['', 'Не записывать'], ...pairs(accountChoices(data).filter((a) => fits(a, currencyOf(debt))))], () => actions.onDraftChange('accountId')),
-      repay.accountId ? chips(doc, repay, 'categoryId', type === 'expense' ? 'Категория расхода' : 'Источник дохода', pairs(categoryChoices(data, type))) : null,
+      repay.accountId ? chips(doc, repay, 'categoryId', type === 'expense' ? 'Категория расхода' : 'Источник дохода', withTiles(doc, categoryChoices(data, type))) : null,
       problem(doc, repay),
       button(doc, 'Записать возврат', actions.onRepay)) : null,
     debt?.repaid.length ? card(doc, 'Возвраты', el(doc, 'ul', { class: 'list' }, debt.repaid.map((r) => el(doc, 'li', { class: 'back-row' },

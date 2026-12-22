@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ACCENT, BLOCKS, DEFAULTS, THEMES, arranged, putSetting, setting, visible } from '../js/settings.js';
+import {
+  ACCENT, BLOCKS, DEFAULTS, THEME, THEMES, arranged, isSetting, ownThemes, putSetting, setting, visible,
+} from '../js/settings.js';
+import { TEMPLATES, isTemplate } from '../js/themes.js';
+import { ICONS, iconOf } from '../js/icons.js';
+import { buildCategory, categoryDraft } from '../js/edit.js';
+import { greeting, weekday } from '../js/dates.js';
 import { contrast, palette } from '../js/look.js';
 import { DataError, validateData } from '../js/data.js';
 import { SECTIONS } from '../js/sections.js';
@@ -10,22 +16,88 @@ import { buildLock, lockDraft } from '../js/lock-view.js';
 import { sample } from './sample.mjs';
 import { doc, node } from './dom.mjs';
 
-test('обычное оформление — точно прежние цвета', () => {
-  const { vars } = palette(DEFAULTS.look);
-  for (const [name, value] of Object.entries({ '--bg': '#080808', '--card': '#141414', '--line': '#242424', '--text': '#ffffff', '--muted': '#9a9a9a',
-    '--accent': '#b51f2b', '--on-accent': '#ffffff', '--accent-text': '#b51f2b', '--mark': '#cf3340', '--income': '#4cc27f', '--error': '#ff8a8a' })) {
+test('шаблон «Прежнее» возвращает цвета версии 1.0', () => {
+  const { vars } = palette({ ...DEFAULTS.look, ...TEMPLATES.find(([id]) => id === 'classic')[3] });
+  for (const [name, value] of Object.entries({ '--bg': '#080808', '--text': '#ffffff', '--accent': '#b51f2b', '--on-accent': '#ffffff', '--bg-image': 'none' })) {
     assert.equal(vars[name], value, name);
   }
 });
 
+test('шаблоны: значения допустимы, текст читается, имя не трогают', () => {
+  assert.equal(new Set(TEMPLATES.map(([id]) => id)).size, TEMPLATES.length);
+  for (const [id, , dark, look] of TEMPLATES) {
+    assert.ok(isSetting({ id: 'look', value: look }), id);
+    assert.ok(!('name' in look) && !('size' in look), id);
+    const { vars: v, dark: isDark } = palette({ ...DEFAULTS.look, ...look });
+    assert.equal(isDark, dark, id);
+    assert.ok(contrast(v['--on-accent'], v['--accent']) >= 4.5, `кнопка ${id}`);
+    for (const back of ['--bg', '--card', '--raised']) assert.ok(contrast(v['--muted'], v[back]) >= 4.5, `${id} ${back}`);
+  }
+  assert.ok(isTemplate(DEFAULTS.look, TEMPLATES[0][3]), 'первый шаблон — обычное оформление');
+});
+
+test('оформление из версии 1.0 остаётся и дополняется новым', () => {
+  const old = { theme: 'light', accent: '#1c6dd0', background: '#101820', size: '1.15', corners: 'soft' };
+  const look = setting(validateData(putSetting('look', old)(sample())), 'look');
+  assert.deepEqual(look, { ...DEFAULTS.look, ...old });
+  const { vars } = palette(look);
+  assert.deepEqual([vars['--bg'], vars['--accent'], vars['--radius']], ['#f2f2f4', '#1c6dd0', '10px']);
+});
+
+test('своя тема — отдельная запись; испорченная не принимается', () => {
+  const value = { name: 'Моя', look: { accent: '#123456' } };
+  const data = validateData(putSetting(`${THEME}1`, value)(putSetting(`${THEME}2`, { ...value, name: 'Вторая' })(sample())));
+  assert.deepEqual(ownThemes(data).map((t) => [t.name, t.look.accent, t.look.fx]).sort(), [['Вторая', '#123456', 'glow'], ['Моя', '#123456', 'glow']]);
+  for (const bad of [{ name: '', look: {} }, { name: 'х' }, { name: 'х', look: { fx: 'url(x)' } }]) {
+    assert.throws(() => validateData(putSetting(`${THEME}1`, bad)(sample())), DataError);
+  }
+});
+
+test('значок: по названию, а выбранный человеком важнее', () => {
+  const same = (item, id) => assert.equal(iconOf(item).d, ICONS.get(id).d, item.name);
+  same({ name: 'Еда' }, 'food');
+  same({ name: 'На учебу' }, 'study');
+  same({ name: 'Картошка' }, 'tag');
+  same({ name: 'Непонятное' }, 'tag');
+  same({ name: 'Еда', icon: 'coffee' }, 'coffee');
+  same({ name: 'Еда', icon: 'нет такого' }, 'food');
+  assert.equal(iconOf({ name: 'Еда', color: '#123456' }).color, '#123456');
+  for (const [id, x] of ICONS) assert.match(x.d, /^M[\d\s.,a-zA-Z-]+$/, id);
+});
+
+test('значок категории: без выбора запись прежняя, неверный цвет не принимается', () => {
+  const data = sample();
+  const food = data.categories[0];
+  assert.deepEqual(buildCategory(data, categoryDraft(food), food), food);
+  const next = buildCategory(data, { ...categoryDraft(food), icon: 'coffee', color: '#338ced' }, food);
+  assert.deepEqual([next.icon, next.color], ['coffee', '#338ced']);
+  assert.deepEqual(validateData({ ...data, categories: [next, ...data.categories.slice(1)] }).categories[0], next);
+  assert.throws(() => validateData({ ...data, categories: [{ ...food, color: 'red;}' }, ...data.categories.slice(1)] }), DataError);
+});
+
+test('приветствие и день недели', () => {
+  assert.deepEqual([4, 5, 12, 18, 23].map(greeting), ['Доброй ночи', 'Доброе утро', 'Добрый день', 'Добрый вечер', 'Добрый вечер']);
+  assert.equal(weekday('2026-12-22'), 'вторник');
+});
+
+test('панель при переходе не создаётся заново, иначе отметка не движется плавно', () => {
+  const nav = node();
+  renderNav(doc, nav, 'overview');
+  const before = [...nav.children];
+  renderNav(doc, nav, 'budget');
+  assert.ok(nav.children.every((a, i) => a === before[i]));
+  assert.deepEqual(nav.children.filter((a) => a.getAttribute('aria-current')).map((a) => a.getAttribute('href')), ['#budget']);
+});
+
 test('текст читается при любом цвете и фоне', () => {
   const colors = ['#000000', '#ffffff', '#777777', '#ffff00', '#0000ff', '#ff0000', '#123456', '#c0ffee', ACCENT];
-  for (const [theme] of THEMES) for (const background of colors) for (const accent of colors) for (const dark of [true, false]) {
-    const { vars: v } = palette({ ...DEFAULTS.look, theme, background, accent }, dark);
-    const where = `${theme} ${background} ${accent}`;
-    for (const back of ['--bg', '--card']) {
+  for (const [theme] of THEMES) for (const background of colors) for (const accent of colors) for (const dark of [true, false]) for (const fx of ['glow', 'aurora']) {
+    const { vars: v } = palette({ ...DEFAULTS.look, theme, background, accent, fx }, dark);
+    const where = `${theme} ${background} ${accent} ${fx}`;
+    assert.ok(contrast(v['--text'], v['--soft']) >= 4.4, `выбранное ${where}`);
+    for (const back of ['--bg', '--card', '--raised']) {
       assert.ok(contrast(v['--text'], v[back]) >= 4.5, `текст ${where}`);
-      for (const name of ['--muted', '--income', '--error']) assert.ok(contrast(v[name], v[back]) >= 4.4, `${name} ${where}`);
+      for (const name of ['--muted', '--income', '--error', '--warn']) assert.ok(contrast(v[name], v[back]) >= 4.4, `${name} ${where}`);
       if (accent !== ACCENT) assert.ok(contrast(v['--mark'], v[back]) >= 3, `шкалы ${where}`);
     }
     assert.ok(contrast(v['--on-accent'], v['--accent']) >= 4.5, `кнопка ${where}`);

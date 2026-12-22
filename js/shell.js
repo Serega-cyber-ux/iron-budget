@@ -27,6 +27,15 @@ export function icon(doc, d) {
 export function renderNav(doc, nav, activeId, sections = SECTIONS) {
   // Раздел, убранный из панели, открывается из «Ещё»
   const active = sections.some((s) => s.id === activeId) ? activeId : 'more';
+  // Если состав не менялся, меняем только отметку: так она переходит плавно
+  const links = [...nav.children];
+  if (links.length === sections.length && sections.every((s, i) => links[i].getAttribute('href') === `#${s.id}`)) {
+    links.forEach((link, i) => {
+      if (sections[i].id === active) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+    return;
+  }
   nav.replaceChildren(...sections.map((s) => {
     const link = el(doc, 'a', { href: `#${s.id}` }, icon(doc, s.icon), el(doc, 'span', {}, s.label ?? s.title));
     if (s.id === 'add') link.setAttribute('class', 'add');
