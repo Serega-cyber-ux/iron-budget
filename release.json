@@ -1,6 +1,6 @@
 {
-  "version": "1.13.0",
-  "id": "1.13.0-d3676e1ffc34",
+  "version": "1.13.1",
+  "id": "1.13.1-b75d4ebd1c4b",
   "files": {
     "css/app.css": "2a14177c388b76b777c8d301a870a9d56bac70db7bd6f3d39e4adfb87a6740b1",
     "icons/icon-180.png": "fa27aa55e5d2b80a84c89a478e35a0c4f17434d12e0fde1bd6215cdce1c995ee",
@@ -14,7 +14,7 @@
     "js/budget.js": "765f822b1e0cad301da9f5d1512a48cafc8a11c1bd977542e8872a4c63410982",
     "js/chart.js": "aee8ee24b8e9eff0321590fcf0183bdf957143baab3ee22f6f0ac4fbf793da70",
     "js/cloud-crypto.js": "088c905f76dfea08716d4aab0caa7f0c8b0a57034445c4c830df926dadd08a43",
-    "js/cloud.js": "4e6daf742a2aa99647cb55a04254e3256a246870b844b28e725d07eb23ff61c8",
+    "js/cloud.js": "0554d160aa0ea079703b8e56b16009680e39b5f1b616d9d831f5918fcfe8dc62",
     "js/data.js": "d8273cd1aa39eae4fa67117766f8d948349b83044984beb60485eb2e3b40a6dd",
     "js/dates.js": "09ea013546f7b3029a7914a03f1640ae1fdfd210979b388ea5d4431296782232",
     "js/edit.js": "8f4de15a4cbbaf392fdfd8729d35ff1d03244a53d6a98e9c518591d9b317a526",
@@ -51,7 +51,7 @@
     "js/templates.js": "642e7ed2118a3beadd8acf69366d4a56fdccaeba4045be7ba36cd4d3d24906b2",
     "js/themes.js": "2727d01b0a585503a3b1168a8d218b4ce75c0ee5ca1d3b9afe606261cfb68070",
     "js/ui.js": "d77612045b03aa6b142c3266726ec0cb552c63031698d81f1eaf4b87039e4768",
-    "js/version.js": "b55547a19fd28d5f8d22ac5b4f93df02294584d10c1b28be31c43ed1e2e4c46b",
+    "js/version.js": "afe31aac71f709e84bfb331894cf2f69bf01cd29b2afdc4f442478886b657cca",
     "js/viewport.js": "df1d6da9bcd9b543a5c6f9ebb00b8f03df374d93faede01f2ab56d269cee80ef",
     "js/views.js": "42d0633d38743ccb73412aacbf1cb2b212425f3a61e398f8d093b2c00c1de657",
     "js/year-view.js": "01d961f39c7b3c5fcbb406541327294e602fafaeb4085025e31fac1d0b66a465",

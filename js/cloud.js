@@ -103,6 +103,8 @@ export function createCloud({ win, local, store, now = () => Date.now() }) {
     const answer = await response.json().catch(() => ({}));
     if (response.ok) return answer;
     if (LOST[answer.error]) throw Object.assign(new DataError(LOST[answer.error]), { lost: true });
+    // Сервер, который умеет только напоминания, ждёт в любом запросе номер устройства
+    if (response.status === 400 && answer.error === 'device') throw new DataError('на сервере старая версия, она умеет только уведомления. Его нужно обновить из WINTER ARC');
     throw Object.assign(new DataError(`сервер ответил ошибкой ${response.status}`), { epoch: answer.error === 'epoch', again: response.status >= 500 });
   }
 
