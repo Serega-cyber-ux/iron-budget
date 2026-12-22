@@ -38,7 +38,7 @@ async function dim({ looks, id }) {
     return stops.length ? stops.flatMap((c) => under.map((b) => over(parse(c), b))) : under;
   };
   const nodes = [...document.querySelectorAll('body *')].filter((n) => n.getClientRects().length && !n.closest('.theme, :disabled, option, .pairs')
-    && (n.matches('svg.icon') || n.matches('input:not([type=radio], [type=checkbox], [type=range], [type=color], [type=file]), select')
+    && (n.matches('svg.icon') || n.matches('input:not([type=radio], [type=checkbox], [type=range], [type=color], [type=file], [type=date]), select')
       || [...n.childNodes].some((x) => x.nodeType === 3 && x.data.trim())));
   const bad = new Set();
   for (const look of looks) {

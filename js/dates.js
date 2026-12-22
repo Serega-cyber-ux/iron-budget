@@ -41,3 +41,10 @@ export function addDays(date, days) {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+
+// Для поля формы: «21 декабря, сегодня»; чужой год пишем
+export function dateWords(date, today) {
+  if (!date) return 'Не указана';
+  const near = { [today]: 'сегодня', [addDays(today, -1)]: 'вчера', [addDays(today, 1)]: 'завтра' };
+  return `${date.slice(0, 4) === today.slice(0, 4) ? shortDay(date) : dayLabel(date)}, ${near[date] ?? weekday(date)}`;
+}

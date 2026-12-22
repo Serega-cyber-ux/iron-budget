@@ -408,6 +408,14 @@ input, select, textarea { font: inherit; font-size: max(16px, 1em); }
 .field input.money { height: 76px; font-family: var(--font-head); font-size: calc(38px * var(--size)); font-weight: 800; letter-spacing: -.02em; text-align: center; }
 .field ::placeholder { color: var(--muted); opacity: .6; }
 .field input::-webkit-date-and-time-value { text-align: left; }
+.date { position: relative; }
+.date input { color: transparent; }
+.field .when { position: absolute; inset: 0; display: flex; align-items: center; margin: 0; padding: 0 14px; overflow: hidden; color: var(--text); font-size: max(16px, 1em); line-height: 1.15; pointer-events: none; }
+/* С клавиатуры дату набирают цифрами — их и показываем */
+@media (hover: hover) and (pointer: fine) {
+  .date input:focus { color: var(--text); }
+  .date input:focus + .when { visibility: hidden; }
+}
 
 .chips { min-width: 0; margin: 0 0 14px; padding: 0; border: 0; }
 .chips div { display: flex; flex-wrap: wrap; gap: 8px; }
