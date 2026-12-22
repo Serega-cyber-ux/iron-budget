@@ -13,6 +13,7 @@ import { active, isOn, sectionsOf, switched } from './features.js';
 import { parseQuick } from './quick.js';
 import { buildTemplate, draftLike, templateDraft, templatesOf, useTemplate } from './templates.js';
 import { arrangeItems } from './personal-view.js';
+import { START_KEY, buildStart, nextStep, startDraft } from './start-view.js';
 import { createLock } from './lock.js';
 import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
 import { MIN_PASSWORD, seal, unseal } from './sync.js';
@@ -75,6 +76,7 @@ const DRAFTS = {
     const original = store.data.operations.find((o) => o.id === id);
     return original && operationDraft(store.data, original);
   },
+  start: () => startDraft(store.data),
   limits: () => limitsDraft(store.data),
   goal: (id) => goalDraft(find('goals', id)),
   payment: (id) => paymentDraft(shown(), find('payments', id), today()),
@@ -144,6 +146,7 @@ function render() {
     data: shown(),
     lock,
     push,
+    fresh: store.fresh,
     previous: store.previous,
     lastChange: store.lastChange,
     backupDue: store.backupDue,
@@ -305,6 +308,39 @@ const actions = {
     }
     autofill(store.data, draft);
     openAdd(draft);
+  },
+  onStartDraw(focusId) {
+    render();
+    document.getElementById(focusId)?.focus({ preventScroll: true });
+  },
+  onStartBack() {
+    const draft = draftOf(route());
+    Object.assign(draft, { step: draft.step - 1, error: '' });
+    render();
+    toTop();
+  },
+  onStartNext() {
+    const draft = draftOf(route());
+    try {
+      const done = nextStep(store.data, draft);
+      draft.error = '';
+      if (done) {
+        const edit = buildStart(store.data, draft);
+        run(() => change('Начальная настройка', edit, 'overview'));
+        return;
+      }
+    } catch (e) {
+      if (!(e instanceof FormError)) throw e;
+      draft.error = e.message;
+      render();
+      return;
+    }
+    render();
+    toTop();
+  },
+  onStartSkip() {
+    try { local.setItem(START_KEY, 'skip'); } catch { /* спросим ещё раз при следующем запуске */ }
+    location.hash = 'overview';
   },
   onRepeat(operation) {
     openAdd({ ...draftLike(shown(), operation, today()), hint: 'Копия записи с сегодняшней датой. Проверьте и сохраните.' });
@@ -756,6 +792,12 @@ const PROBLEMS = {
 const problem = PROBLEMS[await store.load()];
 if (problem) view.message = { text: problem };
 trusted = !problem;
+// Знакомство — только в пустом приложении и только с главного экрана
+if (store.fresh && !lock.on && ['', '#', '#overview'].includes(location.hash)) {
+  let skipped = false;
+  try { skipped = Boolean(local.getItem(START_KEY)); } catch { /* хранилище недоступно */ }
+  if (!skipped) go('start');
+}
 if (lock.on) lockScreen.show();
 render();
 startViewportGuard(window);

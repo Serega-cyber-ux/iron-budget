@@ -1,5 +1,6 @@
 import { lookPage } from './look-view.js';
 import { templateForm, templateList, templatesCard } from './templates-view.js';
+import { startPage } from './start-view.js';
 import { pushPage } from './push-view.js';
 import { featuresPage } from './features-view.js';
 import { FEATURES, available, blocksOf, isOn, sectionsOf } from './features.js';
@@ -328,6 +329,7 @@ function more(doc, state, actions) {
 }
 
 const VIEWS = {
+  start: startPage,
   push: pushPage,
   overview, operations, budget, more,
   goals: plans,

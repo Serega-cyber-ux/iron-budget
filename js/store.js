@@ -89,6 +89,7 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
   let backup = null; // { at, rev } — когда и какие данные сохранены в файл
   let changes = {}; // когда что менялось — для объединения с другим устройством
   let snapshots = [];
+  let fresh = false;
   let unread = false; // копию в IndexedDB прочитать не вышло, а другой нет
 
   function parse(text) {
@@ -135,6 +136,7 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     if (bad.length) await within(idb.set(BROKEN, bad), idbWait).catch(() => {});
     if (good.length) adopt(good.reduce((a, b) => (b.rev > a.rev ? b : a)));
     unread = !answered && good.length === 0;
+    fresh = answered && !texts.some((x) => typeof x === 'string');
     if (unread) return 'unread';
     return bad.length && !good.length ? 'broken' : 'ok';
   }
@@ -209,6 +211,8 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
       return Boolean(backup) && rev > backup.rev
         && now() - new Date(backup.at) > BACKUP_DAYS * 86400000;
     },
+    // Ничего ещё не сохраняли и не теряли
+    get fresh() { return fresh && rev === 0; },
     get data() { return data; },
     get changes() { return changes; },
     get previous() { return snapshots[0] ?? null; },

@@ -43,6 +43,7 @@ export const SECTIONS = [
 // needs — без какой функции страницы нет (хватит одной из списка)
 const PAGES = [
   { id: 'edit', title: 'Операция', parent: 'operations', back: 'operations' },
+  { id: 'start', title: 'Добро пожаловать', parent: 'overview' },
   { id: 'limits', title: 'Лимиты на месяц', parent: 'budget', back: 'budget', needs: ['budget'] },
   { id: 'goal', title: 'Цель', parent: 'goals', back: 'goals', needs: ['goals'] },
   { id: 'payment', title: 'Регулярный платёж', parent: 'goals', back: 'goals', needs: ['payments'] },

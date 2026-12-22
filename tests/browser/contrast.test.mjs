@@ -12,7 +12,7 @@ const LOOKS = [
     .map((colors) => ({ preset, overrides: { ...colors, glow: 1, shadow: 'color' } }))),
 ];
 const SCREENS = {
-  пусто: ['overview', 'operations', 'budget', 'goals'],
+  пусто: ['start', 'overview', 'operations', 'budget', 'goals'],
   главные: ['overview', 'operations', 'add', 'budget', 'goals', 'more'],
   вложенные: ['accounts', 'account/new', 'categories', 'category/food', 'limits', 'goal/new', 'payment/new', 'debt/new', 'rates', 'order-overview', 'order-nav', 'lock', 'sync', 'push', 'features', 'templates', 'template/new'],
   оформление: ['look'],
