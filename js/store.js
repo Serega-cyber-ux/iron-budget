@@ -2,7 +2,8 @@
 // самая свежая исправная копия. Перед заменой данных прежние сохраняются
 // в снимок, чтобы загрузку можно было отменить. Вместе с данными хранится
 // список последних правок: их можно отменить и после перезапуска.
-import { LISTS, SCHEMA, DataError, emptyData, upgrade, validateData } from './data.js';
+import { LISTS, SCHEMA, DataError, emptyData, readChanges, upgrade, validateData } from './data.js';
+import { merge, stamp } from './merge.js';
 
 export const KEY = 'iron-budget:data';
 const BROKEN = 'iron-budget:broken';
@@ -86,6 +87,7 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
   let data = emptyData();
   let undoList = []; // последняя правка — в конце
   let backup = null; // { at, rev } — когда и какие данные сохранены в файл
+  let changes = {}; // когда что менялось — для объединения с другим устройством
   let snapshots = [];
   let unread = false; // копию в IndexedDB прочитать не вышло, а другой нет
 
@@ -97,11 +99,12 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
       // С формата 2 прежние записи не менялись, поэтому старые правки можно отменить
       undoList: saved.schema >= 2 && Array.isArray(saved.undo) ? saved.undo : [],
       backup: saved.backup ?? null,
+      changes: readChanges(saved.changes),
     };
   }
 
   function adopt(saved) {
-    ({ rev, data, undoList, backup } = saved);
+    ({ rev, data, undoList, backup, changes } = saved);
   }
 
   // Другая вкладка могла успеть сохранить более свежие данные
@@ -136,10 +139,10 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     return bad.length && !good.length ? 'broken' : 'ok';
   }
 
-  async function write(next, undo, saved = backup ?? { at: now().toISOString(), rev: 0 }) {
+  async function write(next, undo, marks, saved = backup ?? { at: now().toISOString(), rev: 0 }) {
     // Иначе можно затереть данные, которые просто не успели прочитаться
     if (unread) throw new DataError('хранилище устройства не отвечает, закройте приложение и откройте снова');
-    const text = JSON.stringify({ rev: rev + 1, schema: SCHEMA, data: next, undo, backup: saved });
+    const text = JSON.stringify({ rev: rev + 1, schema: SCHEMA, data: next, undo, backup: saved, changes: marks });
     let first = false;
     let second = false;
     try { local.setItem(KEY, text); first = true; } catch { /* место кончилось: будет копия в IndexedDB */ }
@@ -147,7 +150,7 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     if (!first && !second) throw new DataError('на устройстве не удалось сохранить данные');
     // Устаревшая копия не должна всплыть, если IndexedDB однажды не ответит
     if (!first) try { local.removeItem(KEY); } catch { /* хранилище недоступно */ }
-    adopt({ rev: rev + 1, data: next, undoList: undo, backup: saved });
+    adopt({ rev: rev + 1, data: next, undoList: undo, backup: saved, changes: marks });
   }
 
   // Правка: функция получает данные и возвращает изменённую копию
@@ -155,7 +158,7 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     catchUp();
     const next = validateData(edit(data));
     const patches = diff(data, next);
-    if (patches.length) await write(next, [...undoList, { label, patches }].slice(-KEEP_UNDO));
+    if (patches.length) await write(next, [...undoList, { label, patches }].slice(-KEEP_UNDO), stamp(changes, patches, now().getTime()));
   }
 
   // Отменяет последнюю правку и возвращает её, чтобы можно было вернуть
@@ -163,15 +166,17 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     catchUp();
     const last = undoList.at(-1);
     if (!last) throw new DataError('отменять нечего');
-    await write(validateData(patch(data, last.patches, 'before')), undoList.slice(0, -1));
+    const next = validateData(patch(data, last.patches, 'before'));
+    await write(next, undoList.slice(0, -1), stamp(changes, diff(data, next), now().getTime()));
     return last;
   }
 
-  async function replace(next) {
+  // Прежние данные остаются в снимке. marks — отметки о правках из файла
+  async function replace(next, marks = {}, saved = { at: now().toISOString(), rev: rev + 1 }) {
     if (unread) throw new DataError('хранилище устройства не отвечает, закройте приложение и откройте снова');
     catchUp();
     if (rev > 0) {
-      const kept = [{ savedAt: now().toISOString(), schema: SCHEMA, data }, ...snapshots].slice(0, KEEP_SNAPSHOTS);
+      const kept = [{ savedAt: now().toISOString(), schema: SCHEMA, data, changes }, ...snapshots].slice(0, KEEP_SNAPSHOTS);
       try {
         await within(idb.set('snapshots', kept), idbWait);
       } catch {
@@ -179,28 +184,37 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
       }
       snapshots = kept;
     }
-    await write(next, [], { at: now().toISOString(), rev: rev + 1 });
+    await write(next, [], marks, saved);
+  }
+
+  // Объединяет с данными другого устройства. Копией в файл это не считается
+  async function combine(theirs) {
+    catchUp();
+    const next = merge({ data, changes }, theirs);
+    await replace(validateData(next.data), next.changes, backup ?? undefined);
   }
 
   return {
     load,
     replace,
+    combine,
     change,
     undo,
     redo: (entry) => change(entry.label, (current) => patch(current, entry.patches, 'after')),
     get lastChange() { return undoList.at(-1)?.label ?? null; },
     // Файл с копией сохранён
-    markBackup: () => write(data, undoList, { at: now().toISOString(), rev: rev + 1 }),
+    markBackup: () => write(data, undoList, changes, { at: now().toISOString(), rev: rev + 1 }),
     // Есть правки, которых нет в файле, и файл старше недели
     get backupDue() {
       return Boolean(backup) && rev > backup.rev
         && now() - new Date(backup.at) > BACKUP_DAYS * 86400000;
     },
     get data() { return data; },
+    get changes() { return changes; },
     get previous() { return snapshots[0] ?? null; },
     async restorePrevious() {
-      const { schema, data: old } = snapshots[0];
-      await replace(upgrade(schema, old));
+      const { schema, data: old, changes: marks } = snapshots[0];
+      await replace(upgrade(schema, old), readChanges(marks));
     },
   };
 }

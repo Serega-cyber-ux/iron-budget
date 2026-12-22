@@ -1,17 +1,21 @@
 import { VERSION } from './version.js';
 import { el, icon } from './shell.js';
 import { offlineHint, offlineLabel, hasUpdate } from './offline.js';
-import { formatMoney } from './money.js';
+import { CURRENCIES, formatMoney, rateInput } from './money.js';
 import { dayLabel, dayOf, monthLabel, monthOf, shortDay, toDate } from './dates.js';
 import {
   accountBalances, balance, byCategory, byDay, comparison, daily as spentByDay, inMonth, isFiltered, limits,
-  monthFacts, months, search, summary, totals,
+  missingRates, monthFacts, months, rateOf, search, summary, totals,
 } from './stats.js';
 import { allowance, limitState } from './budget.js';
 import { dayChart } from './chart.js';
-import { link } from './sections.js';
+import { SECTIONS, link } from './sections.js';
+import { BLOCKS, setting, visible } from './settings.js';
+import { arrangeForm, lookForm, ratesForm } from './personal-view.js';
+import { lockPage } from './lock-view.js';
+import { syncPage } from './sync-view.js';
 import { button, card, fact, linkButton, row, scale, text } from './ui.js';
-import { debtForm, dueCard, goalForm, paymentForm, plans } from './plans-view.js';
+import { debtForm, dueCard, goalForm, goalsCard, paymentForm, plans } from './plans-view.js';
 import { accountForm, accountList, categoryForm, categoryList, limitsForm, operationForm, select, TYPES } from './forms.js';
 
 function monthSwitch(doc, { data, month, today }, { onMonth }) {
@@ -36,7 +40,17 @@ const nothing = (doc, state, section) => (state.data.operations.length || balanc
 function accounts(doc, data) {
   const left = accountBalances(data);
   const shown = data.accounts.filter((a) => !a.archived || left.get(a.id));
-  return shown.length < 2 ? null : el(doc, 'dl', { class: 'facts' }, shown.map((a) => fact(doc, a.name, formatMoney(left.get(a.id)))));
+  return shown.length < 2 ? null : el(doc, 'dl', { class: 'facts' }, shown.map((a) => fact(doc, a.name, formatMoney(left.get(a.id), a.currency))));
+}
+
+// Откуда взялся общий остаток, если есть счета в валюте
+function rateNote(doc, data) {
+  const used = [...new Set(data.accounts.map((a) => a.currency))].filter((c) => c !== 'UAH');
+  if (!used.length) return null;
+  const missing = missingRates(data);
+  return missing.length
+    ? [text(doc, `⚠ Не задан курс ${missing.map((c) => CURRENCIES[c]).join(' и ')}, поэтому эти деньги не вошли в остаток.`), linkButton(doc, 'Задать курс', '#rates', 'plain')]
+    : text(doc, `Валюта пересчитана по вашему курсу: ${used.map((c) => `1 ${CURRENCIES[c]} = ${rateInput(rateOf(data, c))} ₴`).join(', ')}.`);
 }
 
 const lower = (s) => s.toLowerCase();
@@ -52,7 +66,10 @@ function change(doc, now, before, id) {
 function overview(doc, state, actions, section) {
   const none = nothing(doc, state, section);
   if (none) return [dueCard(doc, state, actions), none];
-  const { data, month, today } = state;
+  const { data, today } = state;
+  const shown = visible(BLOCKS, setting(data, 'overview'));
+  // Без переключателя месяца показываем текущий
+  const month = shown.some((b) => b.id === 'month') ? state.month : monthOf(today);
   const ops = inMonth(data, month);
   const now = totals(ops);
   const versus = comparison(data, month, today);
@@ -72,30 +89,35 @@ function overview(doc, state, actions, section) {
   const period = versus.full
     ? lower(monthLabel(versus.previous))
     : `1–${versus.last} ${shortDay(`${versus.previous}-01`).split(' ')[1]}`;
-  return [
-    state.backupDue ? card(doc, 'Пора сохранить копию',
-      text(doc, 'Прошло больше недели, а новые записи есть только на этом устройстве.'),
-      button(doc, 'Сохранить в файл', actions.onExport)) : null,
-    card(doc, 'Остаток', el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))),
-      accounts(doc, data)),
-    dueCard(doc, state, actions),
-    monthSwitch(doc, state, actions),
-    el(doc, 'div', { class: 'tiles' },
-      card(doc, 'Доход', el(doc, 'p', { class: 'sum', id: 'income' }, formatMoney(now.income)), change(doc, thisTime.income, lastTime.income, 'income-change')),
-      card(doc, 'Расход', el(doc, 'p', { class: 'sum', id: 'expense' }, formatMoney(now.expense)), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
-    el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`),
-    month === monthOf(today) ? daily(doc, data, today) : null,
-    warnings(doc, data, month),
-    now.expense ? card(doc, 'Расходы по дням', dayChart(doc, days, month,
-      month === monthOf(today) ? dayOf(today) - 1 : days.indexOf(Math.max(...days)))) : null,
-    list('Расходы по категориям', 'expense', now.expense),
-    list('Доходы по источникам', 'income', now.income),
-    facts.top.length ? card(doc, 'Крупные траты', el(doc, 'ul', { class: 'list' }, facts.top.map(operationRow(doc, data, true)))) : null,
-    card(doc, 'Итоги месяца', el(doc, 'dl', { class: 'facts' },
+  const blocks = {
+    balance: () => card(doc, 'Остаток', el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), accounts(doc, data), rateNote(doc, data)),
+    due: () => dueCard(doc, state, actions),
+    month: () => [
+      monthSwitch(doc, state, actions),
+      el(doc, 'div', { class: 'tiles' },
+        card(doc, 'Доход', el(doc, 'p', { class: 'sum', id: 'income' }, formatMoney(now.income)), change(doc, thisTime.income, lastTime.income, 'income-change')),
+        card(doc, 'Расход', el(doc, 'p', { class: 'sum', id: 'expense' }, formatMoney(now.expense)), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
+      el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`),
+    ],
+    daily: () => (month === monthOf(today) ? daily(doc, data, today) : null),
+    warnings: () => warnings(doc, data, month),
+    goals: () => goalsCard(doc, data, today),
+    chart: () => (now.expense ? card(doc, 'Расходы по дням', dayChart(doc, days, month,
+      month === monthOf(today) ? dayOf(today) - 1 : days.indexOf(Math.max(...days)))) : null),
+    expenses: () => list('Расходы по категориям', 'expense', now.expense),
+    incomes: () => list('Доходы по источникам', 'income', now.income),
+    top: () => (facts.top.length ? card(doc, 'Крупные траты', el(doc, 'ul', { class: 'list' }, facts.top.map(operationRow(doc, data, true)))) : null),
+    facts: () => card(doc, 'Итоги месяца', el(doc, 'dl', { class: 'facts' },
       fact(doc, 'Остаток на начало', formatMoney(facts.start)),
       fact(doc, 'Остаток на конец', formatMoney(facts.end)),
       facts.average === null ? null : fact(doc, 'Средний расход в день', formatMoney(facts.average), 'average'),
       fact(doc, 'Операций', String(ops.length)))),
+  };
+  return [
+    state.backupDue ? card(doc, 'Пора сохранить копию',
+      text(doc, 'Прошло больше недели, а новые записи есть только на этом устройстве.'),
+      button(doc, 'Сохранить в файл', actions.onExport)) : null,
+    ...shown.flatMap((b) => blocks[b.id]()),
   ];
 }
 
@@ -110,11 +132,19 @@ function operationRow(doc, data, dated) {
   const several = data.accounts.length > 1;
   const title = (o) => (o.type === 'transfer' ? `${names.get(o.accountId)} → ${names.get(o.toAccountId)}` : names.get(o.categoryId));
   const details = (o) => [dated ? shortDay(o.date) : '', several && o.type !== 'transfer' ? names.get(o.accountId) : '', o.note].filter(Boolean).join(' · ');
+  const currency = new Map(data.accounts.map((a) => [a.id, a.currency]));
+  // Перевод между валютами: сколько пришло; трата в валюте: сколько это в гривне
+  const second = (o) => {
+    if (o.type !== 'transfer') return o.currency === 'UAH' ? null : `в отчётах ${formatMoney(o.base)}`;
+    const target = currency.get(o.toAccountId);
+    if (target === o.currency) return null;
+    return `пришло ${target === 'UAH' ? formatMoney(o.base) : formatMoney(o.toAmount, target)}`;
+  };
   return (o) => el(doc, 'li', {}, el(doc, 'a', { class: 'op', href: link('edit', o.id) },
     el(doc, 'div', {}, el(doc, 'span', {}, title(o)), details(o) ? el(doc, 'small', {}, details(o)) : null),
     el(doc, 'div', { class: 'amount' },
       el(doc, 'b', { class: o.type }, amountLabel(o)),
-      o.currency !== 'UAH' ? el(doc, 'small', {}, `в отчётах ${formatMoney(o.base)}`) : null)));
+      second(o) ? el(doc, 'small', {}, second(o)) : null)));
 }
 
 const PAGE = 200; // сколько операций показывать сразу
@@ -221,7 +251,7 @@ function describe(doc, data) {
 function backup(doc, state, actions) {
   if (state.pending) {
     return card(doc, 'Загрузить этот файл?',
-      describe(doc, state.pending),
+      describe(doc, state.pending.data),
       text(doc, state.data.operations.length
         ? `Сейчас в приложении операций: ${state.data.operations.length}. Они будут заменены, замену можно отменить.`
         : 'Сейчас в приложении операций нет.'),
@@ -238,10 +268,26 @@ function backup(doc, state, actions) {
 }
 
 function more(doc, state, actions) {
+  const inNav = visible(SECTIONS, setting(state.data, 'nav'));
+  const hidden = SECTIONS.filter((s) => !inNav.includes(s));
+  const menu = (items) => el(doc, 'ul', { class: 'list menu' }, items.map(([id, title, note]) => el(doc, 'li', {},
+    el(doc, 'a', { class: 'op', href: `#${id}` }, el(doc, 'span', {}, title), note ? el(doc, 'small', {}, note) : null))));
   return [
-    card(doc, 'Настройка',
-      linkButton(doc, 'Счета', '#accounts', 'plain'),
-      linkButton(doc, 'Категории', '#categories', 'plain')),
+    hidden.length ? card(doc, 'Разделы', menu(hidden.map((s) => [s.id, s.label ?? s.title]))) : null,
+    card(doc, 'Настройка', menu([
+      ['accounts', 'Счета'],
+      ['categories', 'Категории'],
+      ['rates', 'Курсы валют'],
+    ])),
+    card(doc, 'Под себя', menu([
+      ['look', 'Оформление'],
+      ['order-overview', 'Главный экран'],
+      ['order-nav', 'Панель разделов'],
+    ])),
+    card(doc, 'Защита и перенос', menu([
+      ['lock', 'Код на экран', state.lock.on ? 'включён' : 'выключен'],
+      ['sync', 'Синхронизация'],
+    ])),
     state.lastChange ? card(doc, 'Последнее изменение',
       text(doc, state.lastChange),
       button(doc, 'Отменить', actions.onUndo, 'plain')) : null,
@@ -250,7 +296,7 @@ function more(doc, state, actions) {
       fact(doc, 'Версия', VERSION, 'version'),
       fact(doc, 'Работа без интернета', offlineLabel(state.offline), 'offline')),
     text(doc, offlineHint(state.offline))),
-    card(doc, 'Ваши данные', text(doc, 'Приложение ничего не отправляет в интернет.')),
+    card(doc, 'Ваши данные', text(doc, 'Приложение ничего не отправляет в интернет. Копии и файл синхронизации сохраняете вы сами и туда, куда выберете.')),
   ];
 }
 
@@ -267,6 +313,15 @@ const VIEWS = {
   account: accountForm,
   categories: categoryList,
   category: categoryForm,
+  'order-accounts': arrangeForm,
+  'order-expense': arrangeForm,
+  'order-income': arrangeForm,
+  'order-overview': arrangeForm,
+  'order-nav': arrangeForm,
+  rates: ratesForm,
+  look: lookForm,
+  lock: lockPage,
+  sync: syncPage,
 };
 
 export function renderSection(doc, content, section, state, actions) {

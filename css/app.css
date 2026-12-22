@@ -1,4 +1,4 @@
-/* Всё, что позже можно будет настроить под себя, задано переменными. */
+/* Всё, что настраивается под себя, задано переменными; их меняет js/look.js. */
 :root {
   color-scheme: dark;
   --bg: #080808;
@@ -11,6 +11,10 @@
   --income: #4cc27f;
   --mark: #cf3340; /* шкалы и столбики: акцент, но заметнее на карточке */
   --radius: 18px;
+  --radius-small: 12px;
+  --size: 1;
+  --accent-text: #b51f2b; /* акцент для надписей и значков на фоне */
+  --error: #ff8a8a;
   --gap: 12px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -29,7 +33,7 @@ html, body {
 
 body {
   color: var(--text);
-  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  font: calc(16px * var(--size))/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -65,6 +69,8 @@ body {
   padding: 4px calc(4px + var(--safe-right)) calc(4px + var(--safe-bottom)) calc(4px + var(--safe-left));
 }
 
+/* Подписи панели не растут: шесть разделов должны поместиться */
+.nav { --size: 1; }
 .nav a {
   flex: 1;
   min-width: 0;
@@ -74,18 +80,18 @@ body {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  border-radius: 12px;
+  border-radius: var(--radius-small);
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--size));
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
 }
 
 .nav svg { width: 24px; height: 24px; flex: none; }
-@media (max-width: 374px) { .nav a { font-size: 10px; } }
+@media (max-width: 374px) { .nav a { font-size: calc(10px * var(--size)); } }
 .nav .add svg { box-sizing: border-box; padding: 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent); stroke-width: 3; }
 .nav a[aria-current="page"] { color: var(--text); }
-.nav a[aria-current="page"]:not(.add) svg { color: var(--accent); }
+.nav a[aria-current="page"]:not(.add) svg { color: var(--accent-text); }
 
 svg.icon {
   fill: none;
@@ -97,15 +103,15 @@ svg.icon {
 
 .brand {
   margin: 0;
-  color: var(--accent);
-  font-size: 13px;
+  color: var(--accent-text);
+  font-size: calc(13px * var(--size));
   font-weight: 700;
   letter-spacing: .28em;
   text-transform: uppercase;
 }
 
-h1 { margin: 4px 0 16px; font-size: 24px; line-height: 1.2; }
-h2 { margin: 0 0 8px; font-size: 16px; }
+h1 { margin: 4px 0 16px; font-size: calc(24px * var(--size)); line-height: 1.2; }
+h2 { margin: 0 0 8px; font-size: calc(16px * var(--size)); }
 
 .card {
   background: var(--card);
@@ -129,7 +135,7 @@ h2 { margin: 0 0 8px; font-size: 16px; }
   margin-top: 12px;
   padding: 0 16px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-small);
   background: var(--accent);
   color: var(--on-accent);
   font: inherit;
@@ -146,12 +152,12 @@ label.button:focus-within { outline: 2px solid var(--text); outline-offset: 2px;
 .card a { color: var(--text); }
 a.button { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .card > .button:first-child { margin-top: 0; }
-.card p.big { color: var(--text); font-size: 32px; font-weight: 700; line-height: 1.2; }
-.card p.sum { color: var(--text); font-size: 20px; font-weight: 600; }
-.card small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.card p.big { color: var(--text); font-size: calc(32px * var(--size)); font-weight: 700; line-height: 1.2; }
+.card p.sum { color: var(--text); font-size: calc(20px * var(--size)); font-weight: 600; }
+.card small { display: block; color: var(--muted); font-size: calc(13px * var(--size)); overflow-wrap: anywhere; }
 
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gap); }
-.tiles h2 { color: var(--muted); font-size: 14px; font-weight: 400; }
+.tiles h2 { color: var(--muted); font-size: calc(14px * var(--size)); font-weight: 400; }
 
 .month { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--gap); }
 .step {
@@ -160,7 +166,7 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
   width: 48px;
   height: 48px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-small);
   background: var(--card);
   color: var(--text);
   cursor: pointer;
@@ -174,9 +180,10 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 .bar { height: 8px; margin: 6px 0 4px; border-radius: 6px; background: var(--line); overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: 6px; background: var(--mark); }
 
-.hint { margin: 0 4px var(--gap); color: var(--muted); font-size: 14px; }
+.hint { margin: 0 4px var(--gap); color: var(--muted); font-size: calc(14px * var(--size)); }
 .tiles .card { margin-bottom: 8px; }
 .card p + p { margin-top: 6px; }
+.card p + .field { margin-top: 14px; }
 
 /* Столбики по дням: касание в любом месте столбца выбирает день */
 .card p.readout { margin-bottom: 8px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -185,7 +192,7 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 .days i { flex: 1; border-radius: 4px 4px 0 0; background: var(--mark); }
 .days .on { background: var(--line); }
 .days .on i { background: var(--text); }
-.axis { position: relative; height: 20px; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.axis { position: relative; height: 20px; margin-top: 4px; color: var(--muted); font-size: calc(12px * var(--size)); }
 .axis span { position: absolute; transform: translateX(-50%); }
 
 .search input[type="search"] {
@@ -194,7 +201,7 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
   height: 48px;
   padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-small);
   background: var(--bg);
   color: var(--text);
   -webkit-appearance: none;
@@ -203,7 +210,7 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 .search ::placeholder { color: var(--muted); }
 .filters summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: -8px; cursor: pointer; list-style: none; }
 .filters summary::-webkit-details-marker { display: none; }
-.filters summary::after { content: '+'; color: var(--muted); font-size: 20px; }
+.filters summary::after { content: '+'; color: var(--muted); font-size: calc(20px * var(--size)); }
 .filters[open] summary { margin-bottom: 0; }
 .filters[open] summary::after { content: '−'; }
 
@@ -219,6 +226,39 @@ li + li > .op { border-top: 1px solid var(--line); }
 .op > div:first-child { min-width: 0; }
 .amount { flex: none; max-width: 65%; text-align: right; overflow-wrap: anywhere; }
 .amount .income { color: var(--income); }
+
+.menu .op { align-items: center; min-height: 48px; }
+.menu .op::after { content: '›'; color: var(--muted); font-size: calc(20px * var(--size)); }
+.menu .op span { flex: 1; min-width: 0; }
+
+/* Порядок блоков и разделов */
+.arrange { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.arrange > :first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.arrange input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
+.arrange .step { flex: none; width: 44px; height: 44px; background: var(--line); }
+li + li.arrange { border-top: 1px solid var(--line); }
+
+.chips.colors span { width: 48px; min-height: 48px; padding: 0; }
+.chips.colors input:checked + span { background: var(--swatch); outline: 2px solid var(--text); outline-offset: 2px; }
+.chips.colors span { background: var(--swatch); }
+.field input[type="color"] { padding: 6px; cursor: pointer; }
+.secret { -webkit-text-security: disc; }
+
+/* Экран с кодом закрывает всё приложение */
+.lock { position: fixed; inset: 0; z-index: 10; overflow: hidden auto; background: var(--bg); outline: none;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left)); }
+.lock > div { display: flex; flex-direction: column; justify-content: center; max-width: 340px; min-height: 100%; margin: 0 auto; text-align: center; }
+.lock h1 { font-size: calc(20px * var(--size)); }
+.lock .card { text-align: left; }
+.dots { display: flex; justify-content: center; gap: 14px; margin: 0 0 12px; }
+.dots i { width: 14px; height: 14px; border: 2px solid var(--muted); border-radius: 50%; }
+.dots .on { border-color: var(--text); background: var(--text); }
+.lock .status { min-height: 1.4em; margin: 0 0 12px; color: var(--error); }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.keys button { min-height: clamp(48px, 9vh, 68px); border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--text);
+  font: inherit; font-size: calc(24px * var(--size)); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.keys button:active { background: var(--line); }
+.keys button:disabled { opacity: .35; }
 
 .message {
   flex: none;
@@ -237,7 +277,7 @@ li + li > .op { border-top: 1px solid var(--line); }
   min-height: 44px;
   padding: 0 14px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-small);
   background: var(--line);
   color: var(--text);
   font: inherit;
@@ -251,7 +291,7 @@ li + li > .op { border-top: 1px solid var(--line); }
 input, select, textarea { font: inherit; font-size: max(16px, 1em); }
 
 .field { display: block; margin: 0 0 14px; }
-.field span, .chips legend { display: block; margin-bottom: 6px; padding: 0; color: var(--muted); font-size: 14px; }
+.field span, .chips legend { display: block; margin-bottom: 6px; padding: 0; color: var(--muted); font-size: calc(14px * var(--size)); }
 .field input, .field select {
   display: block;
   width: 100%;
@@ -259,13 +299,13 @@ input, select, textarea { font: inherit; font-size: max(16px, 1em); }
   height: 48px;
   padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-small);
   background: var(--bg);
   color: var(--text);
   -webkit-appearance: none;
   appearance: none;
 }
-.field input.money { height: 60px; font-size: 28px; font-weight: 700; }
+.field input.money { height: 60px; font-size: calc(28px * var(--size)); font-weight: 700; }
 .field ::placeholder { color: var(--muted); opacity: .6; }
 .field input::-webkit-date-and-time-value { text-align: left; }
 
@@ -279,12 +319,12 @@ input, select, textarea { font: inherit; font-size: max(16px, 1em); }
   min-height: 44px;
   padding: 4px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-small);
   overflow-wrap: anywhere;
 }
 .chips input:checked + span { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .chips input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
-.card p.error { color: #ff8a8a; }
+.card p.error { color: var(--error); }
 
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .content:focus-visible { outline: none; }
@@ -309,7 +349,7 @@ input, select, textarea { font: inherit; font-size: max(16px, 1em); }
 /* Компьютер: подписи рядом со значками */
 @media (min-width: 1100px) {
   .nav { width: 220px; padding: 16px 12px; }
-  .nav a { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 48px; padding: 0 14px; font-size: 15px; }
+  .nav a { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 48px; padding: 0 14px; font-size: calc(15px * var(--size)); }
   .nav a:hover { background: var(--line); }
   .content { padding: 32px; }
 }

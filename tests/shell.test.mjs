@@ -12,7 +12,7 @@ import { doc, node } from './dom.mjs';
 
 const TODAY = '2026-12-21';
 const renderSection = (d, content, section, { offline, ...actions }) => render(d, content, section,
-  { offline, data: emptyData(), previous: null, pending: null, item: '', draft: operationDraft(emptyData(), null, TODAY), month: '2026-12', today: TODAY, filter: noFilter() }, actions);
+  { offline, data: emptyData(), previous: null, pending: null, item: '', draft: operationDraft(emptyData(), null, TODAY), month: '2026-12', today: TODAY, filter: noFilter(), lock: { on: false } }, actions);
 const ready = { supported: true, version: VERSION };
 
 test('адрес открывает свой раздел, неизвестный — первый', () => {

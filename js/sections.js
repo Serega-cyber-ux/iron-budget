@@ -32,6 +32,7 @@ export const SECTIONS = [
   {
     id: 'more',
     title: 'Ещё',
+    fixed: true, // здесь настройки, поэтому скрыть нельзя
     icon: 'M4 7h16M4 12h16M4 17h16',
   },
 ];
@@ -45,8 +46,17 @@ const PAGES = [
   { id: 'debt', title: 'Долг', parent: 'goals', back: 'goals' },
   { id: 'accounts', title: 'Счета', parent: 'more', back: 'more' },
   { id: 'account', title: 'Счёт', parent: 'more', back: 'accounts' },
+  { id: 'order-accounts', title: 'Порядок счетов', parent: 'more', back: 'accounts', arrange: 'accounts' },
   { id: 'categories', title: 'Категории', parent: 'more', back: 'more' },
   { id: 'category', title: 'Категория', parent: 'more', back: 'categories' },
+  { id: 'order-expense', title: 'Порядок расходов', parent: 'more', back: 'categories', arrange: 'expense' },
+  { id: 'order-income', title: 'Порядок доходов', parent: 'more', back: 'categories', arrange: 'income' },
+  { id: 'rates', title: 'Курсы валют', parent: 'more', back: 'more' },
+  { id: 'look', title: 'Оформление', parent: 'more', back: 'more' },
+  { id: 'order-overview', title: 'Главный экран', parent: 'more', back: 'more', arrange: 'overview' },
+  { id: 'order-nav', title: 'Панель разделов', parent: 'more', back: 'more', arrange: 'nav' },
+  { id: 'lock', title: 'Код на экран', parent: 'more', back: 'more' },
+  { id: 'sync', title: 'Синхронизация', parent: 'more', back: 'more' },
 ];
 
 export const link = (page, id) => `#${page}/${encodeURIComponent(id)}`;

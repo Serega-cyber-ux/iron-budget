@@ -21,4 +21,5 @@ export const sample = () => ({
   goals: [],
   payments: [],
   debts: [],
+  settings: [],
 });

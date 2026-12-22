@@ -1,17 +1,19 @@
 import { el } from './shell.js';
 import { link } from './sections.js';
 import { button, card, linkButton, text } from './ui.js';
-import { accountChoices, categoryChoices, limitCategories, plansWith, usedBy } from './edit.js';
+import {
+  accountChoices, accountOf, arrivesIn, autofill, categoryChoices, currencyFixed, limitCategories, plansWith, usedBy, usesCurrency,
+} from './edit.js';
 import { CURRENCIES, formatMoney } from './money.js';
-import { accountBalances } from './stats.js';
+import { accountBalances, rateOf } from './stats.js';
 import { averages } from './budget.js';
 
 export const TYPES = [['expense', 'Расход'], ['income', 'Доход'], ['transfer', 'Перевод']];
 
-export function field(doc, draft, name, label, attrs = {}) {
+export function field(doc, draft, name, label, attrs = {}, onInput) {
   const input = el(doc, 'input', {
     id: name, name, type: 'text', autocomplete: 'off', ...attrs,
-    input: (e) => { draft[name] = e.target.value; },
+    input: (e) => { draft[name] = e.target.value; onInput?.(); },
   });
   input.value = draft[name];
   return el(doc, 'label', { class: 'field' }, el(doc, 'span', {}, label), input);
@@ -38,6 +40,14 @@ export function chips(doc, draft, name, label, options, onChange) {
   })));
 }
 
+const CURRENCY = Object.entries(CURRENCIES);
+
+// Выбор валюты; со счёта в валюте можно платить только в ней
+export function currencyChips(doc, data, draft, actions, account) {
+  if (!usesCurrency(data, draft) || (account && account.currency !== 'UAH' && account.currency === draft.currency)) return null;
+  return chips(doc, draft, 'currency', 'Валюта', CURRENCY, actions.onDraftCurrency);
+}
+
 export function form(doc, draft, onSave, back, ...children) {
   return el(doc, 'form', { class: 'card', novalidate: '', submit: (e) => { e.preventDefault(); onSave(); } },
     ...children,
@@ -57,15 +67,29 @@ export function operationForm(doc, state, actions, page) {
   const targets = pairs(accountChoices(data, original?.toAccountId));
   const transfer = draft.type === 'transfer';
   const foreign = draft.currency !== 'UAH';
+  const account = accountOf(data, draft.accountId);
+  const arrives = arrivesIn(data, draft);
+  const toForeign = foreign && transfer && accountOf(data, draft.toAccountId)?.currency !== 'UAH';
+  // Пересчитанные суммы сразу видны в своих полях
+  const recount = () => {
+    autofill(data, draft, original);
+    for (const name of ['base', 'toAmount']) {
+      const input = doc.getElementById(name);
+      if (input && input.value !== draft[name]) input.value = draft[name];
+    }
+  };
+  const byHand = (name, flag) => () => { draft[flag] = !draft[name].trim(); recount(); };
   const money = { inputmode: 'decimal', placeholder: '0', class: 'money' };
   return [
     form(doc, draft, actions.onSaveOperation, page.back ?? 'operations',
       chips(doc, draft, 'type', 'Вид', TYPES, actions.onDraftType),
-      field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money),
-      foreign ? field(doc, draft, 'base', 'Сумма в гривне для отчётов, ₴', { inputmode: 'decimal', placeholder: '0' }) : null,
+      field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money, recount),
+      transfer && !original ? null : currencyChips(doc, data, draft, actions, account),
+      foreign ? field(doc, draft, 'base', transfer && !toForeign ? 'Придёт на счёт, ₴' : 'Сумма в гривне для отчётов, ₴', { inputmode: 'decimal', placeholder: '0' }, byHand('base', 'baseAuto')) : null,
+      arrives ? field(doc, draft, 'toAmount', `Придёт на счёт, ${CURRENCIES[arrives]}`, { inputmode: 'decimal', placeholder: '0' }, byHand('toAmount', 'toAuto')) : null,
       transfer ? null : chips(doc, draft, 'categoryId', 'Категория', pairs(categoryChoices(data, draft.type, original?.categoryId))),
-      select(doc, draft, 'accountId', transfer ? 'Со счёта' : 'Счёт', accounts),
-      transfer ? select(doc, draft, 'toAccountId', 'На счёт', [['', 'Выберите'], ...targets]) : null,
+      select(doc, draft, 'accountId', transfer ? 'Со счёта' : 'Счёт', accounts, () => actions.onDraftAccount()),
+      transfer ? select(doc, draft, 'toAccountId', 'На счёт', [['', 'Выберите'], ...targets], () => actions.onDraftChange('toAccountId')) : null,
       field(doc, draft, 'date', 'Дата', { type: 'date' }),
       field(doc, draft, 'note', 'Комментарий', { enterkeyhint: 'done' })),
     original ? card(doc, null, button(doc, 'Удалить операцию', actions.onDeleteOperation, 'plain')) : null,
@@ -98,12 +122,17 @@ function manage(doc, state, actions, list, item) {
 }
 
 export function accountForm(doc, state, actions, page) {
-  const original = state.data.accounts.find((a) => a.id === state.item);
+  const { data, draft } = state;
+  const original = data.accounts.find((a) => a.id === state.item);
   if (!original && state.item !== 'new') return missing(doc);
+  const fixed = original && currencyFixed(data, original.id);
   return [
     form(doc, state.draft, actions.onSaveAccount, page.back,
       field(doc, state.draft, 'name', 'Название'),
-      field(doc, state.draft, 'start', 'Сколько было до первой записи, ₴', { placeholder: '0' })),
+      fixed ? null : chips(doc, draft, 'currency', 'Валюта счёта', CURRENCY, actions.onDraftCurrency),
+      draft.currency !== 'UAH' && !rateOf(data, draft.currency)
+        ? field(doc, draft, 'rate', `Курс: сколько гривен стоит 1 ${CURRENCIES[draft.currency]}`, { inputmode: 'decimal', placeholder: '0' }) : null,
+      field(doc, draft, 'start', `Сколько было до первой записи, ${CURRENCIES[draft.currency]}`, { placeholder: '0' })),
     original ? manage(doc, state, actions, 'accounts', original) : null,
   ];
 }
@@ -126,14 +155,16 @@ const choice = (doc, page, item, value) => el(doc, 'li', {}, el(doc, 'a', { clas
 export function accountList(doc, { data }) {
   const left = accountBalances(data);
   return [card(doc, null,
-    el(doc, 'ul', { class: 'list' }, data.accounts.map((a) => choice(doc, 'account', a, formatMoney(left.get(a.id))))),
-    linkButton(doc, 'Добавить счёт', link('account', 'new')))];
+    el(doc, 'ul', { class: 'list' }, data.accounts.map((a) => choice(doc, 'account', a, formatMoney(left.get(a.id), a.currency)))),
+    linkButton(doc, 'Добавить счёт', link('account', 'new')),
+    data.accounts.length > 1 ? linkButton(doc, 'Изменить порядок', '#order-accounts', 'plain') : null)];
 }
 
 export function categoryList(doc, { data }) {
   const list = (type, title, add) => card(doc, title,
     el(doc, 'ul', { class: 'list' }, data.categories.filter((c) => c.type === type)
       .map((c) => choice(doc, 'category', c, c.limit ? `лимит ${formatMoney(c.limit)}` : null))),
-    linkButton(doc, add, link('category', `new-${type}`)));
+    linkButton(doc, add, link('category', `new-${type}`)),
+    linkButton(doc, 'Изменить порядок', `#order-${type}`, 'plain'));
   return [list('expense', 'Расходы', 'Добавить категорию'), list('income', 'Доходы', 'Добавить источник')];
 }
