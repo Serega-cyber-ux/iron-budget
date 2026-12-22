@@ -56,6 +56,7 @@ const PAGES = [
   { id: 'order-overview', title: 'Главный экран', parent: 'more', back: 'more', arrange: 'overview' },
   { id: 'order-nav', title: 'Панель разделов', parent: 'more', back: 'more', arrange: 'nav' },
   { id: 'lock', title: 'Код на экран', parent: 'more', back: 'more' },
+  { id: 'push', title: 'Уведомления', parent: 'more', back: 'more' },
   { id: 'sync', title: 'Синхронизация', parent: 'more', back: 'more' },
 ];
 

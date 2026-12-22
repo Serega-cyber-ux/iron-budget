@@ -66,7 +66,7 @@ export function form(doc, draft, onSave, back, ...children) {
   return el(doc, 'form', { class: 'card', novalidate: '', submit: (e) => { e.preventDefault(); onSave(); } },
     ...children,
     draft.error ? el(doc, 'p', { class: 'error', role: 'alert' }, draft.error) : null,
-    el(doc, 'button', { class: 'button', type: 'submit' }, 'Сохранить'),
+    el(doc, 'button', { class: 'button', type: 'submit' }, draft.submit ?? 'Сохранить'),
     linkButton(doc, 'Отмена', `#${back}`, 'plain'));
 }
 

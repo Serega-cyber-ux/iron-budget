@@ -129,3 +129,47 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(openFile(event));
   }
 });
+
+// --- Напоминания с сервера самого человека ---
+
+// Адрес сервера приходит внутри самого уведомления, оно зашифровано для этого устройства
+const tell = ({ server, device }, path, body) => (/^https:/.test(server ?? '') && device
+  ? fetch(server + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device, ...body }) }).catch(() => {})
+  : null);
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data.json(); } catch { /* покажем общее напоминание: без показа система отключит уведомления */ }
+  const { id = 'plan', title = 'Iron Budget', body = 'Загляните в приложение.' } = data;
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    tag: id, // повтор заменяет прежнее, а не копится
+    renotify: true,
+    icon: 'icons/icon-192.png',
+    data,
+    actions: [{ action: 'later', title: 'Через час' }], // на iPhone кнопок в таких уведомлениях нет
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  const { action, notification } = event;
+  const data = notification.data ?? {};
+  notification.close();
+  event.waitUntil((async () => {
+    const done = tell(data, '/done', { id: data.id });
+    if (action === 'later') {
+      const { title, body } = data;
+      await Promise.all([done, tell(data, '/snooze', { id: `later:${data.id}`.slice(0, 200), title, body, at: Date.now() + 3600e3 })]);
+      return;
+    }
+    const page = /daily@/.test(data.id) ? 'add' : 'goals';
+    const [client] = await self.clients.matchAll({ type: 'window' });
+    if (client) {
+      client.postMessage({ type: 'open', page });
+      await client.focus();
+    } else {
+      await self.clients.openWindow(`${SCOPE}#${page}`);
+    }
+    await done;
+  })());
+});

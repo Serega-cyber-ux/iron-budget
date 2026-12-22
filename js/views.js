@@ -1,3 +1,4 @@
+import { pushPage } from './push-view.js';
 import { VERSION } from './version.js';
 import { el, icon } from './shell.js';
 import { offlineHint, offlineLabel, hasUpdate } from './offline.js';
@@ -294,6 +295,7 @@ function more(doc, state, actions) {
     ])),
     card(doc, 'Под себя', menu([
       ['look', 'Оформление', 'palette'],
+      ['push', 'Уведомления', 'bell', state.push.on ? (state.push.error ? 'нет связи' : 'включены') : 'выключены'],
       ['order-overview', 'Главный экран', 'layout'],
       ['order-nav', 'Панель разделов', 'panel'],
     ])),
@@ -309,11 +311,12 @@ function more(doc, state, actions) {
       fact(doc, 'Версия', VERSION, 'version'),
       fact(doc, 'Работа без интернета', offlineLabel(state.offline), 'offline')),
     text(doc, offlineHint(state.offline))),
-    card(doc, 'Ваши данные', text(doc, 'Приложение ничего не отправляет в интернет. Копии и файл синхронизации сохраняете вы сами и туда, куда выберете.')),
+    card(doc, 'Ваши данные', text(doc, `${state.push.on ? 'В интернет уходят только время и текст напоминаний — на ваш сервер.' : 'Приложение ничего не отправляет в интернет.'} Копии и файл синхронизации сохраняете вы сами и туда, куда выберете.`)),
   ];
 }
 
 const VIEWS = {
+  push: pushPage,
   overview, operations, budget, more,
   goals: plans,
   goal: goalForm,
