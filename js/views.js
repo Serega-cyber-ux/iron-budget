@@ -124,6 +124,7 @@ function overview(doc, state, actions, section) {
       fact(doc, 'Операций', String(ops.length)))),
   };
   return [
+    state.mono?.ask.length && isOn(data, 'bank') ? card(doc, 'Операции из monobank', text(doc, `Похожи на ваши записи: ${state.mono.ask.length}. Это те же траты?`), linkButton(doc, 'Проверить', '#bank', 'plain')) : null,
     state.backupDue ? card(doc, 'Пора сохранить копию',
       text(doc, 'Прошло больше недели, а новые записи есть только на этом устройстве.'),
       button(doc, 'Сохранить в файл', actions.onExport)) : null,
@@ -304,7 +305,7 @@ function more(doc, state, actions) {
       ['accounts', 'Счета', 'accounts'],
       ['categories', 'Категории', 'categories'],
       isOn(data, 'templates') ? ['templates', 'Шаблоны', 'repeat'] : null,
-      isOn(data, 'bank') ? ['bank', 'monobank', 'bank'] : null,
+      isOn(data, 'bank') ? ['bank', 'monobank', 'bank', state.mono?.on ? (state.mono.ask.length ? 'нужен ответ' : state.mono.error ? 'ошибка' : 'включён') : null] : null,
       isOn(data, 'currency') ? ['rates', 'Курсы валют', 'rates'] : null,
     ])),
     card(doc, 'Под себя', menu([
@@ -326,7 +327,7 @@ function more(doc, state, actions) {
       fact(doc, 'Версия', VERSION, 'version'),
       fact(doc, 'Работа без интернета', offlineLabel(state.offline), 'offline')),
     text(doc, offlineHint(state.offline))),
-    card(doc, 'Ваши данные', text(doc, `${state.push.on ? 'В интернет уходят только время и текст напоминаний — на ваш сервер.' : 'Приложение ничего не отправляет в интернет.'} Копии и файл синхронизации сохраняете вы сами и туда, куда выберете.`)),
+    card(doc, 'Ваши данные', text(doc, `${state.push.on ? 'В интернет уходят время и текст напоминаний — на ваш сервер.' : state.mono?.on ? '' : 'Приложение ничего не отправляет в интернет.'}${state.mono?.on ? ' Токен monobank уходит только в банк, чтобы получить операции.' : ''} Копии и файл синхронизации сохраняете вы сами и туда, куда выберете.`)),
   ];
 }
 

@@ -155,7 +155,7 @@ export function review(data, changes, items, accountId) {
     const base = bankId(x);
     const n = (times.get(base) ?? 0) + 1;
     times.set(base, n);
-    const id = n > 1 ? `${base}#${n}` : base;
+    const id = x.id ?? (n > 1 ? `${base}#${n}` : base);
     if (known.has(id)) { same += 1; continue; }
     const date = x.minute.slice(0, 10);
     const amount = Math.abs(x.amount);
@@ -167,6 +167,7 @@ export function review(data, changes, items, accountId) {
       status: twin ? 'twin' : (changes[`operations/${id}`] ?? 0) < 0 ? 'removed' : 'new',
       take: !twin, // добавить отдельной записью
       twin,
+      item: { ...x, id },
       sure: found.sure,
       operation: {
         id, type, date, amount, currency: account.currency, base: rate ? toBase(amount, rate) : amount,

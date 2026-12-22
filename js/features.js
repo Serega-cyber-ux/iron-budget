@@ -12,7 +12,7 @@ export const FEATURES = [
   { id: 'payments', title: 'Регулярные платежи', sign: 'due', about: 'Подписки и счета, которые повторяются.', kept: (data) => count(data.payments.length) },
   { id: 'debts', title: 'Долги', sign: 'debt', about: 'Кто кому должен и сколько осталось.', kept: (data) => count(data.debts.length) },
   { id: 'currency', title: 'Валюты', sign: 'rates', about: 'Доллар и евро по вашему курсу. Уже созданные счета и записи в валюте продолжают считаться.' },
-  { id: 'bank', title: 'Импорт из monobank', sign: 'bank', about: 'Операции по карте из выписки. Загруженное остаётся.' },
+  { id: 'bank', title: 'Импорт из monobank', sign: 'bank', about: 'Операции по карте из файла или по токену. Загруженное остаётся.' },
   { id: 'lock', title: 'Код на экран', sign: 'lock', about: 'Прячет приложение от посторонних глаз.' },
   { id: 'push', title: 'Уведомления', sign: 'bell', about: 'Напоминания, когда приложение закрыто. Если выключить, подключение к серверу сохранится.' },
   { id: 'sync', title: 'Синхронизация', sign: 'sync', about: 'Перенос между устройствами зашифрованным файлом.' },

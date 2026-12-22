@@ -38,3 +38,58 @@ test('выписка: просмотр, категория, остаток, за
   await page.getByText('Пока пусто').waitFor();
   assert.deepEqual(errors, []);
 });
+
+const TOKEN = 'u0000_test_token_not_real_000';
+const at = (h, m) => Date.UTC(2026, 11, 21, h, m) / 1000;
+
+test('токен: подключить, загрузить, спросить о похожей, не выдать токен в копию, отключить', async (t) => {
+  const { ctx, page, errors } = await open(t);
+  const asked = [];
+  await ctx.route('https://api.monobank.ua/**', (route) => {
+    const request = route.request();
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'x-token' };
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 200, headers });
+    asked.push([new URL(request.url()).pathname, request.headers()['x-token']]);
+    const json = request.url().endsWith('client-info')
+      ? { accounts: [{ id: 'acc1', currencyCode: 980, creditLimit: 0, maskedPan: ['444433******1111'], type: 'black' }] }
+      : [{ id: '1', time: at(8, 0), description: 'Uklon', mcc: 4121, amount: -24000, balance: 91500 }, { id: '2', time: at(7, 0), description: 'Coffee', mcc: 5814, amount: -8500, balance: 115500 }];
+    return route.fulfill({ json, headers });
+  });
+  // Кофе уже записан руками с того же счёта
+  await tab(page, 'add');
+  await page.locator('#amount').fill('85');
+  await page.getByRole('radio', { name: 'Еда' }).check();
+  await page.locator('#accountId').selectOption({ label: 'Карта' });
+  await click(page, 'Сохранить');
+  await message(page, 'Добавлено');
+
+  await page.evaluate(() => { location.hash = 'bank'; });
+  await page.locator('#mono-token').fill('не токен');
+  await click(page, 'Подключить');
+  await page.getByRole('alert').getByText('не похоже на токен').waitFor();
+  assert.equal(asked.length, 0);
+  await page.locator('#mono-token').fill(TOKEN);
+  await click(page, 'Подключить');
+  await click(page, 'Начать загрузку');
+  await message(page, 'Из monobank добавлено операций: 1');
+  await click(page, 'Проверить');
+  await page.locator('#bank-twins', { hasText: '1' }).waitFor();
+  await click(page, 'Готово');
+  await page.getByText('Загрузка включена').waitFor();
+  assert.equal(await page.getByText('Нужен ваш ответ').count(), 0);
+  await click(page, 'Подогнать под банк');
+  await message(page, 'Остаток подогнан');
+  await tab(page, 'overview');
+  assert.match(await page.locator('#balance').textContent(), /915/);
+  assert.ok(asked.every(([, token]) => token === TOKEN));
+
+  await tab(page, 'more');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#content').getByRole('button', { name: 'Сохранить в файл' }).click()]);
+  const { readFile } = await import('node:fs/promises');
+  assert.ok(!(await readFile(await download.path(), 'utf8')).includes(TOKEN), 'в копии нет токена');
+  await page.evaluate(() => { location.hash = 'bank'; });
+  await click(page, 'Отключить');
+  await message(page, 'токен удалён');
+  assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes(TOKEN));
+  assert.deepEqual(errors, []);
+});
