@@ -1,3 +1,4 @@
+import { lookPage } from './look-view.js';
 import { pushPage } from './push-view.js';
 import { VERSION } from './version.js';
 import { el, icon } from './shell.js';
@@ -12,7 +13,7 @@ import { allowance, limitState } from './budget.js';
 import { dayChart } from './chart.js';
 import { SECTIONS, link } from './sections.js';
 import { BLOCKS, setting, visible } from './settings.js';
-import { arrangeForm, lookForm, ratesForm } from './personal-view.js';
+import { arrangeForm, ratesForm } from './personal-view.js';
 import { lockPage } from './lock-view.js';
 import { syncPage } from './sync-view.js';
 import { beside, button, card, fact, linkButton, ring, scale, text, tile, uiTile } from './ui.js';
@@ -335,7 +336,7 @@ const VIEWS = {
   'order-overview': arrangeForm,
   'order-nav': arrangeForm,
   rates: ratesForm,
-  look: lookForm,
+  look: lookPage,
   lock: lockPage,
   sync: syncPage,
 };

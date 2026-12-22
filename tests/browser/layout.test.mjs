@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setup } from './helpers.mjs';
+import { settle, setup } from './helpers.mjs';
 import { SECTIONS } from '../../js/sections.js';
 
 const SIZES = [[320, 568], [375, 812], [430, 932], [812, 375], [932, 430], [768, 1024], [1024, 768], [1440, 900]];
@@ -12,6 +12,7 @@ for (const [width, height] of SIZES) {
     for (const s of SECTIONS) {
       await page.locator(`#nav a[href="#${s.id}"]`).click();
       await page.getByRole('heading', { level: 1, name: s.title }).waitFor();
+      await settle(page);
       const m = await page.evaluate(() => {
         // Длинное содержимое: прокручиваться должна только область .content
         const filler = document.createElement('div');
