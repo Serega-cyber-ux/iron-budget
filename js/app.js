@@ -25,7 +25,7 @@ import { createPush, serverAddress } from './push.js';
 import { reminders } from './remind.js';
 import { dayLabel, monthOf, toDate } from './dates.js';
 import { formatMoney, moneyInput } from './money.js';
-import { inMonth, limits, noFilter } from './stats.js';
+import { balance, inMonth, limits, noFilter } from './stats.js';
 import {
   addToGoal, buildDebt, buildGoal, buildPayment, buildRepay, debtDraft, goalDraft, paymentDraft, recordPayment, skipPayment,
 } from './plans.js';
@@ -58,7 +58,7 @@ const cloud = createCloud({ win: window, local, store: {
 const today = () => toDate(new Date());
 
 function noCloud() {
-  return { open: false, url: '', how: 'create', code: '', error: '', shown: false, wipe: false };
+  return { open: false, url: '', how: 'create', code: '', error: '', shown: false, wipe: false, check: null };
 }
 const view = {
   offline: { supported: true, version: null },
@@ -434,6 +434,10 @@ const actions = {
     render();
     toTop();
   },
+  onStartJoin() {
+    view.cloud = { ...noCloud(), open: true, how: 'join' };
+    location.hash = 'sync';
+  },
   onStartSkip() {
     try { local.setItem(START_KEY, 'skip'); } catch { /* спросим ещё раз при следующем запуске */ }
     location.hash = 'overview';
@@ -756,6 +760,12 @@ const actions = {
     const f = view.cloud;
     f.error = '';
     try {
+      // Пустому устройству сравнивать нечего, остальным сначала показываем, что изменится
+      if (f.how === 'join' && !f.check && !store.fresh) {
+        const next = store.preview(await cloud.look(f.url, f.code));
+        f.check = { ...difference(store.data, next), before: balance(store.data), after: balance(next) };
+        return null;
+      }
       await (f.how === 'join' ? cloud.join(f.url, f.code) : cloud.create(f.url));
     } catch (e) {
       if (!(e instanceof FormError)) throw e;
@@ -766,6 +776,7 @@ const actions = {
     if (f.how === 'join') { view.filter = noFilter(); view.drafts = {}; }
     return { text: f.how === 'join' ? 'Данные объединены, дальше всё само.' : 'Синхронизация включена. Введите код на другом устройстве.' };
   }),
+  onCloudCancel: () => run(() => { view.cloud.check = null; }),
   onCloudNow: () => run(() => {
     setTimeout(() => syncCloud(true));
     return { text: 'Сверяю.' };

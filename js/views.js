@@ -292,6 +292,9 @@ function backup(doc, state, actions) {
     state.previous ? text(doc, `Прежние данные: операций ${state.previous.data.operations.length}, заменены ${dayLabel(toDate(new Date(state.previous.savedAt)))}.`) : null);
 }
 
+const cloudNote = (cloud) => (!cloud?.on ? null : cloud.error ? 'ошибка' : !cloud.at ? 'идёт'
+  : new Date(cloud.at).toLocaleString('ru-RU', { ...(toDate(new Date(cloud.at)) === toDate(new Date()) ? {} : { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' }));
+
 function more(doc, state, actions) {
   const { data } = state;
   const sections = sectionsOf(data);
@@ -320,7 +323,7 @@ function more(doc, state, actions) {
     ])),
     lockShown || isOn(data, 'sync') ? card(doc, 'Защита и перенос', menu([
       lockShown && ['lock', 'Код на экран', 'lock', state.lock.on ? 'включён' : 'выключен'],
-      isOn(data, 'sync') && ['sync', 'Синхронизация', 'sync'],
+      isOn(data, 'sync') && ['sync', 'Синхронизация', 'sync', cloudNote(state.cloud)],
     ])) : null,
     state.lastChange ? card(doc, 'Последнее изменение',
       text(doc, state.lastChange),

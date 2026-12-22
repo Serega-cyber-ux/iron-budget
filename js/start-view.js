@@ -98,6 +98,8 @@ export function startPage(doc, state, actions) {
       el(doc, 'button', { class: 'button', type: 'submit' }, last ? 'Готово' : 'Дальше'),
       draft.step ? button(doc, 'Назад', actions.onStartBack, 'plain') : null,
       button(doc, 'Пропустить', actions.onStartSkip, 'plain')),
-    draft.step ? null : card(doc, 'Уже есть данные?', linkButton(doc, 'Загрузить из файла', '#more', 'plain')),
+    draft.step ? null : card(doc, 'Уже есть данные?',
+      button(doc, 'Есть на другом устройстве', actions.onStartJoin, 'plain'),
+      linkButton(doc, 'Загрузить из файла', '#more', 'plain')),
   ];
 }

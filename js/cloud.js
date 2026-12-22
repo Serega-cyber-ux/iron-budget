@@ -2,7 +2,7 @@
 // Каждая запись шифруется на устройстве; сервер видит только количество, размер и время изменений.
 // Спор двух устройств решает merge.js: побеждает более поздняя правка, удаления не теряются.
 import { DataError, LISTS, SCHEMA } from './data.js';
-import { canonical } from './merge.js';
+import { canonical, print } from './canonical.js';
 import { keysFrom, newCode, parseCode } from './cloud-crypto.js';
 import { serverAddress } from './push.js';
 
@@ -16,20 +16,6 @@ const ROUNDS = 6;
 const FIRST = ['accounts', 'categories'];
 
 const LOST = { gone: 'на сервере нет данных с этим кодом: их удалили или код введён неверно', auth: 'код не подошёл' };
-
-// Короткий отпечаток, чтобы понять, что запись изменилась
-function print(text) {
-  let a = 0xdeadbeef;
-  let b = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 2654435761);
-    b = Math.imul(b ^ c, 1597334677);
-  }
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
-}
 
 // Записи для сервера: { ключ: текст }. Удалённое — тоже запись, без содержимого
 export function toRecords({ data, changes }) {
@@ -237,6 +223,13 @@ export function createCloud({ win, local, store, now = () => Date.now() }) {
     get error() { return read()?.error ?? ''; },
     create: (url) => start(url, newCode(), true),
     join: (url, code) => start(url, parseCode(code), false),
+    // Что лежит на сервере под этим кодом. На устройстве ничего не меняет
+    async look(url, code) {
+      const state = { url: serverAddress(url), code: parseCode(code) };
+      const { epoch } = await post(state, '/s/open');
+      const { got } = await pull({ ...state, epoch }, 0);
+      return fromRecords([...got.values()].map(([, text]) => text));
+    },
     off() { local.removeItem(CLOUD_KEY); active = null; },
     async wipe() {
       await post(read(), '/s/delete');
