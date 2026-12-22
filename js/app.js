@@ -13,6 +13,8 @@ import { createLock } from './lock.js';
 import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
 import { MIN_PASSWORD, seal, unseal } from './sync.js';
 import { saveFile } from './file.js';
+import { createPush, serverAddress } from './push.js';
+import { reminders } from './remind.js';
 import { dayLabel, monthOf, toDate } from './dates.js';
 import { formatMoney, moneyInput } from './money.js';
 import { inMonth, limits, noFilter } from './stats.js';
@@ -32,6 +34,7 @@ const shell = document.getElementById('shell');
 const local = safeLocalStorage();
 const lock = createLock({ local });
 const store = createStore({ local, idb: idbStorage(window.indexedDB) });
+const push = createPush({ win: window, local, list: (settings, now) => reminders(store.data, settings, now) });
 const today = () => toDate(new Date());
 
 const view = {
@@ -72,6 +75,7 @@ const DRAFTS = {
   rates: () => ratesDraft(store.data),
   look: () => ({ ...setting(store.data, 'look'), themeName: '' }),
   lock: lockDraft,
+  push: () => ({ url: '', submit: 'Подключить', ...push.settings }),
   ...Object.fromEntries(['accounts', 'expense', 'income', 'overview', 'nav'].map((what) => [`order-${what}`, () => orderDraft(what)])),
 };
 
@@ -125,6 +129,7 @@ function render() {
     hour: new Date().getHours(),
     data: shown(),
     lock,
+    push,
     previous: store.previous,
     lastChange: store.lastChange,
     backupDue: store.backupDue,
@@ -153,6 +158,7 @@ async function run(action) {
   if (view.busy) return;
   view.busy = true;
   const before = location.hash;
+  const { data } = store;
   try {
     view.message = (await action()) ?? null;
   } catch (e) {
@@ -163,6 +169,16 @@ async function run(action) {
   }
   render();
   if (location.hash !== before) toTop();
+  if (store.data !== data) {
+    trusted = true;
+    updateReminders();
+  }
+}
+
+// Если данные не прочитались, список напоминаний на сервере не трогаем: пустой стёр бы его
+let trusted = false;
+function updateReminders() {
+  if (trusted) push.sync().catch(() => {}); // причина сохранится и видна в «Уведомлениях»
 }
 
 // Просим браузер не удалять данные при нехватке места
@@ -436,6 +452,26 @@ const actions = {
     lock.setAfter(document.getElementById(focusId).value);
   },
 
+  onPushSetting(focusId) {
+    const { url, submit, error, ...settings } = draftOf(route());
+    push.save(settings);
+    updateReminders();
+    if (focusId) actions.onDraftChange(focusId);
+  },
+  onPushOn: () => save(
+    (draft) => serverAddress(draft.url),
+    async (url) => {
+      if (!trusted) throw new DataError('сначала загрузите данные');
+      await push.connect(url);
+      return { text: 'Уведомления включены.', action: 'Проверить', run: testPush };
+    }),
+  onPushTest: () => run(testPush),
+  onPushStatus: () => run(async () => ({ text: await push.status() })),
+  onPushOff: () => run(async () => {
+    await push.disconnect();
+    return { text: 'Уведомления отключены.' };
+  }),
+
   onSyncVisible() {
     view.sync.visible = !view.sync.visible;
     render();
@@ -494,6 +530,11 @@ const actions = {
   }),
 };
 
+async function testPush() {
+  await push.test();
+  return { text: 'Закройте приложение: уведомление придёт через одну-две минуты.' };
+}
+
 // Отдаёт файл. Если телефон просит новое касание — предлагает его в сообщении
 async function give(name, text, done, second) {
   const result = await saveFile(window, name, text, second);
@@ -539,6 +580,14 @@ const refresh = () => {
 window.addEventListener('storage', (event) => {
   if (event.key === KEY) store.load().then(refresh);
 });
+// Нажали на уведомление, а приложение уже открыто. Начатый ввод не сбиваем
+navigator.serviceWorker?.addEventListener('message', (event) => {
+  if (event.data?.type === 'open' && !DRAFTS[route().page.id]) location.hash = event.data.page;
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') updateReminders();
+});
+window.addEventListener('online', updateReminders);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', dress);
 
 const lockScreen = createLockScreen(window, { box: document.getElementById('lock'), shell, lock, onOpen: render });
@@ -549,9 +598,11 @@ const PROBLEMS = {
 };
 const problem = PROBLEMS[await store.load()];
 if (problem) view.message = { text: problem };
+trusted = !problem;
 if (lock.on) lockScreen.show();
 render();
 startViewportGuard(window);
+updateReminders();
 startOffline(window, (state) => {
   if (state.supported === view.offline.supported && state.version === view.offline.version) return;
   view.offline = state;
