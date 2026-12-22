@@ -104,6 +104,48 @@ export function monthFacts(data, month, today) {
   };
 }
 
+// --- Год ---
+
+export const yearOf = (date) => date.slice(0, 4);
+export const years = (data, today) => [...new Set([yearOf(today), ...data.operations.map((o) => yearOf(o.date))])].sort();
+
+// what — 'expense', 'income' или номер категории
+const matches = (what) => (o) => o.type === what || o.categoryId === what;
+export function monthly(data, year, what) {
+  const sums = Array(12).fill(0);
+  const fits = matches(what);
+  for (const o of data.operations) if (yearOf(o.date) === year && fits(o)) sums[o.date.slice(5, 7) - 1] += o.base;
+  return sums;
+}
+
+// Идущий год сравниваем с теми же днями прошлого, закончившийся — целиком
+export function yearFacts(data, year, today) {
+  const past = String(year - 1).padStart(4, '0');
+  const partial = year === yearOf(today);
+  const upTo = (y) => (o) => yearOf(o.date) === y && (!partial || o.date.slice(5) <= today.slice(5));
+  const ops = data.operations.filter((o) => yearOf(o.date) === year);
+  const now = data.operations.filter(upTo(year));
+  const before = data.operations.filter(upTo(past));
+  const had = new Map(byCategory(data, before, 'expense').map((x) => [x.category.id, x.total]));
+  const has = new Map(byCategory(data, now, 'expense').map((x) => [x.category.id, x.total]));
+  const shifts = data.categories.map((category) => ({ category, now: has.get(category.id) ?? 0, before: had.get(category.id) ?? 0 }))
+    .map((x) => ({ ...x, by: x.now - x.before })).filter((x) => x.by);
+  // Средний месяц — только по законченным, начиная с первого, где есть записи
+  const first = ops.map((o) => monthOf(o.date)).sort()[0];
+  const full = first ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).filter((m) => m >= first && m < monthOf(today)) : [];
+  const spent = monthly(data, year, 'expense');
+  const costly = Math.max(...spent);
+  return {
+    past, partial, had, hasPast: before.some((o) => o.type !== 'transfer'),
+    whole: totals(ops), now: totals(now), before: totals(before),
+    expenses: byCategory(data, ops, 'expense'),
+    more: shifts.filter((x) => x.by > 0).sort((a, b) => b.by - a.by).slice(0, 3),
+    less: shifts.filter((x) => x.by < 0).sort((a, b) => a.by - b.by).slice(0, 3),
+    average: full.length ? Math.round(full.reduce((sum, m) => sum + spent[m.slice(5) - 1], 0) / full.length) : null,
+    costly: costly ? spent.indexOf(costly) : null,
+  };
+}
+
 export const noFilter = () => ({ text: '', type: '', categoryId: '', accountId: '', period: 'month' });
 export const isFiltered = (f) => Boolean(f.text.trim() || f.type || f.categoryId || f.accountId || f.period === 'all');
 

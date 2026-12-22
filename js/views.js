@@ -1,6 +1,7 @@
 import { lookPage } from './look-view.js';
 import { templateForm, templateList, templatesCard } from './templates-view.js';
 import { bankPage } from './bank-view.js';
+import { yearPage } from './year-view.js';
 import { startPage } from './start-view.js';
 import { pushPage } from './push-view.js';
 import { featuresPage } from './features-view.js';
@@ -108,6 +109,7 @@ function overview(doc, state, actions, section) {
         el(doc, 'section', { class: 'card' }, uiTile(doc, 'down'), el(doc, 'h2', {}, 'Доход'), el(doc, 'p', { class: 'sum', id: 'income' }, formatMoney(now.income)), change(doc, thisTime.income, lastTime.income, 'income-change')),
         el(doc, 'section', { class: 'card' }, uiTile(doc, 'up'), el(doc, 'h2', {}, 'Расход'), el(doc, 'p', { class: 'sum', id: 'expense' }, formatMoney(now.expense)), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
       el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`),
+      isOn(data, 'year') ? linkButton(doc, 'Статистика за год', '#year', 'plain') : null,
     ],
     daily: () => (month === monthOf(today) ? daily(doc, data, today) : null),
     warnings: () => warnings(doc, data, month),
@@ -304,6 +306,7 @@ function more(doc, state, actions) {
     card(doc, 'Настройка', menu([
       ['accounts', 'Счета', 'accounts'],
       ['categories', 'Категории', 'categories'],
+      isOn(data, 'year') ? ['year', 'Статистика за год', 'chart'] : null,
       isOn(data, 'templates') ? ['templates', 'Шаблоны', 'repeat'] : null,
       isOn(data, 'bank') ? ['bank', 'monobank', 'bank', state.mono?.on ? (state.mono.ask.length ? 'нужен ответ' : state.mono.error ? 'ошибка' : 'включён') : null] : null,
       isOn(data, 'currency') ? ['rates', 'Курсы валют', 'rates'] : null,
@@ -333,6 +336,7 @@ function more(doc, state, actions) {
 
 const VIEWS = {
   start: startPage,
+  year: yearPage,
   bank: bankPage,
   push: pushPage,
   overview, operations, budget, more,

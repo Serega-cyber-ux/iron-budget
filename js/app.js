@@ -75,6 +75,7 @@ const view = {
   lookUndo: [], // шаги на странице оформления
   styleFound: '',
   themeForm: { name: '', code: '' },
+  year: { at: '', what: 'expense', month: null }, // что открыто в статистике за год
   cloud: noCloud(), // форма автоматической синхронизации
   sync: { password: '', visible: false, pending: null }, // пароль живёт, пока приложение открыто
 };
@@ -382,6 +383,11 @@ const actions = {
     view.filter = { ...noFilter(), ...filter };
     if (route().page.id === 'operations') render();
   },
+  onYear(patch) {
+    Object.assign(view.year, patch);
+    render();
+  },
+  onYearMonth: (month) => { view.year.month = month; },
   onMonth(month) {
     view.month = month;
     render();
