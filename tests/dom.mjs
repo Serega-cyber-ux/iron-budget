@@ -1,6 +1,6 @@
 // Минимальная заглушка DOM для тестов без браузера.
 class Node {
-  constructor(tag) { this.tag = tag; this.attrs = {}; this.children = []; this.listeners = {}; }
+  constructor(tag) { this.tag = tag; this.attrs = {}; this.children = []; this.listeners = {}; this.style = {}; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return this.attrs[k] ?? null; }
   append(...nodes) { this.children.push(...nodes); }
