@@ -49,3 +49,6 @@ export async function tab(page, id) {
   await page.locator(`#nav a[href="#${id}"]`).click();
   await page.locator(`#nav a[href="#${id}"][aria-current="page"]`).waitFor();
 }
+
+// Замеры — после того, как экран встал на место
+export const settle = (page) => page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));

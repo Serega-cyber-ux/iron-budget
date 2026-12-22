@@ -2,7 +2,7 @@ import { VERSION } from './version.js';
 import { el, icon } from './shell.js';
 import { offlineHint, offlineLabel, hasUpdate } from './offline.js';
 import { CURRENCIES, formatMoney, rateInput } from './money.js';
-import { dayLabel, dayOf, monthLabel, monthOf, shortDay, toDate } from './dates.js';
+import { dayLabel, dayOf, greeting, weekday, monthLabel, monthOf, shortDay, toDate } from './dates.js';
 import {
   accountBalances, balance, byCategory, byDay, comparison, daily as spentByDay, inMonth, isFiltered, limits,
   missingRates, monthFacts, months, rateOf, search, summary, totals,
@@ -14,7 +14,7 @@ import { BLOCKS, setting, visible } from './settings.js';
 import { arrangeForm, lookForm, ratesForm } from './personal-view.js';
 import { lockPage } from './lock-view.js';
 import { syncPage } from './sync-view.js';
-import { button, card, fact, linkButton, row, scale, text } from './ui.js';
+import { beside, button, card, fact, linkButton, ring, scale, text, tile, uiTile } from './ui.js';
 import { debtForm, dueCard, goalForm, goalsCard, paymentForm, plans } from './plans-view.js';
 import { accountForm, accountList, categoryForm, categoryList, limitsForm, operationForm, select, TYPES } from './forms.js';
 
@@ -32,7 +32,7 @@ function monthSwitch(doc, { data, month, today }, { onMonth }) {
     step(all[at + 1], 'Следующий месяц', 'M9 5l7 7-7 7'));
 }
 
-const nothing = (doc, state, section) => (state.data.operations.length || balance(state.data) ? null : card(doc, 'Пока пусто',
+const nothing = (doc, state, section) => (state.data.operations.length || balance(state.data) ? null : el(doc, 'section', { class: 'card empty' }, uiTile(doc, 'empty'), el(doc, 'h2', {}, 'Пока пусто'),
   text(doc, section.empty),
   linkButton(doc, 'Добавить операцию', '#add'),
   linkButton(doc, 'Загрузить из файла', '#more', 'plain')));
@@ -40,7 +40,8 @@ const nothing = (doc, state, section) => (state.data.operations.length || balanc
 function accounts(doc, data) {
   const left = accountBalances(data);
   const shown = data.accounts.filter((a) => !a.archived || left.get(a.id));
-  return shown.length < 2 ? null : el(doc, 'dl', { class: 'facts' }, shown.map((a) => fact(doc, a.name, formatMoney(left.get(a.id), a.currency))));
+  return shown.length < 2 ? null : el(doc, 'dl', { class: 'facts accounts' }, shown.map((a) => el(doc, 'div', {},
+    el(doc, 'dt', {}, tile(doc, a), a.name), el(doc, 'dd', {}, formatMoney(left.get(a.id), a.currency)))));
 }
 
 // Откуда взялся общий остаток, если есть счета в валюте
@@ -82,21 +83,21 @@ function overview(doc, state, actions, section) {
     return rows.length ? card(doc, title, el(doc, 'ul', { class: 'list' }, rows.map((r) => {
       const percent = Math.round((r.total / total) * 100);
       return el(doc, 'li', {}, el(doc, 'a', { class: 'row', href: '#operations', click: () => actions.onFilter({ type, categoryId: r.category.id }) },
-        scale(doc, r.category.name, formatMoney(r.total), r.total / total,
-          `${percent || '< 1'}% · было ${formatMoney(before.get(r.category.id) ?? 0)}`)));
+        beside(doc, tile(doc, r.category), scale(doc, r.category.name, formatMoney(r.total), r.total / total,
+          `${percent || '< 1'}% · было ${formatMoney(before.get(r.category.id) ?? 0)}`))));
     }))) : null;
   };
   const period = versus.full
     ? lower(monthLabel(versus.previous))
     : `1–${versus.last} ${shortDay(`${versus.previous}-01`).split(' ')[1]}`;
   const blocks = {
-    balance: () => card(doc, 'Остаток', el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), accounts(doc, data), rateNote(doc, data)),
+    balance: () => el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), accounts(doc, data), rateNote(doc, data)),
     due: () => dueCard(doc, state, actions),
     month: () => [
       monthSwitch(doc, state, actions),
       el(doc, 'div', { class: 'tiles' },
-        card(doc, 'Доход', el(doc, 'p', { class: 'sum', id: 'income' }, formatMoney(now.income)), change(doc, thisTime.income, lastTime.income, 'income-change')),
-        card(doc, 'Расход', el(doc, 'p', { class: 'sum', id: 'expense' }, formatMoney(now.expense)), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
+        el(doc, 'section', { class: 'card' }, uiTile(doc, 'down'), el(doc, 'h2', {}, 'Доход'), el(doc, 'p', { class: 'sum', id: 'income' }, formatMoney(now.income)), change(doc, thisTime.income, lastTime.income, 'income-change')),
+        el(doc, 'section', { class: 'card' }, uiTile(doc, 'up'), el(doc, 'h2', {}, 'Расход'), el(doc, 'p', { class: 'sum', id: 'expense' }, formatMoney(now.expense)), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
       el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`),
     ],
     daily: () => (month === monthOf(today) ? daily(doc, data, today) : null),
@@ -128,7 +129,8 @@ function amountLabel(o) {
 }
 
 function operationRow(doc, data, dated) {
-  const names = new Map([...data.categories, ...data.accounts].map((x) => [x.id, x.name]));
+  const items = new Map([...data.categories, ...data.accounts].map((x) => [x.id, x]));
+  const names = new Map([...items].map(([id, x]) => [id, x.name]));
   const several = data.accounts.length > 1;
   const title = (o) => (o.type === 'transfer' ? `${names.get(o.accountId)} → ${names.get(o.toAccountId)}` : names.get(o.categoryId));
   const details = (o) => [dated ? shortDay(o.date) : '', several && o.type !== 'transfer' ? names.get(o.accountId) : '', o.note].filter(Boolean).join(' · ');
@@ -140,11 +142,17 @@ function operationRow(doc, data, dated) {
     if (target === o.currency) return null;
     return `пришло ${target === 'UAH' ? formatMoney(o.base) : formatMoney(o.toAmount, target)}`;
   };
-  return (o) => el(doc, 'li', {}, el(doc, 'a', { class: 'op', href: link('edit', o.id) },
-    el(doc, 'div', {}, el(doc, 'span', {}, title(o)), details(o) ? el(doc, 'small', {}, details(o)) : null),
+  return (o) => el(doc, 'li', {}, el(doc, 'a', { class: 'op', href: link('edit', o.id), 'data-op': o.id },
+    o.type === 'transfer' ? uiTile(doc, 'transfer') : tile(doc, items.get(o.categoryId)),
+    el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, title(o)), details(o) ? el(doc, 'small', {}, details(o)) : null),
     el(doc, 'div', { class: 'amount' },
       el(doc, 'b', { class: o.type }, amountLabel(o)),
       second(o) ? el(doc, 'small', {}, second(o)) : null)));
+}
+
+function daySum(doc, list) {
+  const { expense } = totals(list);
+  return expense ? el(doc, 'small', {}, `расход ${formatMoney(expense)}`) : null;
 }
 
 const PAGE = 200; // сколько операций показывать сразу
@@ -168,7 +176,8 @@ function operations(doc, state, actions, section) {
     months.hidden = all;
     reset.hidden = !active;
     const everywhere = !found.length && active && !all ? search(data, state.month, { ...filter, period: 'all' }).length : 0;
-    const shown = byDay(found).flatMap(([date, list]) => list.map((o) => [date, o])).slice(0, limit);
+    const whole = new Map(byDay(found));
+    const shown = [...whole].flatMap(([date, list]) => list.map((o) => [date, o])).slice(0, limit);
     const days = new Map();
     for (const [date, o] of shown) days.set(date, [...(days.get(date) ?? []), o]);
     results.replaceChildren(...[
@@ -177,7 +186,7 @@ function operations(doc, state, actions, section) {
       found.length ? null : card(doc, null,
         text(doc, !active ? 'В этом месяце операций нет.' : all ? 'Ничего не найдено.' : 'В этом месяце ничего не найдено.'),
         everywhere ? button(doc, `Показать за всё время: ${everywhere}`, () => actions.onFilter({ ...filter, period: 'all' }), 'plain') : null),
-      ...[...days].map(([date, list]) => card(doc, dayLabel(date), el(doc, 'ul', { class: 'list' }, list.map(line)))),
+      ...[...days].map(([date, list]) => card(doc, null, el(doc, 'div', { class: 'head' }, el(doc, 'h2', {}, dayLabel(date)), daySum(doc, whole.get(date))), el(doc, 'ul', { class: 'list' }, list.map(line)))),
       found.length > limit ? button(doc, 'Показать ещё', () => { limit += PAGE; fill(); }, 'plain') : null,
     ].filter(Boolean));
   }
@@ -202,14 +211,18 @@ const STATES = {
   near: (x) => `⚠ Почти исчерпан, осталось ${formatMoney(x.left)}`,
   ok: (x) => `Осталось ${formatMoney(x.left)}`,
 };
-const limitRow = (doc, x) => row(doc, x.category.name, `${formatMoney(x.spent)} из ${formatMoney(x.category.limit)}`,
-  x.spent / x.category.limit, STATES[limitState(x)](x));
+const limitRow = (doc, x) => el(doc, 'li', { class: 'row' }, beside(doc, x.category.id ? tile(doc, x.category) : uiTile(doc, 'accounts'),
+  scale(doc, x.category.name, `${formatMoney(x.spent)} из ${formatMoney(x.category.limit)}`, x.spent / x.category.limit, STATES[limitState(x)](x), limitState(x))));
 
 function daily(doc, data, today) {
   const a = allowance(data, today);
   if (!a) return null;
-  return card(doc, a.today < 0 ? 'Сегодня сверх нормы' : 'Сегодня ещё можно',
-    el(doc, 'p', { class: 'big', id: 'allowance' }, formatMoney(Math.abs(a.today))),
+  const over = a.today < 0;
+  return card(doc, null,
+    el(doc, 'div', { class: 'gauge' },
+      el(doc, 'div', {}, el(doc, 'h2', {}, over ? 'Сегодня сверх нормы' : 'Сегодня ещё можно'),
+        el(doc, 'p', { class: 'big', id: 'allowance' }, formatMoney(Math.abs(a.today)))),
+      ring(doc, over ? 1 : a.norm ? a.today / a.norm : 0, 'accounts', over ? 'over' : '')),
     text(doc, `Норма на день ${formatMoney(a.norm)}, сегодня потрачено ${formatMoney(a.spentToday)}.`),
     a.next === null ? null : text(doc, `Если сегодня больше не тратить, дальше — по ${formatMoney(a.next)} в день, дней: ${a.days - 1}.`),
     a.byMoney ? text(doc, 'Денег на счетах меньше, чем осталось по лимитам, поэтому считаем от остатка.') : null);
@@ -270,23 +283,23 @@ function backup(doc, state, actions) {
 function more(doc, state, actions) {
   const inNav = visible(SECTIONS, setting(state.data, 'nav'));
   const hidden = SECTIONS.filter((s) => !inNav.includes(s));
-  const menu = (items) => el(doc, 'ul', { class: 'list menu' }, items.map(([id, title, note]) => el(doc, 'li', {},
-    el(doc, 'a', { class: 'op', href: `#${id}` }, el(doc, 'span', {}, title), note ? el(doc, 'small', {}, note) : null))));
+  const menu = (items) => el(doc, 'ul', { class: 'list menu' }, items.map(([id, title, sign, note]) => el(doc, 'li', {},
+    el(doc, 'a', { class: 'op', href: `#${id}` }, sign ? uiTile(doc, sign) : null, el(doc, 'span', { class: 'body' }, title), note ? el(doc, 'small', {}, note) : null))));
   return [
     hidden.length ? card(doc, 'Разделы', menu(hidden.map((s) => [s.id, s.label ?? s.title]))) : null,
     card(doc, 'Настройка', menu([
-      ['accounts', 'Счета'],
-      ['categories', 'Категории'],
-      ['rates', 'Курсы валют'],
+      ['accounts', 'Счета', 'accounts'],
+      ['categories', 'Категории', 'categories'],
+      ['rates', 'Курсы валют', 'rates'],
     ])),
     card(doc, 'Под себя', menu([
-      ['look', 'Оформление'],
-      ['order-overview', 'Главный экран'],
-      ['order-nav', 'Панель разделов'],
+      ['look', 'Оформление', 'palette'],
+      ['order-overview', 'Главный экран', 'layout'],
+      ['order-nav', 'Панель разделов', 'panel'],
     ])),
     card(doc, 'Защита и перенос', menu([
-      ['lock', 'Код на экран', state.lock.on ? 'включён' : 'выключен'],
-      ['sync', 'Синхронизация'],
+      ['lock', 'Код на экран', 'lock', state.lock.on ? 'включён' : 'выключен'],
+      ['sync', 'Синхронизация', 'sync'],
     ])),
     state.lastChange ? card(doc, 'Последнее изменение',
       text(doc, state.lastChange),
@@ -324,10 +337,16 @@ const VIEWS = {
   sync: syncPage,
 };
 
+function hello({ data, today, hour }) {
+  const name = setting(data, 'look').name.trim();
+  return `${hour === undefined ? '' : `${greeting(hour)}${name ? `, ${name}` : ''} · `}${weekday(today)}, ${shortDay(today)}`;
+}
+
 export function renderSection(doc, content, section, state, actions) {
-  content.replaceChildren(el(doc, 'div', { class: 'page' },
+  content.replaceChildren(el(doc, 'div', { class: `page ${state.enter ?? ''}`.trim() },
     section.back ? el(doc, 'a', { class: 'back', href: `#${section.back}` }, '‹ Назад') : el(doc, 'p', { class: 'brand' }, 'Iron Budget'),
     el(doc, 'h1', {}, section.title),
+    section.id === 'overview' ? el(doc, 'p', { class: 'today', id: 'today' }, hello(state)) : null,
     hasUpdate(state.offline, VERSION) ? el(doc, 'section', { class: 'card', id: 'update' },
       el(doc, 'h2', {}, 'Обновление загружено'),
       text(doc, 'Новая версия включится сама при следующем запуске.'),

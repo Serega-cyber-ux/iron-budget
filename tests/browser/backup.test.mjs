@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { balance, file, load, open } from './helpers.mjs';
+import { balance, file, load, open, settle } from './helpers.mjs';
 import { fromBackup } from '../../js/data.js';
 import { sample } from '../sample.mjs';
 
@@ -78,6 +78,7 @@ test('с данными ничего не вылезает вбок', async (t) 
     for (const id of ['overview', 'operations', 'budget', 'more', 'add', 'accounts', 'categories', 'limits', 'goals', 'goal/new', 'payment/p', 'debt/d', 'account/new', 'rates', 'look', 'order-overview', 'order-nav', 'order-expense', 'lock', 'sync']) {
       await page.evaluate((x) => { location.hash = x; }, id);
       await page.waitForTimeout(50);
+      await settle(page);
       const wide = await page.evaluate(() => [...document.querySelectorAll('.content, .card')].filter((n) => n.scrollWidth > n.clientWidth).length);
       assert.equal(wide, 0, `${id} ${width}x${height}`);
     }

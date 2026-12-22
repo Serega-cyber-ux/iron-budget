@@ -1,6 +1,6 @@
 // Настройка кода и экран, который его спрашивает.
 import { el } from './shell.js';
-import { button, card, text } from './ui.js';
+import { button, card, text, uiTile } from './ui.js';
 import { chips, field, form, select } from './forms.js';
 import { need } from './edit.js';
 import { CODE } from './lock.js';
@@ -78,7 +78,7 @@ export function createLockScreen(win, { box, shell, lock, onOpen }) {
       if (waiting) b.setAttribute('disabled', '');
       return b;
     };
-    dots = el(doc, 'div', { class: 'dots', role: 'img' });
+    dots = el(doc, 'div', { class: `dots${status || waiting ? ' shake' : ''}`, role: 'img' });
     drawDots();
     box.replaceChildren(el(doc, 'div', {}, ...(recovering ? [
       el(doc, 'form', { class: 'card', novalidate: '', submit: (e) => { e.preventDefault(); recover(); } },
@@ -88,6 +88,7 @@ export function createLockScreen(win, { box, shell, lock, onOpen }) {
         el(doc, 'button', { class: 'button', type: 'submit' }, 'Снять код'),
         button(doc, 'Назад', () => { recovering = false; draw(); }, 'plain')),
     ] : [
+      uiTile(doc, 'lock'),
       el(doc, 'p', { class: 'brand' }, 'Iron Budget'),
       el(doc, 'h1', {}, 'Введите код'),
       dots,

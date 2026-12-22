@@ -17,6 +17,9 @@ export const monthLabel = (month) => `${MONTHS[month.slice(5) - 1]} ${month.slic
 export const dayLabel = (date) => `${Number(date.slice(8))} ${OF_MONTH[date.slice(5, 7) - 1]} ${date.slice(0, 4)}`;
 export const dayOf = (date) => Number(date.slice(8));
 export const shortDay = (date) => `${dayOf(date)} ${OF_MONTH[date.slice(5, 7) - 1]}`;
+const WEEK = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
+export const weekday = (date) => WEEK[new Date(`${date}T00:00:00Z`).getUTCDay()];
+export const greeting = (hour) => (hour < 5 ? 'Доброй ночи' : hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер');
 export const daysIn = (month) => new Date(Date.UTC(month.slice(0, 4), month.slice(5), 0)).getUTCDate();
 
 export function previousMonth(month) {

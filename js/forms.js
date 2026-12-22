@@ -1,6 +1,7 @@
 import { el } from './shell.js';
 import { link } from './sections.js';
-import { button, card, linkButton, text } from './ui.js';
+import { button, card, linkButton, text, tile } from './ui.js';
+import { COLORS, ICONS } from './icons.js';
 import {
   accountChoices, accountOf, arrivesIn, autofill, categoryChoices, currencyFixed, limitCategories, plansWith, usedBy, usesCurrency,
 } from './edit.js';
@@ -32,12 +33,25 @@ export function select(doc, draft, name, label, options, onChange) {
 }
 
 // Выбор одним касанием
-export function chips(doc, draft, name, label, options, onChange) {
-  return el(doc, 'fieldset', { class: 'chips' }, el(doc, 'legend', {}, label), el(doc, 'div', {}, options.map(([value, title]) => {
+// options: [значение, подпись, плитка]
+export function chips(doc, draft, name, label, options, onChange, kind = '') {
+  return el(doc, 'fieldset', { class: `chips ${kind}`.trim() }, el(doc, 'legend', {}, label), el(doc, 'div', {}, options.map(([value, title, picture]) => {
     const input = el(doc, 'input', { type: 'radio', name, value, id: `${name}-${value}`, change: () => { draft[name] = value; onChange?.(`${name}-${value}`); } });
     if (value === draft[name]) input.setAttribute('checked', '');
-    return el(doc, 'label', {}, input, el(doc, 'span', {}, title));
+    // Подпись только для чтения вслух, если плитка говорит сама за себя
+    if (picture && kind === 'signs') input.setAttribute('aria-label', title);
+    return el(doc, 'label', {}, input, el(doc, 'span', {}, picture ?? null, kind === 'signs' ? null : title));
   })));
+}
+
+// Значок и цвет счёта или категории; пока не выбраны — как подобралось по названию
+function signs(doc, draft, actions) {
+  return el(doc, 'details', { class: 'filters', ...(draft.signs ? { open: '' } : {}), toggle: (e) => { draft.signs = e.target.open; } },
+    el(doc, 'summary', {}, 'Значок и цвет'),
+    chips(doc, draft, 'icon', 'Значок', [['', 'Подобрать по названию', tile(doc, { name: draft.name, color: draft.color })],
+      ...[...ICONS].map(([id, x]) => [id, x.name, tile(doc, { icon: id, color: draft.color })])], actions.onDraftChange, 'signs'),
+    chips(doc, draft, 'color', 'Цвет', [['', 'Обычный', tile(doc, { name: draft.name, icon: draft.icon })],
+      ...COLORS.map(([color, title]) => [color, title, tile(doc, { name: draft.name, icon: draft.icon, color })])], actions.onDraftChange, 'signs'));
 }
 
 const CURRENCY = Object.entries(CURRENCIES);
@@ -57,6 +71,7 @@ export function form(doc, draft, onSave, back, ...children) {
 }
 
 export const missing = (doc) => [card(doc, 'Запись не найдена', text(doc, 'Возможно, она удалена.'))];
+export const withTiles = (doc, list) => list.map((x) => [x.id, x.name, tile(doc, x)]);
 export const pairs = (list) => list.map((x) => [x.id, x.name]);
 
 export function operationForm(doc, state, actions, page) {
@@ -82,12 +97,12 @@ export function operationForm(doc, state, actions, page) {
   const money = { inputmode: 'decimal', placeholder: '0', class: 'money' };
   return [
     form(doc, draft, actions.onSaveOperation, page.back ?? 'operations',
-      chips(doc, draft, 'type', 'Вид', TYPES, actions.onDraftType),
+      chips(doc, draft, 'type', 'Вид', TYPES, actions.onDraftType, 'segments'),
       field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money, recount),
       transfer && !original ? null : currencyChips(doc, data, draft, actions, account),
       foreign ? field(doc, draft, 'base', transfer && !toForeign ? 'Придёт на счёт, ₴' : 'Сумма в гривне для отчётов, ₴', { inputmode: 'decimal', placeholder: '0' }, byHand('base', 'baseAuto')) : null,
       arrives ? field(doc, draft, 'toAmount', `Придёт на счёт, ${CURRENCIES[arrives]}`, { inputmode: 'decimal', placeholder: '0' }, byHand('toAmount', 'toAuto')) : null,
-      transfer ? null : chips(doc, draft, 'categoryId', 'Категория', pairs(categoryChoices(data, draft.type, original?.categoryId))),
+      transfer ? null : chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, categoryChoices(data, draft.type, original?.categoryId))),
       select(doc, draft, 'accountId', transfer ? 'Со счёта' : 'Счёт', accounts, () => actions.onDraftAccount()),
       transfer ? select(doc, draft, 'toAccountId', 'На счёт', [['', 'Выберите'], ...targets], () => actions.onDraftChange('toAccountId')) : null,
       field(doc, draft, 'date', 'Дата', { type: 'date' }),
@@ -132,7 +147,8 @@ export function accountForm(doc, state, actions, page) {
       fixed ? null : chips(doc, draft, 'currency', 'Валюта счёта', CURRENCY, actions.onDraftCurrency),
       draft.currency !== 'UAH' && !rateOf(data, draft.currency)
         ? field(doc, draft, 'rate', `Курс: сколько гривен стоит 1 ${CURRENCIES[draft.currency]}`, { inputmode: 'decimal', placeholder: '0' }) : null,
-      field(doc, draft, 'start', `Сколько было до первой записи, ${CURRENCIES[draft.currency]}`, { placeholder: '0' })),
+      field(doc, draft, 'start', `Сколько было до первой записи, ${CURRENCIES[draft.currency]}`, { placeholder: '0' }),
+      signs(doc, draft, actions)),
     original ? manage(doc, state, actions, 'accounts', original) : null,
   ];
 }
@@ -143,13 +159,15 @@ export function categoryForm(doc, state, actions, page) {
   return [
     form(doc, state.draft, actions.onSaveCategory, page.back,
       field(doc, state.draft, 'name', state.draft.type === 'income' ? 'Источник дохода' : 'Категория расхода'),
-      state.draft.type === 'expense' ? field(doc, state.draft, 'limit', 'Лимит на месяц, ₴', { inputmode: 'decimal', placeholder: 'Без лимита' }) : null),
+      state.draft.type === 'expense' ? field(doc, state.draft, 'limit', 'Лимит на месяц, ₴', { inputmode: 'decimal', placeholder: 'Без лимита' }) : null,
+      signs(doc, state.draft, actions)),
     original ? manage(doc, state, actions, 'categories', original) : null,
   ];
 }
 
 const choice = (doc, page, item, value) => el(doc, 'li', {}, el(doc, 'a', { class: 'op', href: link(page, item.id) },
-  el(doc, 'div', {}, el(doc, 'span', {}, item.name), item.archived ? el(doc, 'small', {}, 'Скрыто из выбора') : null),
+  tile(doc, item),
+  el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, item.name), item.archived ? el(doc, 'small', {}, 'Скрыто из выбора') : null),
   value ? el(doc, 'div', { class: 'amount' }, value) : null));
 
 export function accountList(doc, { data }) {

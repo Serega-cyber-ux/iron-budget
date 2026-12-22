@@ -6,7 +6,7 @@ import { startViewportGuard } from './viewport.js';
 import { createStore, idbStorage, KEY } from './store.js';
 import { DataError, readBackup, toBackup } from './data.js';
 import { difference, merge } from './merge.js';
-import { DEFAULTS, arrange, arranged, putSetting, setting, visible } from './settings.js';
+import { DEFAULTS, THEME, arrange, arranged, putSetting, setting, visible, withoutName } from './settings.js';
 import { applyLook } from './look.js';
 import { arrangeItems } from './personal-view.js';
 import { createLock } from './lock.js';
@@ -42,6 +42,7 @@ const view = {
   filter: noFilter(), // поиск и фильтры в «Операциях»
   drafts: {}, // незаконченный ввод по адресу страницы
   busy: false,
+  lookTab: 'templates',
   sync: { password: '', visible: false, pending: null }, // пароль живёт, пока приложение открыто
 };
 // То, что показываем: счета и категории в порядке, выбранном человеком
@@ -69,7 +70,7 @@ const DRAFTS = {
   account: (id) => accountDraft(store.data.accounts.find((a) => a.id === id)),
   category: (id) => categoryDraft(store.data.categories.find((c) => c.id === id), id === 'new-income' ? 'income' : 'expense'),
   rates: () => ratesDraft(store.data),
-  look: () => setting(store.data, 'look'),
+  look: () => ({ ...setting(store.data, 'look'), themeName: '' }),
   lock: lockDraft,
   ...Object.fromEntries(['accounts', 'expense', 'income', 'overview', 'nav'].map((what) => [`order-${what}`, () => orderDraft(what)])),
 };
@@ -88,6 +89,30 @@ function dress() {
   applyLook(window, r.page.id === 'look' ? draftOf(r) : setting(store.data, 'look'));
 }
 
+// Появление — только при переходе. Если экран перерисовался посреди появления, оно продолжается с того же места.
+let place = null;
+let entered = 0;
+let enterKind = '';
+function entrance(r) {
+  const now = performance.now();
+  const next = { key: `${location.hash} ${view.month}`, id: r.page.id, deep: Boolean(r.page.back) };
+  if (place?.key !== next.key) {
+    enterKind = !place || place.id === next.id || place.deep === next.deep ? 'rise' : next.deep ? 'forward' : 'back-in';
+    entered = now;
+    place = next;
+  }
+  const since = now - entered;
+  document.documentElement.style.setProperty('--since', `${-Math.round(since)}ms`);
+  return since < 1200 ? `enter ${enterKind}` : '';
+}
+
+let lastSaved = null; // только что записанная операция коротко подсвечивается
+function highlight() {
+  if (!lastSaved) return;
+  content.querySelector(`[data-op="${CSS.escape(lastSaved)}"]`)?.classList.add('fresh');
+  if (route().page.id === 'operations') lastSaved = null;
+}
+
 function render() {
   dress();
   if (lockScreen.asking) return; // под экраном с кодом ничего не рисуем
@@ -96,6 +121,8 @@ function render() {
   renderMessage(document, messageBox, view.message, () => run(view.message.run));
   renderSection(document, content, r.page, {
     ...view,
+    enter: entrance(r),
+    hour: new Date().getHours(),
     data: shown(),
     lock,
     previous: store.previous,
@@ -105,6 +132,7 @@ function render() {
     item: r.item,
     draft: draftOf(r),
   }, actions);
+  highlight();
   document.title = `${r.page.title} — Iron Budget`;
 }
 
@@ -197,6 +225,7 @@ function limitNews(o) {
   return x.left < 0 ? `. ⚠ Лимит превышен на ${formatMoney(-x.left)}` : `. ⚠ До лимита ${formatMoney(x.left)}`;
 }
 
+const lookOf = ({ error, themeName, ...look }) => ({ ...look, name: look.name.trim() });
 const newId = () => crypto.randomUUID();
 const find = (list, id) => store.data[list].find((x) => x.id === id);
 
@@ -235,6 +264,7 @@ const actions = {
     (draft, id) => buildOperation(store.data, draft, find('operations', id), newId()),
     (o, r) => {
       view.month = monthOf(o.date);
+      lastSaved = o.id;
       if (r.page.id === 'add') view.filter = noFilter(); // новая запись должна быть видна
       return change(`${r.page.id === 'add' ? 'Добавлено' : 'Изменено'}: ${describe(o)}`, put('operations', o), 'operations', () => limitNews(o));
     }),
@@ -314,11 +344,45 @@ const actions = {
   onPreview: dress,
   onDraftLook: (focusId) => actions.onDraftChange(focusId),
   onDefaultLook() {
-    Object.assign(draftOf(route()), DEFAULTS.look);
+    Object.assign(draftOf(route()), withoutName(DEFAULTS.look));
     render();
   },
+  onLookTab(id) {
+    view.lookTab = id;
+    const { scrollLeft } = document.getElementById('tabs');
+    render();
+    document.getElementById('tabs').scrollLeft = scrollLeft;
+    const tab = document.getElementById(`tab-${id}`);
+    tab.focus({ preventScroll: true });
+    tab.scrollIntoView({ block: 'nearest', inline: 'center' });
+  },
+  onTemplate(look) {
+    Object.assign(draftOf(route()), look);
+    const at = [...content.querySelectorAll('.theme')].indexOf(document.activeElement);
+    render();
+    content.querySelectorAll('.theme')[at]?.focus({ preventScroll: true });
+  },
+  onSecondColor(own, focusId) {
+    const draft = draftOf(route());
+    draft.accent2 = own ? '#f29e4c' : '';
+    actions.onDraftChange(focusId);
+  },
+  onSaveTheme: () => save(
+    (draft) => {
+      const name = draft.themeName.trim();
+      if (!name) throw new FormError('Укажите название темы.');
+      return { name, look: lookOf(draft) };
+    },
+    ({ name, look }) => change(`Тема «${name}» сохранена`,
+      (data) => putSetting(`${THEME}${newId()}`, { name, look: withoutName(look) })(putSetting('look', look)(data)), 'look')),
+  onRemoveTheme: (theme) => run(async () => {
+    const draft = draftOf(route());
+    const message = await change(`Удалена тема «${theme.name}»`, remove('settings', theme.id), 'look');
+    view.drafts[draftKey(route())] = draft; // несохранённые изменения оформления остаются
+    return message;
+  }),
   onSaveLook: () => save(
-    ({ error, ...look }) => look,
+    lookOf,
     (look) => change('Оформление сохранено', putSetting('look', look), 'more')),
 
   onMove(id, by) {

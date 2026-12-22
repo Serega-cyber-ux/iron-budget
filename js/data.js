@@ -9,6 +9,7 @@
 //   debts:      [{ id, direction, name, amount, date, note, repaid: [{ id, date, amount }] }],
 //   settings:   [{ id, value }],  см. settings.js
 // }
+// У счёта и категории могут быть icon (номер из icons.js) и color; без них значок подбирается по названию.
 // every — 'week' | 'month' | 'year'; next — следующий срок; day — число месяца;
 // direction — 'owe' (я должен) | 'owed' (мне должны); date у цели и долга может быть null.
 // type — 'expense' | 'income' | 'transfer'; amount — в валюте операции;
@@ -76,6 +77,7 @@ export function emptyData() {
 
 const isAmount = (n) => Number.isSafeInteger(n) && n >= 0;
 const isText = (s) => typeof s === 'string';
+const isLook = ({ icon, color }) => (icon === undefined || isText(icon)) && (color === undefined || /^(#[0-9a-f]{6})?$/i.test(color));
 const isCurrency = (c) => c === undefined || Object.hasOwn(CURRENCIES, c);
 // Можно ли платить в этой валюте с этого счёта
 export const fits = (account, currency = 'UAH') => account.currency === 'UAH' || account.currency === currency;
@@ -108,11 +110,11 @@ export function validateData(data) {
   const operations = index(data.operations, 'Операции');
   for (const a of accounts.values()) {
     check(isText(a.name) && a.name && Object.hasOwn(CURRENCIES, a.currency)
-      && Number.isSafeInteger(a.start) && typeof a.archived === 'boolean', `Счета: ошибка в записи ${a.id}`);
+      && Number.isSafeInteger(a.start) && typeof a.archived === 'boolean' && isLook(a), `Счета: ошибка в записи ${a.id}`);
   }
   for (const c of categories.values()) {
     check(isText(c.name) && c.name && TYPES.includes(c.type) && (c.limit === null || isAmount(c.limit))
-      && typeof c.archived === 'boolean', `Категории: ошибка в записи ${c.id}`);
+      && typeof c.archived === 'boolean' && isLook(c), `Категории: ошибка в записи ${c.id}`);
   }
   for (const o of operations.values()) {
     const where = `Операции, запись ${o.id}`;
