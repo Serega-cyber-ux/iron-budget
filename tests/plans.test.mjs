@@ -17,7 +17,7 @@ const fails = (fn, message) => assert.throws(fn, (e) => e instanceof FormError &
 test('копия формата 2 открывается без потерь', async () => {
   const old = JSON.parse(await readFile(new URL('fixtures/backup-v2.json', import.meta.url), 'utf8'));
   assert.equal(old.schema, 2);
-  assert.deepEqual(fromBackup(JSON.stringify(old)), { ...old.data, goals: [], payments: [], debts: [] });
+  assert.deepEqual(fromBackup(JSON.stringify(old)), { ...old.data, goals: [], payments: [], debts: [], settings: [] });
 });
 
 test('следующий срок: 31-е число, високосный год, неделя через Новый год', () => {
@@ -32,8 +32,8 @@ test('цель: вручную, по счёту, сколько откладыв
   const data = sample();
   const goal = buildGoal(data, { ...goalDraft(), name: ' Мак ', target: '1000', saved: '400', date: '2027-02-10' }, null, 'g');
   validateData(put('goals', goal)(data));
-  assert.deepEqual(goalState(data, goal, TODAY), { saved: 40000, left: 60000, late: false, perMonth: 30000 });
-  assert.deepEqual(goalState(data, { ...goal, date: '2026-12-01' }, TODAY), { saved: 40000, left: 60000, late: true, perMonth: null });
+  assert.deepEqual(goalState(data, goal, TODAY), { saved: 40000, left: 60000, currency: 'UAH', late: false, perMonth: 30000 });
+  assert.deepEqual(goalState(data, { ...goal, date: '2026-12-01' }, TODAY), { saved: 40000, left: 60000, currency: 'UAH', late: true, perMonth: null });
   assert.equal(goalState(data, { ...goal, accountId: 'a1' }, TODAY).saved, balance(data));
   assert.equal(addToGoal(goal, -40000).saved, 0);
   fails(() => addToGoal(goal, -40001), /больше, чем отложено/);

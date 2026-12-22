@@ -7,12 +7,18 @@
 //   goals:      [{ id, name, target, saved, accountId, date }],  accountId — копим на счёте, тогда saved не нужен
 //   payments:   [{ id, type, name, amount, accountId, categoryId, every, next, day, archived }],
 //   debts:      [{ id, direction, name, amount, date, note, repaid: [{ id, date, amount }] }],
+//   settings:   [{ id, value }],  см. settings.js
 // }
 // every — 'week' | 'month' | 'year'; next — следующий срок; day — число месяца;
 // direction — 'owe' (я должен) | 'owed' (мне должны); date у цели и долга может быть null.
 // type — 'expense' | 'income' | 'transfer'; amount — в валюте операции;
 // у перевода нет categoryId, у дохода и расхода — toAccountId (там null).
 // archived — скрыто из выбора, но старые операции остаются.
+// Счёт в валюте: остаток в этой валюте, и операции по нему — тоже в ней.
+// По гривневому счёту операция может быть в валюте, тогда со счёта уходит base.
+// toAmount — только у перевода на счёт в другой валюте: сколько пришло в его валюте.
+// currency у цели, платежа и долга может не быть, тогда это гривна;
+// цель, привязанная к счёту, считается в валюте счёта.
 // base — та же сумма в гривне на момент записи, все отчёты считаются по ней.
 // Сумма 0 — «без суммы»: запись есть, а сколько — ещё не указано.
 //
@@ -20,10 +26,11 @@
 // чтобы старые копии продолжали открываться.
 import { CURRENCIES } from './money.js';
 import { isDate } from './dates.js';
+import { isSetting } from './settings.js';
 
-export const SCHEMA = 3;
+export const SCHEMA = 4;
 const FIRST_LISTS = ['accounts', 'categories', 'operations'];
-export const LISTS = [...FIRST_LISTS, 'goals', 'payments', 'debts'];
+export const LISTS = [...FIRST_LISTS, 'goals', 'payments', 'debts', 'settings'];
 export const PERIODS = { week: 'каждую неделю', month: 'каждый месяц', year: 'каждый год' };
 const MIGRATIONS = {
   // 2: переводы между счетами, начальный остаток, скрытые счета и категории
@@ -38,6 +45,11 @@ const MIGRATIONS = {
   },
   // 3: цели, регулярные платежи, долги
   2: (data) => ({ ...data, goals: [], payments: [], debts: [] }),
+  // 4: настройки и счета в валюте. Раньше все счета считались в гривне, так и остаётся
+  3: (data) => {
+    validateLists(data, ['accounts']);
+    return { ...data, settings: [], accounts: data.accounts.map((a) => (a?.currency === 'UAH' ? a : { ...a, currency: 'UAH' })) };
+  },
 };
 const TYPES = ['expense', 'income'];
 
@@ -58,11 +70,15 @@ export function emptyData() {
     goals: [],
     payments: [],
     debts: [],
+    settings: [],
   };
 }
 
 const isAmount = (n) => Number.isSafeInteger(n) && n >= 0;
 const isText = (s) => typeof s === 'string';
+const isCurrency = (c) => c === undefined || Object.hasOwn(CURRENCIES, c);
+// Можно ли платить в этой валюте с этого счёта
+export const fits = (account, currency = 'UAH') => account.currency === 'UAH' || account.currency === currency;
 const isOptionalDate = (d) => d === null || (isText(d) && isDate(d));
 
 function check(ok, message) {
@@ -105,8 +121,11 @@ export function validateData(data) {
     check(isAmount(o.amount) && isAmount(o.base) && Object.hasOwn(CURRENCIES, o.currency), `${where}: неверная сумма`);
     check(o.currency !== 'UAH' || o.amount === o.base, `${where}: суммы не совпадают`);
     check(accounts.has(o.accountId), `${where}: нет такого счёта`);
+    check(fits(accounts.get(o.accountId), o.currency), `${where}: валюта не совпадает с валютой счёта`);
     if (o.type === 'transfer') {
       check(accounts.has(o.toAccountId) && o.toAccountId !== o.accountId, `${where}: неверный счёт зачисления`);
+      const target = accounts.get(o.toAccountId).currency;
+      check(target === 'UAH' || target === o.currency || isAmount(o.toAmount), `${where}: не указано, сколько пришло на счёт`);
       check(o.categoryId === null, `${where}: у перевода не бывает категории`);
     } else {
       check(categories.get(o.categoryId)?.type === o.type, `${where}: нет такой категории`);
@@ -116,24 +135,29 @@ export function validateData(data) {
   }
   for (const g of index(data.goals, 'Цели').values()) {
     check(isText(g.name) && g.name && isAmount(g.target) && g.target && isAmount(g.saved)
-      && (g.accountId === null || accounts.has(g.accountId)) && isOptionalDate(g.date), `Цели: ошибка в записи ${g.id}`);
+      && (g.accountId === null || accounts.has(g.accountId)) && isOptionalDate(g.date) && isCurrency(g.currency), `Цели: ошибка в записи ${g.id}`);
   }
   for (const p of index(data.payments, 'Платежи').values()) {
     check(isText(p.name) && p.name && isAmount(p.amount) && p.amount && accounts.has(p.accountId)
       && TYPES.includes(p.type) && categories.get(p.categoryId)?.type === p.type
       && Object.hasOwn(PERIODS, p.every) && isText(p.next) && isDate(p.next)
-      && Number.isInteger(p.day) && p.day >= 1 && p.day <= 31 && typeof p.archived === 'boolean', `Платежи: ошибка в записи ${p.id}`);
+      && Number.isInteger(p.day) && p.day >= 1 && p.day <= 31 && typeof p.archived === 'boolean'
+      && isCurrency(p.currency) && fits(accounts.get(p.accountId), p.currency), `Платежи: ошибка в записи ${p.id}`);
   }
   for (const d of index(data.debts, 'Долги').values()) {
     const where = `Долги: ошибка в записи ${d.id}`;
     check(isText(d.name) && d.name && isAmount(d.amount) && d.amount && isText(d.note)
-      && ['owe', 'owed'].includes(d.direction) && isOptionalDate(d.date) && Array.isArray(d.repaid), where);
+      && ['owe', 'owed'].includes(d.direction) && isOptionalDate(d.date) && isCurrency(d.currency) && Array.isArray(d.repaid), where);
     const parts = [...index(d.repaid, 'Возвраты').values()];
     check(parts.every((r) => isAmount(r.amount) && isText(r.date) && isDate(r.date)), where);
     check(parts.reduce((s, r) => s + r.amount, 0) <= d.amount, where);
   }
+  for (const s of index(data.settings, 'Настройки').values()) check(isSetting(s), `Настройки: ошибка в записи ${s.id}`);
   return data;
 }
+
+// Отметки о правках для объединения устройств; испорченные просто пропускаем
+export const readChanges = (changes) => Object.fromEntries(Object.entries(changes ?? {}).filter(([, at]) => Number.isSafeInteger(at) && at));
 
 export function upgrade(schema, data) {
   check(Number.isInteger(schema) && schema >= 1, 'неизвестный формат');
@@ -143,17 +167,20 @@ export function upgrade(schema, data) {
   return validateData(current);
 }
 
-export function toBackup(data, now) {
-  return JSON.stringify({ app: 'iron-budget', kind: 'backup', schema: SCHEMA, savedAt: now.toISOString(), data }, null, 1);
+export function toBackup(data, now, changes = {}) {
+  return JSON.stringify({ app: 'iron-budget', kind: 'backup', schema: SCHEMA, savedAt: now.toISOString(), data, changes }, null, 1);
 }
 
-export function fromBackup(text) {
+export const fromBackup = (text) => readBackup(text).data;
+
+export function readBackup(text) {
   let file;
   try {
     file = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
     throw new DataError('это не файл резервной копии');
   }
+  check(file?.app !== 'iron-budget' || file.kind !== 'sync', 'это зашифрованный файл, его открывают в «Ещё» → «Синхронизация»');
   check(file?.app === 'iron-budget' && file.kind === 'backup', 'это не копия Iron Budget');
-  return upgrade(file.schema, file.data);
+  return { data: upgrade(file.schema, file.data), changes: readChanges(file.changes) };
 }

@@ -1,6 +1,9 @@
 // Правила форм: черновик (то, что введено) → проверенная запись.
 import { isDate } from './dates.js';
-import { moneyInput, parseMoney } from './money.js';
+import { CURRENCIES, fromBase, moneyInput, parseMoney, parseRate, rateInput, scaled, toBase } from './money.js';
+import { fits } from './data.js';
+import { rateOf } from './stats.js';
+import { putSetting, setting } from './settings.js';
 
 export class FormError extends Error {}
 
@@ -9,7 +12,6 @@ export const need = (ok, message) => {
 };
 const usable = (list, keep) => list.filter((x) => !x.archived || x.id === keep);
 
-// Что можно выбрать: скрытое — только если уже выбрано в этой записи
 // Сумма больше нуля
 export function positive(text, what = 'сумму') {
   const value = parseMoney(text);
@@ -18,6 +20,7 @@ export function positive(text, what = 'сумму') {
   return value;
 }
 
+// Что можно выбрать: скрытое — только если уже выбрано в этой записи
 export const accountChoices = (data, keep) => usable(data.accounts, keep);
 export const categoryChoices = (data, type, keep) => usable(data.categories, keep).filter((c) => c.type === type);
 
@@ -29,12 +32,50 @@ export function operationDraft(data, operation, today) {
       base: operation.base ? moneyInput(operation.base) : '',
       toAccountId: operation.toAccountId ?? '',
       categoryId: operation.categoryId ?? '',
+      toAmount: operation.toAmount ? moneyInput(operation.toAmount) : '',
+      baseAuto: true,
+      toAuto: true,
     };
   }
   // Счёт — как в последней записи
   const open = accountChoices(data);
   const last = open.find((a) => a.id === data.operations.at(-1)?.accountId) ?? open[0];
-  return { type: 'expense', date: today, amount: '', base: '', currency: 'UAH', accountId: last?.id ?? '', toAccountId: '', categoryId: '', note: '' };
+  return { type: 'expense', date: today, amount: '', base: '', currency: last?.currency ?? 'UAH', accountId: last?.id ?? '', toAccountId: '', categoryId: '', note: '',
+    toAmount: '', baseAuto: true, toAuto: true };
+}
+
+export const accountOf = (data, id) => data.accounts.find((a) => a.id === id);
+export const currencyOf = (item) => item?.currency ?? 'UAH';
+
+// Предлагать ли выбор валюты: только тем, кто ею пользуется
+export const usesCurrency = (data, item) => currencyOf(item) !== 'UAH' || data.accounts.some((a) => a.currency !== 'UAH')
+  || Boolean(rateOf(data, 'USD') || rateOf(data, 'EUR'));
+
+// Валюта счёта зачисления, если сумму прихода нужно указать отдельно
+export function arrivesIn(data, draft) {
+  const currency = draft.type === 'transfer' ? accountOf(data, draft.toAccountId)?.currency : undefined;
+  return currency && currency !== 'UAH' && currency !== draft.currency ? currency : null;
+}
+
+// Пересчёт по курсу, пока человек не вписал свою сумму. У старой записи —
+// по её собственному курсу, а не по сегодняшнему.
+export function autofill(data, draft, original) {
+  const amount = parseMoney(draft.amount);
+  const known = original?.amount && original.currency === draft.currency ? original : null;
+  const show = (value) => (value ? moneyInput(value) : '');
+  if (draft.currency !== 'UAH' && draft.baseAuto) {
+    const rate = rateOf(data, draft.currency);
+    if (!(amount > 0)) draft.base = '';
+    else if (known) draft.base = show(scaled(amount, known.base, known.amount));
+    else draft.base = show(rate && toBase(amount, rate));
+  }
+  const target = arrivesIn(data, draft);
+  if (target && draft.toAuto) {
+    const base = draft.currency === 'UAH' ? amount : parseMoney(draft.base);
+    const rate = rateOf(data, target);
+    if (known?.toAmount && known.toAccountId === draft.toAccountId) draft.toAmount = amount > 0 ? show(scaled(amount, known.toAmount, known.amount)) : '';
+    else draft.toAmount = base > 0 && rate ? show(fromBase(base, rate)) : '';
+  }
 }
 
 export function buildOperation(data, draft, original, id) {
@@ -44,6 +85,7 @@ export function buildOperation(data, draft, original, id) {
   const base = draft.currency === 'UAH' ? amount : amountOf(draft.base, original?.base, 'сумму в гривне');
   need(isDate(draft.date), 'Укажите дату.');
   need(accountChoices(data, original?.accountId).some((a) => a.id === draft.accountId), 'Выберите счёт.');
+  need(fits(accountOf(data, draft.accountId), draft.currency), 'Валюта операции не совпадает с валютой счёта.');
   const transfer = draft.type === 'transfer';
   if (transfer) {
     need(data.accounts.some((a) => a.id === draft.toAccountId), 'Выберите, на какой счёт перевести.');
@@ -51,8 +93,11 @@ export function buildOperation(data, draft, original, id) {
   } else {
     need(data.categories.some((c) => c.id === draft.categoryId && c.type === draft.type), 'Выберите категорию.');
   }
+  const { toAmount: was, ...rest } = original ?? {};
+  const arrived = arrivesIn(data, draft) ? { toAmount: amountOf(draft.toAmount, was, 'сколько пришло на счёт') } : {};
   return {
-    ...original,
+    ...rest,
+    ...arrived,
     id: original?.id ?? id,
     type: draft.type,
     date: draft.date,
@@ -76,15 +121,17 @@ function nameOf(draft, others) {
 export const accountDraft = (account) => ({
   name: account?.name ?? '',
   start: account?.start ? moneyInput(account.start) : '',
+  currency: currencyOf(account),
+  rate: '',
 });
 
 export function buildAccount(data, draft, original, id) {
   const start = parseMoney(draft.start) ?? (draft.start.trim() ? null : 0);
   need(start !== null, 'Остаток — это число, например 1500 или 1500,50.');
   return {
-    currency: 'UAH',
     archived: false,
     ...original,
+    currency: original && currencyFixed(data, original.id) ? original.currency : draft.currency,
     id: original?.id ?? id,
     name: nameOf(draft, data.accounts.filter((a) => a.id !== original?.id)),
     start,
@@ -96,6 +143,28 @@ export const categoryDraft = (category, type) => ({
   name: category?.name ?? '',
   limit: category?.limit ? moneyInput(category.limit) : '',
 });
+
+// Валюту счёта нельзя сменить, когда по нему уже что-то записано
+export const currencyFixed = (data, id) => usedBy(data, id) + plansWith(data, id) > 0;
+
+// Курс, введённый прямо в форме счёта
+export function buildAccountRate(data, account, draft, today) {
+  if (account.currency === 'UAH' || rateOf(data, account.currency)) return (x) => x;
+  return putSetting('rates', { ...setting(data, 'rates'), [account.currency]: rateFrom(draft.rate, account.currency), at: today });
+}
+
+function rateFrom(text, currency, optional = false) {
+  const rate = parseRate(text);
+  need(rate !== null && (optional || rate), `Укажите курс ${CURRENCIES[currency]} в гривне, например 43,25.`);
+  return rate ?? null;
+}
+
+const FOREIGN = Object.keys(CURRENCIES).filter((c) => c !== 'UAH');
+export const ratesDraft = (data) => Object.fromEntries(FOREIGN.map((c) => [c, rateOf(data, c) ? rateInput(rateOf(data, c)) : '']));
+export function buildRates(data, draft, today) {
+  const used = new Set(data.accounts.map((a) => a.currency));
+  return { ...Object.fromEntries(FOREIGN.map((c) => [c, rateFrom(draft[c], c, !used.has(c))])), at: today };
+}
 
 function limitOf(text, name) {
   const limit = parseMoney(text) ?? (text.trim() ? null : 0);

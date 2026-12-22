@@ -24,11 +24,13 @@ export function icon(doc, d) {
   return svg;
 }
 
-export function renderNav(doc, nav, activeId) {
-  nav.replaceChildren(...SECTIONS.map((s) => {
+export function renderNav(doc, nav, activeId, sections = SECTIONS) {
+  // Раздел, убранный из панели, открывается из «Ещё»
+  const active = sections.some((s) => s.id === activeId) ? activeId : 'more';
+  nav.replaceChildren(...sections.map((s) => {
     const link = el(doc, 'a', { href: `#${s.id}` }, icon(doc, s.icon), el(doc, 'span', {}, s.label ?? s.title));
     if (s.id === 'add') link.setAttribute('class', 'add');
-    if (s.id === activeId) link.setAttribute('aria-current', 'page');
+    if (s.id === active) link.setAttribute('aria-current', 'page');
     return link;
   }));
 }

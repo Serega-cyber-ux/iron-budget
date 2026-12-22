@@ -1,10 +1,17 @@
-import { routeFromHash } from './sections.js';
+import { SECTIONS, routeFromHash } from './sections.js';
 import { renderMessage, renderNav } from './shell.js';
 import { renderSection } from './views.js';
 import { startOffline } from './offline.js';
 import { startViewportGuard } from './viewport.js';
 import { createStore, idbStorage, KEY } from './store.js';
-import { DataError, fromBackup, toBackup } from './data.js';
+import { DataError, readBackup, toBackup } from './data.js';
+import { difference, merge } from './merge.js';
+import { DEFAULTS, arrange, arranged, putSetting, setting, visible } from './settings.js';
+import { applyLook } from './look.js';
+import { arrangeItems } from './personal-view.js';
+import { createLock } from './lock.js';
+import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
+import { MIN_PASSWORD, seal, unseal } from './sync.js';
 import { saveFile } from './file.js';
 import { dayLabel, monthOf, toDate } from './dates.js';
 import { formatMoney, moneyInput } from './money.js';
@@ -14,14 +21,17 @@ import {
 } from './plans.js';
 import { averages, limitState, suggestLimit } from './budget.js';
 import {
-  FormError, accountChoices, accountDraft, buildAccount, buildCategory, buildLimits, buildOperation,
-  categoryDraft, limitsDraft, operationDraft, positive, put, putLimits, remove,
+  FormError, accountChoices, accountDraft, accountOf, autofill, buildAccount, buildAccountRate, buildCategory, buildLimits, buildOperation,
+  buildRates, categoryDraft, limitsDraft, operationDraft, positive, put, putLimits, ratesDraft, remove,
 } from './edit.js';
 
 const content = document.getElementById('content');
 const messageBox = document.getElementById('message');
 const nav = document.getElementById('nav');
-const store = createStore({ local: safeLocalStorage(), idb: idbStorage(window.indexedDB) });
+const shell = document.getElementById('shell');
+const local = safeLocalStorage();
+const lock = createLock({ local });
+const store = createStore({ local, idb: idbStorage(window.indexedDB) });
 const today = () => toDate(new Date());
 
 const view = {
@@ -32,7 +42,10 @@ const view = {
   filter: noFilter(), // поиск и фильтры в «Операциях»
   drafts: {}, // незаконченный ввод по адресу страницы
   busy: false,
+  sync: { password: '', visible: false, pending: null }, // пароль живёт, пока приложение открыто
 };
+// То, что показываем: счета и категории в порядке, выбранном человеком
+const shown = () => arranged(store.data);
 
 function safeLocalStorage() {
   try {
@@ -42,31 +55,49 @@ function safeLocalStorage() {
   }
 }
 
+const OWN_ORDER = ['overview', 'nav']; // хранят ещё и скрытое
 const DRAFTS = {
-  add: () => operationDraft(store.data, null, today()),
+  add: () => operationDraft(shown(), null, today()),
   edit: (id) => {
     const original = store.data.operations.find((o) => o.id === id);
     return original && operationDraft(store.data, original);
   },
   limits: () => limitsDraft(store.data),
   goal: (id) => goalDraft(find('goals', id)),
-  payment: (id) => paymentDraft(store.data, find('payments', id), today()),
+  payment: (id) => paymentDraft(shown(), find('payments', id), today()),
   debt: (id) => debtDraft(find('debts', id), today()),
   account: (id) => accountDraft(store.data.accounts.find((a) => a.id === id)),
   category: (id) => categoryDraft(store.data.categories.find((c) => c.id === id), id === 'new-income' ? 'income' : 'expense'),
+  rates: () => ratesDraft(store.data),
+  look: () => setting(store.data, 'look'),
+  lock: lockDraft,
+  ...Object.fromEntries(['accounts', 'expense', 'income', 'overview', 'nav'].map((what) => [`order-${what}`, () => orderDraft(what)])),
 };
+
+function orderDraft(what, saved = OWN_ORDER.includes(what) ? setting(store.data, what) : { order: setting(store.data, 'order')[what], hidden: [] }) {
+  return { order: arrange(arrangeItems(store.data, what), saved.order).map((x) => x.id), hidden: [...saved.hidden] };
+}
 
 const route = () => routeFromHash(location.hash);
 const draftKey = ({ page, item }) => `${page.id}/${item}`;
 const draftOf = (r) => (DRAFTS[r.page.id] ? (view.drafts[draftKey(r)] ??= DRAFTS[r.page.id](r.item)) : null);
 
-function render() {
+// На странице оформления сразу виден черновик, на остальных — сохранённое
+function dress() {
   const r = route();
-  renderNav(document, nav, r.tab);
+  applyLook(window, r.page.id === 'look' ? draftOf(r) : setting(store.data, 'look'));
+}
+
+function render() {
+  dress();
+  if (lockScreen.asking) return; // под экраном с кодом ничего не рисуем
+  const r = route();
+  renderNav(document, nav, r.tab, visible(SECTIONS, setting(store.data, 'nav')));
   renderMessage(document, messageBox, view.message, () => run(view.message.run));
   renderSection(document, content, r.page, {
     ...view,
-    data: store.data,
+    data: shown(),
+    lock,
     previous: store.previous,
     lastChange: store.lastChange,
     backupDue: store.backupDue,
@@ -182,9 +213,23 @@ const actions = {
   },
 
   onDraftType(focusId) {
-    draftOf(route()).categoryId = '';
+    const draft = draftOf(route());
+    draft.categoryId = '';
+    if (draft.type === 'transfer') draft.currency = accountOf(store.data, draft.accountId)?.currency ?? 'UAH';
+    recount(draft);
     render();
     document.getElementById(focusId).focus({ preventScroll: true });
+  },
+  // Валюта следует за счётом
+  onDraftAccount() {
+    const draft = draftOf(route());
+    draft.currency = accountOf(store.data, draft.accountId).currency;
+    recount(draft, true);
+    actions.onDraftChange('accountId');
+  },
+  onDraftCurrency(focusId) {
+    recount(draftOf(route()), true);
+    actions.onDraftChange(focusId);
   },
   onSaveOperation: () => save(
     (draft, id) => buildOperation(store.data, draft, find('operations', id), newId()),
@@ -200,8 +245,11 @@ const actions = {
   }),
 
   onSaveAccount: () => save(
-    (draft, id) => buildAccount(store.data, draft, find('accounts', id), newId()),
-    (a) => change(`Счёт «${a.name}» сохранён`, put('accounts', a), 'accounts')),
+    (draft, id) => {
+      const account = buildAccount(store.data, draft, find('accounts', id), newId());
+      return { account, rate: buildAccountRate(store.data, account, draft, today()) };
+    },
+    ({ account, rate }) => change(`Счёт «${account.name}» сохранён`, (data) => rate(put('accounts', account)(data)), 'accounts')),
   onSaveCategory: () => save(
     (draft, id) => buildCategory(store.data, draft, find('categories', id), newId()),
     (c) => change(`Категория «${c.name}» сохранена`, put('categories', c), 'categories')),
@@ -217,6 +265,8 @@ const actions = {
   },
   // Поле, от которого зависят другие поля формы
   onDraftChange(focusId) {
+    const draft = draftOf(route());
+    if (draft && 'baseAuto' in draft) recount(draft);
     render();
     document.getElementById(focusId).focus({ preventScroll: true });
   },
@@ -225,12 +275,12 @@ const actions = {
     (g) => change(`Цель «${g.name}» сохранена`, put('goals', g), 'goals')),
   onAddToGoal: (sign) => save(
     (draft, id) => ({ sum: positive(draft.amount), next: addToGoal(find('goals', id), sign * positive(draft.amount)) }),
-    ({ sum, next }) => change(`«${next.name}»: ${sign > 0 ? 'отложено' : 'взято'} ${formatMoney(sum)}`, put('goals', next), 'goals'), 'add'),
+    ({ sum, next }) => change(`«${next.name}»: ${sign > 0 ? 'отложено' : 'взято'} ${formatMoney(sum, next.currency)}`, put('goals', next), 'goals'), 'add'),
   onSavePayment: () => save(
     (draft, id) => buildPayment(store.data, draft, find('payments', id), newId()),
     (p) => change(`Платёж «${p.name}» сохранён`, put('payments', p), 'goals')),
   onRecordPayment: (p) => run(() => {
-    const { operation, edit } = recordPayment(p, today(), newId());
+    const { operation, edit } = recordPayment(p, today(), newId(), store.data);
     return planChange(`Записано: ${p.name}, ${describe(operation)}`, edit, () => limitNews(operation));
   }),
   onSkipPayment: (p) => run(() => planChange(`Пропущено: ${p.name}, ${dayLabel(p.next)}`, skipPayment(p))),
@@ -239,8 +289,8 @@ const actions = {
     (d) => change(`Долг «${d.name}» сохранён`, put('debts', d), 'goals')),
   onRepay: () => save(
     (draft, id) => buildRepay(store.data, draft, find('debts', id), newId(), newId()),
-    ({ sum, debt, edit }) => change(`Возврат: ${debt.name}, ${formatMoney(sum)}`, edit, 'goals'), 'repay'),
-  onRemoveRepay: (debt, part) => run(() => change(`Удалён возврат: ${debt.name}, ${formatMoney(part.amount)}`,
+    ({ sum, debt, edit }) => change(`Возврат: ${debt.name}, ${formatMoney(sum, debt.currency)}`, edit, 'goals'), 'repay'),
+  onRemoveRepay: (debt, part) => run(() => change(`Удалён возврат: ${debt.name}, ${formatMoney(part.amount, debt.currency)}`,
     put('debts', { ...debt, repaid: debt.repaid.filter((x) => x.id !== part.id) }), 'goals')),
   onPause: (p) => run(() => change(`Платёж «${p.name}» ${p.archived ? 'снова включён' : 'приостановлен'}`,
     put('payments', { ...p, archived: !p.archived }), 'goals')),
@@ -257,19 +307,113 @@ const actions = {
   }),
   onUndo: () => run(undo),
 
+  onSaveRates: () => save(
+    (draft) => buildRates(store.data, draft, today()),
+    (rates) => change('Курсы сохранены', putSetting('rates', rates), 'more')),
+
+  onPreview: dress,
+  onDraftLook: (focusId) => actions.onDraftChange(focusId),
+  onDefaultLook() {
+    Object.assign(draftOf(route()), DEFAULTS.look);
+    render();
+  },
+  onSaveLook: () => save(
+    ({ error, ...look }) => look,
+    (look) => change('Оформление сохранено', putSetting('look', look), 'more')),
+
+  onMove(id, by) {
+    const { order } = draftOf(route());
+    const at = order.indexOf(id);
+    [order[at], order[at + by]] = [order[at + by], order[at]];
+    render();
+    // На краю кнопка гаснет — тогда выделяем соседнюю
+    const [first, second] = by < 0 ? ['up', 'down'] : ['down', 'up'];
+    const same = document.getElementById(`${first}-${id}`);
+    (same.disabled ? document.getElementById(`${second}-${id}`) : same).focus();
+  },
+  onDefaultOrder() {
+    const r = route();
+    view.drafts[draftKey(r)] = orderDraft(r.page.arrange, DEFAULTS[r.page.arrange]);
+    render();
+  },
+  onSaveOrder: () => save(
+    ({ order, hidden }) => ({ order, hidden }),
+    (value, r) => {
+      const what = r.page.arrange;
+      return change(`Сохранено: ${r.page.title.toLowerCase()}`, OWN_ORDER.includes(what)
+        ? putSetting(what, value)
+        : putSetting('order', { ...setting(store.data, 'order'), [what]: value.order }), r.page.back);
+    }),
+
+  onSaveLock: () => save(buildLock, async (settings) => {
+    if (!crypto.subtle) throw new DataError('этот браузер не поддерживает код');
+    try {
+      await lock.set(settings);
+    } catch {
+      throw new DataError('на устройстве не удалось сохранить код');
+    }
+    view.drafts = {};
+    go('more');
+    return { text: 'Код включён.' };
+  }),
+  onRemoveLock: () => run(async () => {
+    const draft = draftOf(route());
+    const result = await lock.enter(draft.current);
+    if (result !== 'ok') {
+      draft.error = result === 'wait' ? `Слишком много попыток. Подождите ${lock.wait} с.` : 'Код не подошёл.';
+      return null;
+    }
+    lock.remove();
+    view.drafts = {};
+    go('more');
+    return { text: 'Код выключен.' };
+  }),
+  onLockAfter(focusId) {
+    lock.setAfter(document.getElementById(focusId).value);
+  },
+
+  onSyncVisible() {
+    view.sync.visible = !view.sync.visible;
+    render();
+  },
+  onSyncFile: (file) => file && run(async () => {
+    checkPassword();
+    const theirs = await unseal(await file.text(), view.sync.password);
+    const mine = { data: store.data, changes: store.changes };
+    const count = difference(store.data, merge(mine, theirs).data);
+    if (!count.added && !count.changed && !count.removed) return { text: 'Новых записей в файле нет.' };
+    view.sync.pending = { theirs, count };
+    return null;
+  }),
+  onSyncCancel: () => run(() => { view.sync.pending = null; }),
+  onSyncMerge: () => run(async () => {
+    const { theirs } = view.sync.pending;
+    view.sync.pending = null;
+    await store.combine(theirs);
+    askToKeep();
+    view.filter = noFilter();
+    view.drafts = {};
+    return { text: 'Данные объединены. Теперь сохраните файл и откройте его на другом устройстве.' };
+  }),
+  onSyncSave: () => run(async () => {
+    checkPassword();
+    const text = await seal({ data: store.data, changes: store.changes }, view.sync.password, new Date());
+    return give('iron-budget-sync.json', text, () => ({ text: 'Файл готов. Откройте его на другом устройстве.' }));
+  }),
+
   onFile: (file) => file && run(async () => {
     view.pending = null;
-    view.pending = fromBackup(await file.text());
+    view.pending = readBackup(await file.text());
   }),
   onCancel: () => run(() => { view.pending = null; }),
   onImport: () => run(async () => {
     const next = view.pending;
     view.pending = null;
-    await store.replace(next);
+    await store.replace(next.data, next.changes);
     askToKeep();
     view.filter = noFilter();
     view.drafts = {};
-    return { text: `Загружено операций: ${next.operations.length}.` };
+    return { text: `Загружено операций: ${next.data.operations.length}.` };
   }),
   onRestore: () => run(async () => {
     await store.restorePrevious();
@@ -279,11 +423,31 @@ const actions = {
   }),
   onExport: () => run(async () => {
     const now = new Date();
-    if (!(await saveFile(window, `iron-budget-${toDate(now)}.json`, toBackup(store.data, now)))) return null;
-    await store.markBackup();
-    return { text: 'Копия готова.' };
+    return give(`iron-budget-${toDate(now)}.json`, toBackup(store.data, now, store.changes), async () => {
+      await store.markBackup();
+      return { text: 'Копия готова.' };
+    });
   }),
 };
+
+// Отдаёт файл. Если телефон просит новое касание — предлагает его в сообщении
+async function give(name, text, done, second) {
+  const result = await saveFile(window, name, text, second);
+  if (result === 'again') return { text: 'Файл готов.', action: 'Сохранить', run: () => give(name, text, done, true) };
+  return result ? done() : null;
+}
+
+function checkPassword() {
+  if (!crypto.subtle) throw new DataError('этот браузер не поддерживает шифрование');
+  if (view.sync.password.length < MIN_PASSWORD) throw new DataError(`пароль — не короче ${MIN_PASSWORD} знаков`);
+}
+
+// fresh — валюта сменилась, и вписанные вручную суммы больше не подходят
+function recount(draft, fresh) {
+  if (!('baseAuto' in draft)) return;
+  if (fresh) Object.assign(draft, { baseAuto: true, toAuto: true });
+  autofill(store.data, draft, find('operations', route().item));
+}
 
 function keepOneAccount(list, item) {
   if (list === 'accounts' && !accountChoices(store.data).some((a) => a.id !== item.id)) {
@@ -293,6 +457,8 @@ function keepOneAccount(list, item) {
 
 window.addEventListener('hashchange', () => {
   view.message = null;
+  view.sync.pending = null;
+  view.sync.visible = false;
   // Начатая новая операция остаётся, остальной незаконченный ввод сбрасывается
   const started = view.drafts['add/'];
   view.drafts = started && (started.amount || started.note) ? { 'add/': started } : {};
@@ -302,13 +468,16 @@ window.addEventListener('hashchange', () => {
 
 // Не перерисовываем под руками: ввод и клавиатура сбились бы
 const refresh = () => {
-  if (!DRAFTS[route().page.id] && document.activeElement?.id !== 'search') render();
+  if (!DRAFTS[route().page.id] && !['search', 'password'].includes(document.activeElement?.id)) render();
 };
 
 // Данные изменились в другой вкладке
 window.addEventListener('storage', (event) => {
   if (event.key === KEY) store.load().then(refresh);
 });
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', dress);
+
+const lockScreen = createLockScreen(window, { box: document.getElementById('lock'), shell, lock, onOpen: render });
 
 const PROBLEMS = {
   broken: 'Сохранённые данные не читаются. Они отложены и не удалены. Загрузите резервную копию из файла.',
@@ -316,6 +485,7 @@ const PROBLEMS = {
 };
 const problem = PROBLEMS[await store.load()];
 if (problem) view.message = { text: problem };
+if (lock.on) lockScreen.show();
 render();
 startViewportGuard(window);
 startOffline(window, (state) => {

@@ -1,5 +1,6 @@
 import { dayOf, daysIn, monthOf, previousMonth } from './dates.js';
-import { moneyInput } from './money.js';
+import { moneyInput, toBase } from './money.js';
+import { setting } from './settings.js';
 
 const sum = (ops) => ops.reduce((total, o) => total + o.base, 0);
 
@@ -9,18 +10,34 @@ export function totals(ops) {
   return { income, expense };
 }
 
-// Остаток на каждом счёте: начальный плюс все операции
+// Остаток на каждом счёте в его валюте: начальный плюс все операции
 export function accountBalances(data) {
   const left = new Map(data.accounts.map((a) => [a.id, a.start]));
+  const currency = new Map(data.accounts.map((a) => [a.id, a.currency]));
+  // Сумма операции в валюте счёта
+  const sumFor = (o, id) => {
+    if (currency.get(id) === o.currency) return o.amount;
+    return currency.get(id) === 'UAH' ? o.base : o.toAmount;
+  };
   const add = (id, value) => left.set(id, left.get(id) + value);
   for (const o of data.operations) {
-    add(o.accountId, o.type === 'income' ? o.base : -o.base);
-    if (o.type === 'transfer') add(o.toAccountId, o.base);
+    add(o.accountId, o.type === 'income' ? sumFor(o, o.accountId) : -sumFor(o, o.accountId));
+    if (o.type === 'transfer') add(o.toAccountId, sumFor(o, o.toAccountId));
   }
   return left;
 }
 
-export const balance = (data) => [...accountBalances(data).values()].reduce((a, b) => a + b, 0);
+export const rateOf = (data, currency) => setting(data, 'rates')[currency] ?? null;
+// Валюты счетов, для которых курс не задан: в общий остаток они не входят
+export const missingRates = (data) => [...new Set(data.accounts.map((a) => a.currency))]
+  .filter((c) => c !== 'UAH' && !rateOf(data, c));
+
+// Общий остаток в гривне по текущему курсу
+export function balance(data) {
+  const left = accountBalances(data);
+  return data.accounts.reduce((sum, a) => sum
+    + (a.currency === 'UAH' ? left.get(a.id) : toBase(left.get(a.id), rateOf(data, a.currency) ?? 0)), 0);
+}
 
 export const inMonth = (data, month) => data.operations.filter((o) => monthOf(o.date) === month);
 
@@ -74,16 +91,14 @@ export function daily(data, month) {
 }
 
 export function monthFacts(data, month, today) {
-  const before = { ...data, operations: data.operations.filter((o) => monthOf(o.date) < month) };
-  const start = balance(before);
+  const until = (last) => balance({ ...data, operations: data.operations.filter((o) => last(monthOf(o.date))) });
   const ops = inMonth(data, month);
-  const { income, expense } = totals(ops);
   const current = month === monthOf(today);
   const passed = current ? dayOf(today) : daysIn(month);
   const spent = totals(current ? ops.filter((o) => o.date <= today) : ops).expense;
   return {
-    start,
-    end: start + income - expense,
+    start: until((m) => m < month),
+    end: until((m) => m <= month),
     average: month > monthOf(today) ? null : Math.round(spent / passed),
     top: ops.filter((o) => o.type === 'expense' && o.base).sort((a, b) => b.base - a.base).slice(0, 5),
   };
