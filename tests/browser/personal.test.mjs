@@ -193,6 +193,7 @@ test('главный экран и панель: переставить, скр�
   await go(page, 'order-overview');
   await click(page, 'Ниже: Остаток и счета');
   await click(page, 'Ниже: Остаток и счета');
+  await click(page, 'Ниже: Остаток и счета');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'down-balance');
   await page.getByRole('checkbox', { name: 'Крупные траты' }).uncheck();
   await click(page, 'Сохранить');

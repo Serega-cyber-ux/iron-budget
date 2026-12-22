@@ -1,4 +1,4 @@
-import { el } from './shell.js';
+import { el, icon } from './shell.js';
 import { link } from './sections.js';
 import { button, card, linkButton, text, tile } from './ui.js';
 import { COLORS, ICONS } from './icons.js';
@@ -10,6 +10,7 @@ import { CURRENCIES, formatMoney } from './money.js';
 import { accountBalances, rateOf } from './stats.js';
 import { averages } from './budget.js';
 import { isOn } from './features.js';
+import { quickHint } from './quick.js';
 
 // Само поле пишет дату на языке телефона (12/21/2026), поэтому поверх него — слова.
 // Касание проходит сквозь них, и открывается обычный выбор даты.
@@ -86,6 +87,15 @@ export const missing = (doc) => [card(doc, 'Запись не найдена', t
 export const withTiles = (doc, list) => list.map((x) => [x.id, x.name, tile(doc, x)]);
 export const pairs = (list) => list.map((x) => [x.id, x.name]);
 
+// Строка быстрого ввода: заполняет форму, сама ничего не записывает
+export function quickBar(doc, { data, quick = { text: '', error: '' } }, actions) {
+  if (!isOn(data, 'quick')) return null;
+  const line = field(doc, quick, 'text', 'Быстрый ввод', { id: 'quick', enterkeyhint: 'go', maxlength: '200', placeholder: 'Например, такси 240 вчера' });
+  return el(doc, 'form', { class: 'card quick', novalidate: '', submit: (e) => { e.preventDefault(); actions.onQuick(); } },
+    el(doc, 'div', {}, line, el(doc, 'button', { class: 'button', type: 'submit', 'aria-label': 'Разобрать строку' }, icon(doc, 'M9 6l6 6-6 6'))),
+    quick.error ? el(doc, 'p', { class: 'error', role: 'alert' }, quick.error) : null);
+}
+
 export function operationForm(doc, state, actions, page) {
   const { data, draft } = state;
   const original = page.id === 'edit' ? data.operations.find((o) => o.id === state.item) : null;
@@ -108,7 +118,9 @@ export function operationForm(doc, state, actions, page) {
   const byHand = (name, flag) => () => { draft[flag] = !draft[name].trim(); recount(); };
   const money = { inputmode: 'decimal', placeholder: '0', class: 'money' };
   return [
+    original ? null : quickBar(doc, state, actions),
     form(doc, draft, actions.onSaveOperation, page.back ?? 'operations',
+      draft.from ? el(doc, 'p', { class: 'hint', id: 'quick-hint', role: 'status' }, quickHint(draft)) : null,
       chips(doc, draft, 'type', 'Вид', TYPES, actions.onDraftType, 'segments'),
       field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money, recount),
       transfer && !original ? null : currencyChips(doc, data, draft, actions, account),

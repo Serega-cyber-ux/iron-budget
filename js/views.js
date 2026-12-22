@@ -20,7 +20,7 @@ import { lockPage } from './lock-view.js';
 import { syncPage } from './sync-view.js';
 import { beside, button, card, fact, linkButton, ring, scale, text, tile, uiTile } from './ui.js';
 import { debtForm, dueCard, goalForm, goalsCard, paymentForm, plans } from './plans-view.js';
-import { accountForm, accountList, categoryForm, categoryList, limitsForm, operationForm, select, TYPES } from './forms.js';
+import { accountForm, accountList, categoryForm, categoryList, limitsForm, operationForm, quickBar, select, TYPES } from './forms.js';
 
 function monthSwitch(doc, { data, month, today }, { onMonth }) {
   const all = [...new Set([...months(data, today), month])].sort();
@@ -70,7 +70,7 @@ function change(doc, now, before, id) {
 
 function overview(doc, state, actions, section) {
   const none = nothing(doc, state, section);
-  if (none) return [dueCard(doc, state, actions), none];
+  if (none) return [quickBar(doc, state, actions), dueCard(doc, state, actions), none];
   const { data, today } = state;
   const shown = visible(blocksOf(data), setting(data, 'overview'));
   // Без переключателя месяца показываем текущий
@@ -96,6 +96,7 @@ function overview(doc, state, actions, section) {
     : `1–${versus.last} ${shortDay(`${versus.previous}-01`).split(' ')[1]}`;
   const blocks = {
     balance: () => el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), accounts(doc, data), rateNote(doc, data)),
+    quick: () => quickBar(doc, state, actions),
     due: () => dueCard(doc, state, actions),
     month: () => [
       monthSwitch(doc, state, actions),

@@ -10,6 +10,7 @@ import { DEFAULTS, THEME, arrange, arranged, putSetting, setting, visible } from
 import { analyzeStyle, applyLook, cleanOverrides, contrast, derivePalette, readThemeCode, systemDark, themeCode, tokens } from './look.js';
 import { PALETTES, PRESETS } from './themes.js';
 import { active, isOn, sectionsOf, switched } from './features.js';
+import { parseQuick } from './quick.js';
 import { arrangeItems } from './personal-view.js';
 import { createLock } from './lock.js';
 import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
@@ -45,6 +46,7 @@ const view = {
   pending: null,
   message: null, // { text, action, run }
   filter: noFilter(), // поиск и фильтры в «Операциях»
+  quick: { text: '', error: '' }, // строка быстрого ввода
   drafts: {}, // незаконченный ввод по адресу страницы
   busy: false,
   lookTab: 'templates',
@@ -153,7 +155,9 @@ function render() {
 
 function toTop() {
   content.scrollTop = 0;
-  const target = route().page.id === 'add' ? document.getElementById('amount') : content;
+  const r = route();
+  // После быстрого ввода сумма уже есть: клавиатура закрыла бы форму, которую нужно проверить
+  const target = r.page.id === 'add' && !(draftOf(r).from && draftOf(r).amount) ? document.getElementById('amount') : content;
   target.focus({ preventScroll: true });
 }
 
@@ -203,6 +207,7 @@ async function keepingLook(edit) {
   const started = view.drafts['look/'];
   const same = before === JSON.stringify(setting(store.data, 'look'));
   view.drafts = started && same ? { 'look/': started } : {};
+  if (route().page.id !== 'add') view.quick = { text: '', error: '' };
   return result;
 }
 
@@ -275,6 +280,25 @@ const actions = {
     render();
   },
 
+  // Разбирает строку и открывает заполненную форму
+  onQuick() {
+    const draft = parseQuick(shown(), view.quick.text, today());
+    view.quick.error = draft ? '' : 'Напишите, на что и сколько, например: кофе 85.';
+    if (!draft) {
+      render();
+      document.getElementById('quick').focus({ preventScroll: true });
+      return;
+    }
+    autofill(store.data, draft);
+    view.drafts['add/'] = draft;
+    if (route().page.id !== 'add') {
+      location.hash = 'add'; // дальше — как при обычном переходе
+      return;
+    }
+    view.message = null;
+    render();
+    toTop();
+  },
   onDraftType(focusId) {
     const draft = draftOf(route());
     draft.categoryId = '';
@@ -299,7 +323,10 @@ const actions = {
     (o, r) => {
       view.month = monthOf(o.date);
       lastSaved = o.id;
-      if (r.page.id === 'add') view.filter = noFilter(); // новая запись должна быть видна
+      if (r.page.id === 'add') {
+        view.filter = noFilter(); // новая запись должна быть видна
+        view.quick = { text: '', error: '' };
+      }
       return change(`${r.page.id === 'add' ? 'Добавлено' : 'Изменено'}: ${describe(o)}`, put('operations', o), 'operations', () => limitNews(o));
     }),
   onDeleteOperation: () => run(() => {
@@ -660,14 +687,14 @@ window.addEventListener('hashchange', async () => {
   view.sync.visible = false;
   // Начатая новая операция остаётся, остальной незаконченный ввод сбрасывается
   const started = view.drafts['add/'];
-  view.drafts = started && (started.amount || started.note) ? { 'add/': started } : {};
+  view.drafts = started && (started.amount || started.note || started.from) ? { 'add/': started } : {};
   render();
   toTop();
 });
 
 // Не перерисовываем под руками: ввод и клавиатура сбились бы
 const refresh = () => {
-  if (!DRAFTS[route().page.id] && !['search', 'password'].includes(document.activeElement?.id)) render();
+  if (!DRAFTS[route().page.id] && !['search', 'password', 'quick'].includes(document.activeElement?.id)) render();
 };
 
 // Данные изменились в другой вкладке
