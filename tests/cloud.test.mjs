@@ -169,3 +169,14 @@ test('правка во время обмена не теряется', async ()
   equal(a, b);
   assert.equal(b.store.data.operations.length, 3);
 });
+
+test('сервер ещё без синхронизации: понятно, что его нужно обновить, на устройстве ничего не включилось', async () => {
+  const server = await syncServer();
+  server.request = async () => [400, { error: 'device' }]; // так отвечает прежняя версия сервера
+  const d = await device(server);
+  await add(d, op('1'));
+  await assert.rejects(d.cloud.create(URL1), /старая версия.*обновить/);
+  await assert.rejects(d.cloud.join(URL1, newCode()), /обновить/);
+  assert.ok(!d.cloud.on);
+  assert.equal(d.store.data.operations.length, 1);
+});
