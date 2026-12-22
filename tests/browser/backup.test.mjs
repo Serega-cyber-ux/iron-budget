@@ -71,7 +71,7 @@ test('с данными ничего не вылезает вбок', async (t) 
     const data = sample();
     Object.assign(data.operations[1], { note: 'о'.repeat(200), amount: 999999999999, base: 999999999999 });
     await load(page, data);
-    for (const id of ['overview', 'operations', 'budget', 'more', 'add', 'accounts', 'categories']) {
+    for (const id of ['overview', 'operations', 'budget', 'more', 'add', 'accounts', 'categories', 'limits']) {
       await page.evaluate((x) => { location.hash = x; }, id);
       await page.waitForTimeout(50);
       const wide = await page.evaluate(() => [...document.querySelectorAll('.content, .card')].filter((n) => n.scrollWidth > n.clientWidth).length);

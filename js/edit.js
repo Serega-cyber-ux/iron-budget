@@ -95,16 +95,33 @@ export const categoryDraft = (category, type) => ({
   limit: category?.limit ? moneyInput(category.limit) : '',
 });
 
+function limitOf(text, name) {
+  const limit = parseMoney(text) ?? (text.trim() ? null : 0);
+  need(limit !== null && limit >= 0, `${name ? `«${name}»: лимит` : 'Лимит'} — это число, например 1500. Пустое поле — без лимита.`);
+  return limit || null;
+}
+
+// Все лимиты сразу
+export const limitCategories = (data) => data.categories.filter((c) => c.type === 'expense' && (!c.archived || c.limit));
+export const limitsDraft = (data) => ({
+  values: Object.fromEntries(limitCategories(data).map((c) => [c.id, c.limit ? moneyInput(c.limit) : ''])),
+});
+export function buildLimits(data, draft) {
+  return new Map(limitCategories(data).map((c) => [c.id, limitOf(draft.values[c.id] ?? '', c.name)]));
+}
+export const putLimits = (byId) => (data) => ({
+  ...data,
+  categories: data.categories.map((c) => (byId.has(c.id) && byId.get(c.id) !== c.limit ? { ...c, limit: byId.get(c.id) } : c)),
+});
+
 export function buildCategory(data, draft, original, id) {
-  const limit = parseMoney(draft.limit) ?? (draft.limit.trim() ? null : 0);
-  need(limit !== null && limit >= 0, 'Лимит — это число, например 1500. Пустое поле — без лимита.');
   return {
     archived: false,
     ...original,
     id: original?.id ?? id,
     type: draft.type,
     name: nameOf(draft, data.categories.filter((c) => c.type === draft.type && c.id !== original?.id)),
-    limit: limit || null,
+    limit: limitOf(draft.limit),
   };
 }
 

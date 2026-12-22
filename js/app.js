@@ -7,11 +7,12 @@ import { createStore, idbStorage, KEY } from './store.js';
 import { DataError, fromBackup, toBackup } from './data.js';
 import { saveFile } from './file.js';
 import { dayLabel, monthOf, toDate } from './dates.js';
-import { formatMoney } from './money.js';
-import { noFilter } from './stats.js';
+import { formatMoney, moneyInput } from './money.js';
+import { inMonth, limits, noFilter } from './stats.js';
+import { averages, limitState, suggestLimit } from './budget.js';
 import {
-  FormError, accountChoices, accountDraft, buildAccount, buildCategory, buildOperation,
-  categoryDraft, operationDraft, put, remove,
+  FormError, accountChoices, accountDraft, buildAccount, buildCategory, buildLimits, buildOperation,
+  categoryDraft, limitsDraft, operationDraft, put, putLimits, remove,
 } from './edit.js';
 
 const content = document.getElementById('content');
@@ -44,6 +45,7 @@ const DRAFTS = {
     const original = store.data.operations.find((o) => o.id === id);
     return original && operationDraft(store.data, original);
   },
+  limits: () => limitsDraft(store.data),
   account: (id) => accountDraft(store.data.accounts.find((a) => a.id === id)),
   category: (id) => categoryDraft(store.data.categories.find((c) => c.id === id), id === 'new-income' ? 'income' : 'expense'),
 };
@@ -116,12 +118,12 @@ async function undo() {
   };
 }
 
-async function change(label, edit, page) {
+async function change(label, edit, page, more = () => '') {
   await store.change(label, edit);
   askToKeep();
   view.drafts = {};
   go(page);
-  return undoable(label);
+  return { ...undoable(label), text: `${label}${more()}` };
 }
 
 // Проверяет форму; ошибку показывает рядом с кнопкой, введённое остаётся
@@ -145,6 +147,13 @@ function save(build, commit) {
 function describe(o) {
   const name = store.data.categories.find((c) => c.id === o.categoryId)?.name;
   return `${name ?? 'перевод'}, ${o.amount ? formatMoney(o.amount, o.currency) : 'без суммы'}, ${dayLabel(o.date)}`;
+}
+
+// Сразу после траты: что стало с лимитом категории
+function limitNews(o) {
+  const x = o.type === 'expense' && limits(store.data, inMonth(store.data, monthOf(o.date))).find((l) => l.category.id === o.categoryId);
+  if (!x || limitState(x) === 'ok') return '';
+  return x.left < 0 ? `. ⚠ Лимит превышен на ${formatMoney(-x.left)}` : `. ⚠ До лимита ${formatMoney(x.left)}`;
 }
 
 const newId = () => crypto.randomUUID();
@@ -172,7 +181,7 @@ const actions = {
     (o, r) => {
       view.month = monthOf(o.date);
       if (r.page.id === 'add') view.filter = noFilter(); // новая запись должна быть видна
-      return change(`${r.page.id === 'add' ? 'Добавлено' : 'Изменено'}: ${describe(o)}`, put('operations', o), 'operations');
+      return change(`${r.page.id === 'add' ? 'Добавлено' : 'Изменено'}: ${describe(o)}`, put('operations', o), 'operations', () => limitNews(o));
     }),
   onDeleteOperation: () => run(() => {
     const o = find('operations', route().item);
@@ -186,6 +195,16 @@ const actions = {
   onSaveCategory: () => save(
     (draft, id) => buildCategory(store.data, draft, find('categories', id), newId()),
     (c) => change(`Категория «${c.name}» сохранена`, put('categories', c), 'categories')),
+  onSaveLimits: () => save(
+    (draft) => buildLimits(store.data, draft),
+    (byId) => change('Лимиты сохранены', putLimits(byId), 'budget')),
+  onSuggestLimits() {
+    const draft = draftOf(route());
+    for (const [id, average] of averages(store.data, today()).byId) {
+      if (id in draft.values) draft.values[id] = moneyInput(suggestLimit(average));
+    }
+    render();
+  },
   onArchive: (list, item) => run(() => {
     if (!item.archived) keepOneAccount(list, item);
     const label = item.archived ? `«${item.name}» снова в выборе` : `«${item.name}»: скрыто из выбора`;
