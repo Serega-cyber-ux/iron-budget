@@ -1,8 +1,8 @@
 {
-  "version": "1.3.0",
-  "id": "1.3.0-7422e9c13a6e",
+  "version": "1.3.1",
+  "id": "1.3.1-bed64d4f64b7",
   "files": {
-    "css/app.css": "e2b9f82641bea2c26ea428464e105eacfa170076efb2c2587a180988fe9af519",
+    "css/app.css": "4052c41dcdeb1a1f1b5dd443c193a77a4cd09ae53f3e9be1462200e828bd2ed2",
     "icons/icon-180.png": "fa27aa55e5d2b80a84c89a478e35a0c4f17434d12e0fde1bd6215cdce1c995ee",
     "icons/icon-192.png": "20aa87327888f8eaa88098bbe91192081fab20af40cdae24d96c4273ced8ec52",
     "icons/icon-512.png": "2167b82d3fa9d2347277e24c0f9b93856ef0ae8c04d053e07685c3e86a6df8b0",
@@ -40,7 +40,7 @@
     "js/sync.js": "697e6eba056dd1b728044a5d2988fb4b87a34c552ea6542a6191ab6321913407",
     "js/themes.js": "2727d01b0a585503a3b1168a8d218b4ce75c0ee5ca1d3b9afe606261cfb68070",
     "js/ui.js": "d77612045b03aa6b142c3266726ec0cb552c63031698d81f1eaf4b87039e4768",
-    "js/version.js": "5580df5458130ead21ff29babf58031e92a877b51f07f1f66c4d403f0236f79f",
+    "js/version.js": "28784bedd5fbb346254c8b60f68c0bd7f88f5b7d3911fef096ec4f63286d53dd",
     "js/viewport.js": "df1d6da9bcd9b543a5c6f9ebb00b8f03df374d93faede01f2ab56d269cee80ef",
     "js/views.js": "8d82de15cdd5019d8a45c117ae8077eb4056e6e5e5d5b5c0cc639c33945de791",
     "manifest.webmanifest": "ba4d2b1e8cbde86e6401db0f9147ebd500c606be863f023c6a368edc1b4b2130"

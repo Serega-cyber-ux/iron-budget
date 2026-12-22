@@ -3,6 +3,8 @@
   color-scheme: dark;
   --bg: #07080b;
   --bg-image: none;
+  /* iPhone красит строку состояния по верху страницы: там ровный фон, узор проступает ниже */
+  --top: linear-gradient(var(--bg) 8px, transparent) 0 0 / 100% 90px no-repeat;
   --card: #111319;
   --card-fill: var(--card);
   --edge: rgba(255, 255, 255, .05); /* свет на верхней кромке карточки */
@@ -70,7 +72,7 @@ body {
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-image);
+  background: var(--top), var(--bg-image), var(--bg);
 }
 
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -187,7 +189,7 @@ label.button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
 label.button:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
 .button + p { margin-top: 12px; }
 
-.card a { color: var(--text); }
+.card a:not(.button) { color: var(--text); }
 a.button { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .card > .button:first-child { margin-top: 0; }
 .card p.big { color: var(--text); font-size: calc(34px * var(--size)); font-weight: var(--head-weight); line-height: 1.15; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
@@ -332,7 +334,7 @@ li + li.arrange { border-top: 1px solid var(--line); }
 .secret { -webkit-text-security: disc; }
 
 /* Экран с кодом закрывает всё приложение */
-.lock { position: fixed; inset: 0; z-index: 10; overflow: hidden auto; background: var(--bg-image), var(--bg); outline: none;
+.lock { position: fixed; inset: 0; z-index: 10; overflow: hidden auto; background: var(--top), var(--bg-image), var(--bg); outline: none;
   padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left)); }
 .lock > div { display: flex; flex-direction: column; justify-content: center; max-width: 340px; min-height: 100%; margin: 0 auto; text-align: center; }
 .lock h1 { font-size: calc(20px * var(--size)); }
