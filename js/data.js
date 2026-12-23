@@ -20,6 +20,8 @@
 // toAmount — только у перевода на счёт в другой валюте: сколько пришло в его валюте.
 // currency у цели, платежа и долга может не быть, тогда это гривна;
 // цель, привязанная к счёту, считается в валюте счёта.
+// kind: 'invest' у счёта — вложения; gain — насколько они подорожали. intoId у категории —
+// счёт вложений, на который её траты записываются переводом (см. invest.js).
 // base — та же сумма в гривне на момент записи, все отчёты считаются по ней.
 // Сумма 0 — «без суммы»: запись есть, а сколько — ещё не указано.
 //
@@ -110,11 +112,12 @@ export function validateData(data) {
   const operations = index(data.operations, 'Операции');
   for (const a of accounts.values()) {
     check(isText(a.name) && a.name && Object.hasOwn(CURRENCIES, a.currency)
-      && Number.isSafeInteger(a.start) && typeof a.archived === 'boolean' && isLook(a), `Счета: ошибка в записи ${a.id}`);
+      && Number.isSafeInteger(a.start) && typeof a.archived === 'boolean' && isLook(a)
+      && [undefined, 'invest'].includes(a.kind) && (a.gain === undefined || Number.isSafeInteger(a.gain)), `Счета: ошибка в записи ${a.id}`);
   }
   for (const c of categories.values()) {
     check(isText(c.name) && c.name && TYPES.includes(c.type) && (c.limit === null || isAmount(c.limit))
-      && typeof c.archived === 'boolean' && isLook(c), `Категории: ошибка в записи ${c.id}`);
+      && typeof c.archived === 'boolean' && isLook(c) && (c.intoId === undefined || isText(c.intoId)), `Категории: ошибка в записи ${c.id}`);
   }
   for (const o of operations.values()) {
     const where = `Операции, запись ${o.id}`;

@@ -13,7 +13,7 @@ import { CURRENCIES, formatMoney, rateInput } from './money.js';
 import { dayLabel, dayOf, greeting, weekday, monthLabel, monthOf, shortDay, toDate } from './dates.js';
 import {
   accountBalances, balance, byCategory, byDay, comparison, daily as spentByDay, inMonth, isFiltered, limits,
-  missingRates, monthFacts, months, rateOf, search, summary, totals,
+  isInvest, missingRates, monthFacts, months, rateOf, search, summary, totals,
 } from './stats.js';
 import { allowance, limitState } from './budget.js';
 import { dayChart } from './chart.js';
@@ -23,6 +23,8 @@ import { arrangeForm, ratesForm } from './personal-view.js';
 import { lockPage } from './lock-view.js';
 import { syncPage } from './sync-view.js';
 import { beside, button, card, fact, linkButton, ring, scale, text, tile, tileSum, uiTile } from './ui.js';
+import { investLine, investPage } from './invest-view.js';
+import { investedIn } from './invest.js';
 import { cushionPage, saveCard, savePage, wishPage } from './saving-view.js';
 import { debtForm, dueCard, goalForm, goalsCard, paymentForm, plans } from './plans-view.js';
 import { accountForm, accountList, categoryForm, categoryList, limitsForm, operationForm, quickBar, select, TYPES } from './forms.js';
@@ -48,14 +50,14 @@ const nothing = (doc, state, section) => (state.data.operations.length || balanc
 
 function accounts(doc, data) {
   const left = accountBalances(data);
-  const shown = data.accounts.filter((a) => !a.archived || left.get(a.id));
+  const shown = data.accounts.filter((a) => !isInvest(a) && (!a.archived || left.get(a.id)));
   return shown.length < 2 ? null : el(doc, 'dl', { class: 'facts accounts' }, shown.map((a) => el(doc, 'div', {},
     el(doc, 'dt', {}, tile(doc, a), a.name), el(doc, 'dd', {}, formatMoney(left.get(a.id), a.currency)))));
 }
 
 // Откуда взялся общий остаток, если есть счета в валюте
 function rateNote(doc, data) {
-  const used = [...new Set(data.accounts.map((a) => a.currency))].filter((c) => c !== 'UAH');
+  const used = [...new Set(data.accounts.filter((a) => !isInvest(a) || rateOf(data, a.currency)).map((a) => a.currency))].filter((c) => c !== 'UAH');
   if (!used.length) return null;
   const missing = missingRates(data);
   return missing.length
@@ -107,7 +109,7 @@ function overview(doc, state, actions, section) {
     ? lower(monthLabel(versus.previous))
     : `1–${versus.last} ${shortDay(`${versus.previous}-01`).split(' ')[1]}`;
   const blocks = {
-    balance: () => el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), balanceNow(doc, data, today), accounts(doc, data), rateNote(doc, data)),
+    balance: () => el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), balanceNow(doc, data, today), accounts(doc, data), investLine(doc, data), rateNote(doc, data)),
     quick: () => quickBar(doc, state, actions),
     templates: () => templatesCard(doc, state, actions),
     due: () => dueCard(doc, state, actions),
@@ -131,6 +133,7 @@ function overview(doc, state, actions, section) {
     facts: () => card(doc, 'Итоги месяца', el(doc, 'dl', { class: 'facts' },
       fact(doc, 'Остаток на начало', formatMoney(facts.start)),
       fact(doc, 'Остаток на конец', formatMoney(facts.end)),
+      investedIn(data, ops) ? fact(doc, 'Вложено за месяц', formatMoney(investedIn(data, ops)), 'month-invested') : null,
       facts.average === null ? null : fact(doc, 'Средний расход в день', formatMoney(facts.average), 'average'),
       fact(doc, 'Операций', String(ops.length)))),
   };
@@ -377,6 +380,7 @@ const VIEWS = {
   'order-plans': arrangeForm,
   saving: savePage,
   cushion: cushionPage,
+  invest: investPage,
   wish: wishPage,
   rates: ratesForm,
   look: lookPage,

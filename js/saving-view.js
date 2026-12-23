@@ -169,5 +169,6 @@ export function restCard(doc, { data, today }) {
   return el(doc, 'section', { class: 'card', id: 'rest-card' }, el(doc, 'h2', {}, 'Сколько остаётся'),
     text(doc, `В среднем ${formatMoney(s.average)} в месяц, это ${s.share}% дохода.`),
     el(doc, 'ul', { class: 'list' }, s.list.map((x) => el(doc, 'li', {}, el(doc, 'div', { class: 'row' },
-      el(doc, 'div', { class: 'body' }, ...scale(doc, monthLabel(x.month), formatMoney(x.rest), x.rest / x.income, x.rest < 0 ? '⚠ потрачено больше, чем пришло' : `${x.share}% дохода`, x.rest < 0 ? 'near' : '')))))));
+      el(doc, 'div', { class: 'body' }, ...scale(doc, monthLabel(x.month), formatMoney(x.rest), x.rest / x.income, x.rest < 0 ? '⚠ потрачено больше, чем пришло' : `${x.share}% дохода${x.invested > 0 ? ` · вложено ${formatMoney(x.invested)}` : ''}`, x.rest < 0 ? 'near' : '')))))),
+    isOn(data, 'invest') && s.list.some((x) => x.rest < 0) ? linkButton(doc, 'Деньги ушли во вложения?', '#invest', 'plain') : null);
 }

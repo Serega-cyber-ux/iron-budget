@@ -6,6 +6,7 @@ import { accountBalances, inMonth, rateOf, totals } from './stats.js';
 import { accountChoices, accountOf, currencyOf, need, positive, put } from './edit.js';
 import { MARK, SAVE, WISH, putSetting } from './settings.js';
 import { baseOf } from './plans.js';
+import { investedIn } from './invest.js';
 
 const raw = (data, id) => data.settings.find((s) => s.id === id)?.value ?? null;
 const records = (data, prefix) => data.settings.filter((s) => s.id.startsWith(prefix)).map(({ id, value }) => ({ id, ...value }));
@@ -119,7 +120,7 @@ export function cushionState(data, today) {
   if (!plan) return null;
   const left = accountBalances({ ...data, operations: data.operations.filter((o) => o.date <= today) });
   const have = data.accounts.filter((a) => plan.accounts.includes(a.id)).reduce((total, a) => {
-    const value = Math.max(0, left.get(a.id));
+    const value = Math.max(0, left.get(a.id) + (a.gain ?? 0));
     return total + (a.currency === 'UAH' ? value : toBase(value, rateOf(data, a.currency) ?? 0));
   }, 0);
   const spend = plan.spend ?? usualSpend(data, today);
@@ -183,8 +184,9 @@ export function quietState(data, today) {
 export function restState(data, today) {
   const list = [];
   for (let m = previousMonth(monthOf(today)), i = 0; i < 6; m = previousMonth(m), i += 1) {
-    const { income, expense } = totals(inMonth(data, m));
-    if (income) list.push({ month: m, income, rest: income - expense, share: Math.round((income - expense) / income * 100) });
+    const ops = inMonth(data, m);
+    const { income, expense } = totals(ops);
+    if (income) list.push({ month: m, income, invested: investedIn(data, ops), rest: income - expense, share: Math.round((income - expense) / income * 100) });
   }
   if (!list.length) return null;
   const [income, rest] = ['income', 'rest'].map((k) => list.reduce((total, x) => total + x[k], 0));

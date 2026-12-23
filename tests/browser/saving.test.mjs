@@ -91,7 +91,7 @@ test('карточки раздела: убрать, переставить, в�
   await tab(page, 'goals');
   const titles = () => page.locator('#content h2').allTextContents();
   const all = await titles();
-  assert.equal(all.length, 8);
+  assert.equal(all.length, 9);
   await go(page, 'Добавить или убрать карточки');
   await page.getByRole('checkbox', { name: 'Дни без трат' }).uncheck();
   await page.getByRole('button', { name: 'Выше: Накопления' }).click();

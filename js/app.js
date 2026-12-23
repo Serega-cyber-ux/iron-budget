@@ -28,6 +28,7 @@ import { PLANS } from './sections.js';
 import {
   buildCushion, buildSave, buildWish, cushionDraft, putAside, removeMark, saveDraft, saveState, wishDraft, wishesOf,
 } from './saving.js';
+import { buildInvest, investDraft, pickCategory, putWorth } from './invest.js';
 import { dayLabel, isDate, monthOf, toDate } from './dates.js';
 import { formatMoney, moneyInput } from './money.js';
 import { balance, inMonth, limits, noFilter } from './stats.js';
@@ -117,10 +118,11 @@ const DRAFTS = {
   goal: (id) => goalDraft(find('goals', id)),
   payment: (id) => paymentDraft(shown(), find('payments', id), today()),
   debt: (id) => debtDraft(find('debts', id), today()),
-  account: (id) => accountDraft(store.data.accounts.find((a) => a.id === id)),
+  account: (id) => ({ ...accountDraft(store.data.accounts.find((a) => a.id === id)), ...(id === 'new-invest' ? { kind: 'invest' } : {}) }),
   category: (id) => categoryDraft(store.data.categories.find((c) => c.id === id), id === 'new-income' ? 'income' : 'expense'),
   saving: () => saveDraft(store.data, today()),
   cushion: () => cushionDraft(store.data),
+  invest: () => investDraft(store.data),
   wish: (id) => wishDraft(wishesOf(store.data).find((w) => w.id === id)),
   template: (item) => templateDraft(shown(), item, today()),
   rates: () => ratesDraft(store.data),
@@ -606,6 +608,24 @@ const actions = {
     ({ sum, edit }) => change(`Отложено ${formatMoney(sum, saveState(store.data, today()).currency)}`, edit, 'goals'), 'add'),
   onRemoveMark: (mark) => run(() => change(`Удалена отметка: ${formatMoney(mark.amount, mark.currency)}, ${dayLabel(mark.date)}`, removeMark(mark), 'saving')),
   onStopSaving: () => run(() => change('Больше не откладывать каждый месяц', remove('settings', 'save'), 'goals')),
+  onInvestCategory(focusId) {
+    pickCategory(store.data, draftOf(route()));
+    actions.onDraftChange(focusId);
+  },
+  onSaveInvest: () => save(
+    (draft) => buildInvest(store.data, draft, newId(), today()),
+    ({ count, account, edit }) => change(`Перенесено во вложения операций: ${count}, счёт «${account.name}»`, edit, 'goals')),
+  onWorth: (account) => run(() => {
+    const draft = draftOf(route());
+    draft.worthError = null;
+    try {
+      return change(`«${account.name}»: стоимость обновлена`, putWorth(account, draft.worth[account.id]), 'goals');
+    } catch (e) {
+      if (!(e instanceof FormError)) throw e;
+      draft.worthError = { id: account.id, text: e.message };
+      return null;
+    }
+  }),
   onSaveCushion: () => save(buildCushion, (plan) => change('Подушка безопасности сохранена', putSetting('cushion', plan), 'goals')),
   onStopCushion: () => run(() => change('Подушка безопасности убрана', remove('settings', 'cushion'), 'goals')),
   onSaveWish: () => save(

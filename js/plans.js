@@ -2,6 +2,7 @@
 import { addDays, dayOf, isDate, nextDate } from './dates.js';
 import { CURRENCIES, moneyInput, parseMoney, toBase } from './money.js';
 import { accountBalances, rateOf } from './stats.js';
+import { intoInvest } from './invest.js';
 import { DataError, fits } from './data.js';
 import { accountChoices, accountOf, currencyOf, need, positive, put } from './edit.js';
 
@@ -124,7 +125,7 @@ export const skipPayment = (p) => put('payments', forward(p));
 // Операция — на день срока, а если платят заранее — на сегодня
 export function recordPayment(p, today, id, data) {
   const currency = currencyOf(p);
-  const operation = {
+  const operation = intoInvest(data, {
     id,
     type: p.type,
     date: p.next < today ? p.next : today,
@@ -135,7 +136,7 @@ export function recordPayment(p, today, id, data) {
     toAccountId: null,
     categoryId: p.categoryId,
     note: p.name,
-  };
+  });
   return { operation, edit: (current) => put('payments', forward(p))(put('operations', operation)(current)) };
 }
 

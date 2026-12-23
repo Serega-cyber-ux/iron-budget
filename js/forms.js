@@ -7,7 +7,7 @@ import {
 } from './edit.js';
 import { dateWords } from './dates.js';
 import { CURRENCIES, formatMoney } from './money.js';
-import { accountBalances, rateOf } from './stats.js';
+import { accountBalances, isInvest, rateOf } from './stats.js';
 import { averages } from './budget.js';
 import { isOn } from './features.js';
 import { quickHint } from './quick.js';
@@ -103,6 +103,7 @@ export function operationForm(doc, state, actions, page) {
   const accounts = pairs(accountChoices(data, original?.accountId));
   const targets = pairs(accountChoices(data, original?.toAccountId));
   const transfer = draft.type === 'transfer';
+  const invested = draft.type === 'expense' ? data.categories.filter((c) => c.intoId && !c.archived && accountOf(data, c.intoId)) : [];
   const foreign = draft.currency !== 'UAH';
   const account = accountOf(data, draft.accountId);
   const arrives = arrivesIn(data, draft);
@@ -127,6 +128,7 @@ export function operationForm(doc, state, actions, page) {
       foreign ? field(doc, draft, 'base', transfer && !toForeign ? 'Придёт на счёт, ₴' : 'Сумма в гривне для отчётов, ₴', { inputmode: 'decimal', placeholder: '0' }, byHand('base', 'baseAuto')) : null,
       arrives ? field(doc, draft, 'toAmount', `Придёт на счёт, ${CURRENCIES[arrives]}`, { inputmode: 'decimal', placeholder: '0' }, byHand('toAmount', 'toAuto')) : null,
       transfer ? null : chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, categoryChoices(data, draft.type, original?.categoryId))),
+      transfer ? null : invested.map((c) => el(doc, 'p', { class: 'hint' }, `«${c.name}» запишется переводом на «${accountOf(data, c.intoId).name}», а не тратой.`)),
       select(doc, draft, 'accountId', transfer ? 'Со счёта' : 'Счёт', accounts, () => actions.onDraftAccount()),
       transfer ? select(doc, draft, 'toAccountId', 'На счёт', [['', 'Выберите'], ...targets], () => actions.onDraftChange('toAccountId')) : null,
       dateField(doc, draft, 'date', 'Дата', state.today),
@@ -166,7 +168,7 @@ function manage(doc, state, actions, list, item) {
 export function accountForm(doc, state, actions, page) {
   const { data, draft } = state;
   const original = data.accounts.find((a) => a.id === state.item);
-  if (!original && state.item !== 'new') return missing(doc);
+  if (!original && !state.item.startsWith('new')) return missing(doc);
   const fixed = original && currencyFixed(data, original.id);
   return [
     form(doc, state.draft, actions.onSaveAccount, page.back,
@@ -175,6 +177,8 @@ export function accountForm(doc, state, actions, page) {
       draft.currency !== 'UAH' && !rateOf(data, draft.currency)
         ? field(doc, draft, 'rate', `Курс: сколько гривен стоит 1 ${CURRENCIES[draft.currency]}`, { inputmode: 'decimal', placeholder: '0' }) : null,
       field(doc, draft, 'start', `Сколько было до первой записи, ${CURRENCIES[draft.currency]}`, { placeholder: '0' }),
+      !isOn(data, 'invest') && !draft.kind ? null : chips(doc, draft, 'kind', 'Что здесь лежит', [['', 'Деньги на жизнь'], ['invest', 'Вложения']]),
+      draft.kind ? text(doc, 'Вложения не входят в «Остаток», они показаны под ним отдельно.') : null,
       signs(doc, draft, actions)),
     original ? manage(doc, state, actions, 'accounts', original) : null,
   ];
@@ -183,10 +187,12 @@ export function accountForm(doc, state, actions, page) {
 export function categoryForm(doc, state, actions, page) {
   const original = state.data.categories.find((c) => c.id === state.item);
   if (!original && !state.item.startsWith('new-')) return missing(doc);
+  const into = state.data.accounts.filter(isInvest);
   return [
     form(doc, state.draft, actions.onSaveCategory, page.back,
       field(doc, state.draft, 'name', state.draft.type === 'income' ? 'Источник дохода' : 'Категория расхода'),
       state.draft.type === 'expense' && isOn(state.data, 'budget') ? field(doc, state.draft, 'limit', 'Лимит на месяц, ₴', { inputmode: 'decimal', placeholder: 'Без лимита' }) : null,
+      state.draft.type === 'expense' && (into.length || original?.intoId) ? select(doc, state.draft, 'intoId', 'Это трата или вложение', [['', 'Обычная трата'], ...into.map((a) => [a.id, `Перевод на «${a.name}»`])]) : null,
       signs(doc, state.draft, actions)),
     original ? manage(doc, state, actions, 'categories', original) : null,
   ];
@@ -200,7 +206,7 @@ const choice = (doc, page, item, value) => el(doc, 'li', {}, el(doc, 'a', { clas
 export function accountList(doc, { data }) {
   const left = accountBalances(data);
   return [card(doc, null,
-    el(doc, 'ul', { class: 'list' }, data.accounts.map((a) => choice(doc, 'account', a, formatMoney(left.get(a.id), a.currency)))),
+    el(doc, 'ul', { class: 'list' }, data.accounts.map((a) => choice(doc, 'account', a, formatMoney(left.get(a.id) + (a.gain ?? 0), a.currency)))),
     linkButton(doc, 'Добавить счёт', link('account', 'new')),
     data.accounts.length > 1 ? linkButton(doc, 'Изменить порядок', '#order-accounts', 'plain') : null)];
 }

@@ -29,13 +29,15 @@ export function accountBalances(data) {
 
 export const rateOf = (data, currency) => setting(data, 'rates')[currency] ?? null;
 // Валюты счетов, для которых курс не задан: в общий остаток они не входят
-export const missingRates = (data) => [...new Set(data.accounts.map((a) => a.currency))]
+// Вложенное в общий остаток не входит: потратить его сразу нельзя (см. invest.js)
+export const isInvest = (account) => account.kind === 'invest';
+export const missingRates = (data) => [...new Set(data.accounts.filter((a) => !isInvest(a)).map((a) => a.currency))]
   .filter((c) => c !== 'UAH' && !rateOf(data, c));
 
 // Общий остаток в гривне по текущему курсу
 export function balance(data) {
   const left = accountBalances(data);
-  return data.accounts.reduce((sum, a) => sum
+  return data.accounts.filter((a) => !isInvest(a)).reduce((sum, a) => sum
     + (a.currency === 'UAH' ? left.get(a.id) : toBase(left.get(a.id), rateOf(data, a.currency) ?? 0)), 0);
 }
 

@@ -99,6 +99,13 @@ function move(list, side, other, id, at) {
       return [point(x)];
     });
   }
+  if (list === 'accounts') {
+    side.data.categories = side.data.categories.map((c) => {
+      if (c.intoId !== id) return c;
+      touch(`categories/${c.id}`);
+      return { ...c, intoId: newId };
+    });
+  }
   side.data.settings = side.data.settings.map((s) => {
     if (list === 'accounts' && s.id === 'cushion' && s.value.accounts.includes(id)) {
       touch(`settings/${s.id}`);

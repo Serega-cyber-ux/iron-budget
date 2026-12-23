@@ -105,6 +105,6 @@ test('дни без трат: без дней до первой записи и 
 test('сколько остаётся: только законченные месяцы с доходом', () => {
   const data = sample();
   data.operations.push({ ...data.operations[1], id: 'n', date: '2026-11-03', amount: 600000, base: 600000 });
-  assert.deepEqual(restState(data, TODAY), { list: [{ month: '2026-11', income: 500000, rest: -100000, share: -20 }], average: -100000, share: -20 });
+  assert.deepEqual(restState(data, TODAY), { list: [{ month: '2026-11', income: 500000, invested: 0, rest: -100000, share: -20 }], average: -100000, share: -20 });
   assert.equal(restState(sample(), '2026-11-30'), null);
 });

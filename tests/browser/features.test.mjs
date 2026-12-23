@@ -10,7 +10,7 @@ const flip = async (page, name, on) => { await page.getByRole('checkbox', { name
 const saveOrder = async (page) => { await page.getByRole('button', { name: 'Сохранить', exact: true }).click(); await page.locator('h1', { hasText: 'Ещё' }).waitFor(); };
 const panel = (page) => page.locator('#nav a').allTextContents();
 
-const EXTRA = ['Откладывать каждый месяц', 'Подушка безопасности', 'Хочу купить', 'Дни без трат', 'Сколько остаётся'];
+const EXTRA = ['Откладывать каждый месяц', 'Инвестиции', 'Подушка безопасности', 'Хочу купить', 'Дни без трат', 'Сколько остаётся'];
 
 function full() {
   const data = sample();
@@ -56,7 +56,7 @@ test('выключил — пропало отовсюду, включил — �
   await tab(page, 'more');
   const menu = await page.locator('.menu').allTextContents();
   assert.ok(!/Курсы|Синхр|Уведомл|Код на экран/.test(menu.join()));
-  assert.match(menu.join(), /выключено: 12/);
+  assert.match(menu.join(), /выключено: 13/);
 
   // Лимит не теряется, даже если править категорию при выключенном бюджете
   await go(page, 'category/food');
