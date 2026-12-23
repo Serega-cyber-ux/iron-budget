@@ -1,6 +1,8 @@
 // Раздел «Цели»: накопления, регулярные платежи, долги.
 import { el } from './shell.js';
-import { link } from './sections.js';
+import { PLANS, link } from './sections.js';
+import { arrange, setting } from './settings.js';
+import { cushionCard, quietCard, restCard, saveCard, wishCard } from './saving-view.js';
 import { beside, button, card, linkButton, scale, text, tile, uiTile } from './ui.js';
 import { chips, currencyChips, dateField, field, form, missing, pairs, select, withTiles } from './forms.js';
 import { accountChoices, accountOf, categoryChoices, currencyOf } from './edit.js';
@@ -70,25 +72,34 @@ function debtSum(data, direction) {
 export function plans(doc, state, actions) {
   const { data, today } = state;
   const list = (items) => (items.length ? el(doc, 'ul', { class: 'list' }, items) : null);
-  return [
-    dueCard(doc, state, actions),
-    isOn(data, 'goals') ? card(doc, 'Накопления',
+  const cards = {
+    save: () => saveCard(doc, state, actions),
+    cushion: () => cushionCard(doc, state),
+    wishes: () => wishCard(doc, state),
+    quiet: () => quietCard(doc, state),
+    rest: () => restCard(doc, state),
+    goals: () => card(doc, 'Накопления',
       data.goals.length ? null : text(doc, 'Задайте цель и сумму, приложение посчитает, сколько откладывать в месяц.'),
       list(goalRows(doc, data, today)),
-      linkButton(doc, 'Добавить цель', link('goal', 'new'), 'plain')) : null,
-    isOn(data, 'payments') ? card(doc, 'Регулярные платежи',
+      linkButton(doc, 'Добавить цель', link('goal', 'new'), 'plain')),
+    payments: () => card(doc, 'Регулярные платежи',
       data.payments.length ? null : text(doc, 'Подписки, связь, кружки. В срок приложение предложит записать платёж.'),
       list([...data.payments].sort((a, b) => a.archived - b.archived || (a.next < b.next ? -1 : 1))
         .map((p) => line(doc, link('payment', p.id), sign(doc, data, p), p.name, p.archived ? 'приостановлен' : `${PERIODS[p.every]} · ${dayLabel(p.next)}`, signed(p), p.type))),
-      linkButton(doc, 'Добавить платёж', link('payment', 'new'), 'plain')) : null,
-    isOn(data, 'debts') ? card(doc, 'Долги',
+      linkButton(doc, 'Добавить платёж', link('payment', 'new'), 'plain')),
+    debts: () => card(doc, 'Долги',
       data.debts.length
         ? text(doc, `Я должен ${debtSum(data, 'owe')} · мне должны ${debtSum(data, 'owed')}`)
         : text(doc, 'Кто кому должен и сколько осталось вернуть.'),
       list([...data.debts].sort((a, b) => !debtLeft(a) - !debtLeft(b))
         .map((d) => line(doc, link('debt', d.id), uiTile(doc, d.direction === 'owe' ? 'up' : 'down'), d.name, debtNote(d, today), formatMoney(debtLeft(d) || d.amount, currencyOf(d))))),
-      linkButton(doc, 'Добавить долг', link('debt', 'new'), 'plain')) : null,
-  ];
+      linkButton(doc, 'Добавить долг', link('debt', 'new'), 'plain')),
+  };
+  return [
+    dueCard(doc, state, actions),
+    arrange(PLANS.map((id) => ({ id })), setting(data, 'order').plans).filter((x) => isOn(data, x.id)).map((x) => cards[x.id]()),
+    linkButton(doc, 'Добавить или убрать карточки', '#order-plans', 'plain'),
+  ].flat();
 }
 
 const money = { inputmode: 'decimal', placeholder: '0' };

@@ -20,6 +20,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Какая версия открыта в каждом окне
 const pins = new Map();
 let running = null;
+let ready = false; // человек нажал «Обновить»: новая версия уже скачана, сеть не ждём
 
 async function readCurrent() {
   if (!(await caches.has(META))) return null;
@@ -52,8 +53,15 @@ async function fetchRelease() {
     const previous = await readCurrent();
     if (previous?.id === release.id) return previous;
 
-    const files = await Promise.all(
-      Object.entries(release.files).map(([path, hash]) => download(path, hash, abort.signal)));
+    const list = Object.entries(release.files);
+    let done = 0;
+    if (previous) await progress(0, list.length);
+    const files = await Promise.all(list.map(async ([path, hash]) => {
+      const file = await download(path, hash, abort.signal);
+      done += 1;
+      if (previous) await progress(done, list.length);
+      return file;
+    }));
     const cache = await caches.open(cacheName(release.id));
     await Promise.all(files.map(([path, file]) => cache.put(fileUrl(path), file)));
 
@@ -67,10 +75,18 @@ async function fetchRelease() {
     }
     await announce(await self.clients.matchAll());
     return current;
+  } catch (e) {
+    await progress(0, 0); // не вышло: полосу убираем, попробуем в другой раз
+    throw e;
   } finally {
     clearTimeout(timer);
     abort.abort();
   }
+}
+
+// Ход скачивания новой версии; total 0 — скачивание прервалось
+async function progress(done, total) {
+  for (const client of await self.clients.matchAll()) client.postMessage({ type: 'progress', done, total });
 }
 
 function update() {
@@ -89,7 +105,8 @@ async function openApp(event) {
   event.waitUntil(updating);
   if (!current) return fetch(event.request);
 
-  const release = (await Promise.race([updating, wait(NETWORK_WAIT)])) || current;
+  const release = (!ready && await Promise.race([updating, wait(NETWORK_WAIT)])) || current;
+  ready = false;
   if (event.resultingClientId) pins.set(event.resultingClientId, release.id);
   const page = await (await caches.open(cacheName(release.id))).match(fileUrl('index.html'));
   return page || fetch(event.request);
@@ -111,6 +128,11 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener('message', (event) => {
+  if (event.data?.type === 'apply') {
+    ready = true;
+    event.ports[0]?.postMessage('ok');
+    return;
+  }
   if (event.data?.type !== 'check') return;
   event.waitUntil((async () => {
     await announce([event.source]);

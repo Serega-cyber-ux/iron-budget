@@ -4,7 +4,7 @@
 import { emptyData, fits } from './data.js';
 import { canonical, print, same } from './canonical.js';
 import { plansWith, usedBy } from './edit.js';
-import { TEMPLATE } from './settings.js';
+import { SAVE, TEMPLATE } from './settings.js';
 
 const STANDARD = ['accounts', 'categories'];
 const plain = (name) => name.trim().toLowerCase().replaceAll('ё', 'е');
@@ -100,7 +100,11 @@ function move(list, side, other, id, at) {
     });
   }
   side.data.settings = side.data.settings.map((s) => {
-    if (!s.id.startsWith(TEMPLATE) || !refers(s.value)) return s;
+    if (list === 'accounts' && s.id === 'cushion' && s.value.accounts.includes(id)) {
+      touch(`settings/${s.id}`);
+      return { ...s, value: { ...s.value, accounts: s.value.accounts.map((x) => (x === id ? newId : x)) } };
+    }
+    if (!(s.id.startsWith(TEMPLATE) || s.id === SAVE) || !refers(s.value)) return s;
     touch(`settings/${s.id}`);
     return { ...s, value: point(s.value) };
   });

@@ -1,4 +1,7 @@
 // Разделы и их порядок в панели.
+// Карточки раздела «Цели» в обычном порядке; каждая — отдельная функция
+export const PLANS = ['save', 'goals', 'cushion', 'wishes', 'payments', 'debts', 'quiet', 'rest'];
+
 export const SECTIONS = [
   {
     id: 'overview',
@@ -28,7 +31,7 @@ export const SECTIONS = [
   {
     id: 'goals',
     title: 'Цели',
-    needs: ['goals', 'payments', 'debts'],
+    needs: PLANS,
     icon: 'M5 21V4h13l-3 4.5L18 13H5',
   },
   {
@@ -49,6 +52,10 @@ const PAGES = [
   { id: 'goal', title: 'Цель', parent: 'goals', back: 'goals', needs: ['goals'] },
   { id: 'payment', title: 'Регулярный платёж', parent: 'goals', back: 'goals', needs: ['payments'] },
   { id: 'debt', title: 'Долг', parent: 'goals', back: 'goals', needs: ['debts'] },
+  { id: 'saving', title: 'Откладывать каждый месяц', parent: 'goals', back: 'goals', needs: ['save'] },
+  { id: 'cushion', title: 'Подушка безопасности', parent: 'goals', back: 'goals', needs: ['cushion'] },
+  { id: 'wish', title: 'Хочу купить', parent: 'goals', back: 'goals', needs: ['wishes'] },
+  { id: 'order-plans', title: 'Карточки раздела', parent: 'goals', back: 'goals', arrange: 'plans' },
   { id: 'accounts', title: 'Счета', parent: 'more', back: 'more' },
   { id: 'account', title: 'Счёт', parent: 'more', back: 'accounts' },
   { id: 'order-accounts', title: 'Порядок счетов', parent: 'more', back: 'accounts', arrange: 'accounts' },

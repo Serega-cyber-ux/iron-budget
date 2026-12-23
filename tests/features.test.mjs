@@ -24,8 +24,9 @@ test('по умолчанию включено всё; выключение со
   assert.throws(() => validateData(putSetting('features', { off: 'goals' })(sample())), DataError);
 });
 
-test('раздел пропадает вместе с функцией, «Цели» — только без всех трёх и меняет название', () => {
-  const title = (...off) => sectionsOf(without(...off)).find((s) => s.id === 'goals')?.title;
+test('раздел пропадает вместе с функцией, «Цели» — только без всех карточек и меняет название', () => {
+  const extra = ['save', 'cushion', 'wishes', 'quiet', 'rest'];
+  const title = (...off) => sectionsOf(without(...extra, ...off)).find((s) => s.id === 'goals')?.title;
   assert.ok(!ids(sectionsOf(without('budget'))).includes('budget'));
   assert.deepEqual([title(), title('debts'), title('goals'), title('goals', 'debts'), title('goals', 'payments'), title('goals', 'payments', 'debts')],
     ['Цели', 'Цели', 'Планы', 'Платежи', 'Долги', undefined]);

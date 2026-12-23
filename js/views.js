@@ -23,6 +23,7 @@ import { arrangeForm, ratesForm } from './personal-view.js';
 import { lockPage } from './lock-view.js';
 import { syncPage } from './sync-view.js';
 import { beside, button, card, fact, linkButton, ring, scale, text, tile, tileSum, uiTile } from './ui.js';
+import { cushionPage, saveCard, savePage, wishPage } from './saving-view.js';
 import { debtForm, dueCard, goalForm, goalsCard, paymentForm, plans } from './plans-view.js';
 import { accountForm, accountList, categoryForm, categoryList, limitsForm, operationForm, quickBar, select, TYPES } from './forms.js';
 
@@ -120,6 +121,7 @@ function overview(doc, state, actions, section) {
     ],
     daily: () => (month === monthOf(today) ? daily(doc, data, today) : null),
     warnings: () => warnings(doc, data, month),
+    save: () => saveCard(doc, state, actions, false),
     goals: () => goalsCard(doc, data, today),
     chart: () => (now.expense ? card(doc, 'Расходы по дням', dayChart(doc, days, month,
       month === monthOf(today) ? dayOf(today) - 1 : days.indexOf(Math.max(...days)))) : null),
@@ -372,6 +374,10 @@ const VIEWS = {
   'order-income': arrangeForm,
   'order-overview': arrangeForm,
   'order-nav': arrangeForm,
+  'order-plans': arrangeForm,
+  saving: savePage,
+  cushion: cushionPage,
+  wish: wishPage,
   rates: ratesForm,
   look: lookPage,
   lock: lockPage,

@@ -106,6 +106,31 @@ test('приложение развернули: предлагает обнов
   await page.locator('#version', { hasText: NEXT }).waitFor();
 });
 
+test('ход скачивания новой версии видно по полосе', async (t) => {
+  const { page, net } = await installed(t);
+  net.next = true;
+  net.hang = (path) => path === 'js/shell.js';
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.locator('#download', { hasText: /Скачивается обновление: [1-9]\d?%/ }).waitFor();
+  assert.equal(await page.locator('#update').count(), 0);
+});
+
+test('нажали «Обновить», а сеть зависла: новая версия всё равно включается сразу', async (t) => {
+  const { page, net } = await installed(t);
+  net.next = true;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const button = page.getByRole('button', { name: 'Обновить сейчас' });
+  await button.waitFor();
+  assert.ok(await page.locator('#download').isHidden());
+  net.hang = () => true;
+  const start = performance.now();
+  await button.click();
+  await page.locator('#updating').waitFor();
+  await page.locator('#version', { hasText: NEXT }).waitFor();
+  assert.ok(performance.now() - start < 2500, `${Math.round(performance.now() - start)} мс`);
+  await page.locator('#message', { hasText: `обновлено до версии ${NEXT}` }).waitFor();
+});
+
 test('кэш других приложений на том же адресе не трогаем, свои старые версии убираем', async (t) => {
   const { page, net, url } = await installed(t);
   await page.evaluate(async (u) => {
