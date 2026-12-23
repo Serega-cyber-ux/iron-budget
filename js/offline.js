@@ -17,7 +17,21 @@ export function hasUpdate({ version }, running) {
   return Boolean(version) && version !== running;
 }
 
-export function startOffline(win, onChange) {
+// Перезапуск с уже скачанной версией. Ответа ждём недолго: он только избавляет от лишней проверки сети
+export async function restart(win) {
+  const worker = win.navigator.serviceWorker?.controller;
+  if (worker) {
+    await new Promise((resolve) => {
+      const { port1, port2 } = new win.MessageChannel();
+      port1.onmessage = resolve;
+      setTimeout(resolve, 300);
+      worker.postMessage({ type: 'apply' }, [port2]);
+    });
+  }
+  win.location.reload();
+}
+
+export function startOffline(win, onChange, onProgress = () => {}) {
   const sw = win.navigator.serviceWorker;
   if (!sw) {
     onChange({ supported: false, version: null });
@@ -26,6 +40,7 @@ export function startOffline(win, onChange) {
   onChange({ supported: true, version: null });
 
   sw.addEventListener('message', (event) => {
+    if (event.data?.type === 'progress') onProgress(event.data);
     if (event.data?.type === 'release') onChange({ supported: true, version: event.data.version });
   });
 

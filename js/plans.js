@@ -20,7 +20,7 @@ const optionalDate = (text) => {
 };
 
 // Сумма в гривне по текущему курсу
-function baseOf(data, amount, currency) {
+export function baseOf(data, amount, currency) {
   if (currency === 'UAH') return amount;
   const rate = rateOf(data, currency);
   if (!rate) throw new DataError(`сначала задайте курс ${CURRENCIES[currency]} в «Ещё» → «Курсы валют»`);

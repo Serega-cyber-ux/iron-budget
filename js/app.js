@@ -1,14 +1,15 @@
 import { routeFromHash } from './sections.js';
 import { renderMessage, renderNav } from './shell.js';
 import { renderSection } from './views.js';
-import { startOffline } from './offline.js';
+import { restart, startOffline } from './offline.js';
 import { screenInfo, startViewportGuard } from './viewport.js';
 import { createStore, idbStorage, KEY } from './store.js';
 import { DataError, readBackup, toBackup } from './data.js';
 import { difference, merge } from './merge.js';
-import { DEFAULTS, TEMPLATE, THEME, arrange, arranged, putSetting, setting, visible } from './settings.js';
+import { DEFAULTS, TEMPLATE, THEME, WISH, arrange, arranged, putSetting, setting, visible } from './settings.js';
 import { analyzeStyle, applyLook, cleanOverrides, contrast, derivePalette, readThemeCode, systemDark, themeCode, tokens } from './look.js';
 import { PALETTES, PRESETS } from './themes.js';
+import { VERSION } from './version.js';
 import { active, isOn, sectionsOf, switched } from './features.js';
 import { parseQuick } from './quick.js';
 import { buildTemplate, draftLike, templateDraft, templatesOf, useTemplate } from './templates.js';
@@ -23,7 +24,11 @@ import { MIN_PASSWORD, seal, unseal } from './sync.js';
 import { saveFile } from './file.js';
 import { createPush, serverAddress } from './push.js';
 import { reminders } from './remind.js';
-import { dayLabel, monthOf, toDate } from './dates.js';
+import { PLANS } from './sections.js';
+import {
+  buildCushion, buildSave, buildWish, cushionDraft, putAside, removeMark, saveDraft, saveState, wishDraft, wishesOf,
+} from './saving.js';
+import { dayLabel, isDate, monthOf, toDate } from './dates.js';
 import { formatMoney, moneyInput } from './money.js';
 import { balance, inMonth, limits, noFilter } from './stats.js';
 import {
@@ -35,6 +40,7 @@ import {
   buildRates, categoryDraft, limitsDraft, operationDraft, positive, put, putLimits, ratesDraft, remove,
 } from './edit.js';
 
+const UPDATED_KEY = 'iron-budget:updated';
 const content = document.getElementById('content');
 const messageBox = document.getElementById('message');
 const nav = document.getElementById('nav');
@@ -113,15 +119,20 @@ const DRAFTS = {
   debt: (id) => debtDraft(find('debts', id), today()),
   account: (id) => accountDraft(store.data.accounts.find((a) => a.id === id)),
   category: (id) => categoryDraft(store.data.categories.find((c) => c.id === id), id === 'new-income' ? 'income' : 'expense'),
+  saving: () => saveDraft(store.data, today()),
+  cushion: () => cushionDraft(store.data),
+  wish: (id) => wishDraft(wishesOf(store.data).find((w) => w.id === id)),
   template: (item) => templateDraft(shown(), item, today()),
   rates: () => ratesDraft(store.data),
   look: () => setting(store.data, 'look'),
   lock: lockDraft,
   push: () => ({ url: '', submit: 'Подключить', ...push.settings }),
-  ...Object.fromEntries(['accounts', 'expense', 'income', 'templates', 'overview', 'nav'].map((what) => [`order-${what}`, () => orderDraft(what)])),
+  ...Object.fromEntries(['accounts', 'expense', 'income', 'templates', 'overview', 'nav', 'plans'].map((what) => [`order-${what}`, () => orderDraft(what)])),
 };
 
-function orderDraft(what, saved = OWN_ORDER.includes(what) ? setting(store.data, what) : { order: setting(store.data, 'order')[what], hidden: [] }) {
+// У карточек раздела «Цели» отметка — это сама функция
+const plansOff = () => setting(store.data, 'features').off.filter((id) => PLANS.includes(id));
+function orderDraft(what, saved = OWN_ORDER.includes(what) ? setting(store.data, what) : { order: setting(store.data, 'order')[what], hidden: what === 'plans' ? plansOff() : [] }) {
   return { order: arrange(arrangeItems(store.data, what), saved.order).map((x) => x.id), hidden: [...saved.hidden] };
 }
 
@@ -271,7 +282,7 @@ async function change(label, edit, page, more = () => '') {
 
 // Проверяет форму; ошибку показывает рядом с кнопкой, введённое остаётся
 // part — вторая форма на той же странице (возврат долга, взнос на цель)
-const HOME = { edit: 'operations', account: 'accounts', category: 'categories', goal: 'goals', payment: 'payments', debt: 'debts', template: 'settings' };
+const HOME = { edit: 'operations', account: 'accounts', category: 'categories', goal: 'goals', payment: 'payments', debt: 'debts', template: 'settings', wish: 'settings' };
 // Открытую запись успели удалить: сохранение не должно её воскресить
 const gone = ({ page, item }) => Boolean(HOME[page.id] && item) && !/^(new(-|$)|like-|from-)/.test(item) && !find(HOME[page.id], item);
 
@@ -391,7 +402,12 @@ const newId = () => crypto.randomUUID();
 const find = (list, id) => store.data[list].find((x) => x.id === id);
 
 const actions = {
-  onUpdate: () => location.reload(),
+  onUpdate() {
+    document.getElementById('updating').removeAttribute('hidden');
+    try { sessionStorage.setItem(UPDATED_KEY, VERSION); } catch { /* просто не скажем, что обновилось */ }
+    // Сначала показываем экран обновления, потом перезапускаем
+    requestAnimationFrame(() => setTimeout(() => restart(window), 50));
+  },
   // Ссылка из «Обзора» сама откроет «Операции», там фильтр уже применится
   onFilter(filter) {
     view.filter = { ...noFilter(), ...filter };
@@ -573,6 +589,43 @@ const actions = {
   }),
   onPause: (p) => run(() => change(`Платёж «${p.name}» ${p.archived ? 'снова включён' : 'приостановлен'}`,
     put('payments', { ...p, archived: !p.archived }), 'goals')),
+  onSaveSaving: () => save(
+    (draft) => buildSave(store.data, draft),
+    (plan) => change('План откладывать сохранён', putSetting('save', plan), 'goals')),
+  onPutAside: () => run(() => {
+    const { left, currency } = saveState(store.data, today());
+    if (!left) return null;
+    return change(`Отложено ${formatMoney(left, currency)}`, putAside(store.data, left, today(), newId()), route().page.id);
+  }),
+  onPutOther: () => save(
+    (draft) => {
+      const sum = positive(draft.amount);
+      if (!isDate(draft.date)) throw new FormError('Проверьте дату.');
+      return { sum, edit: putAside(store.data, sum, draft.date, newId()) };
+    },
+    ({ sum, edit }) => change(`Отложено ${formatMoney(sum, saveState(store.data, today()).currency)}`, edit, 'goals'), 'add'),
+  onRemoveMark: (mark) => run(() => change(`Удалена отметка: ${formatMoney(mark.amount, mark.currency)}, ${dayLabel(mark.date)}`, removeMark(mark), 'saving')),
+  onStopSaving: () => run(() => change('Больше не откладывать каждый месяц', remove('settings', 'save'), 'goals')),
+  onSaveCushion: () => save(buildCushion, (plan) => change('Подушка безопасности сохранена', putSetting('cushion', plan), 'goals')),
+  onStopCushion: () => run(() => change('Подушка безопасности убрана', remove('settings', 'cushion'), 'goals')),
+  onSaveWish: () => save(
+    (draft, id) => {
+      const original = wishesOf(store.data).find((w) => w.id === id);
+      return { id: original?.id ?? `${WISH}${newId()}`, value: buildWish(draft, original, today()) };
+    },
+    ({ id, value }) => change(`«${value.name}» сохранено`, putSetting(id, value), 'goals')),
+  onWish: ({ id, ...wish }, state) => run(() => {
+    const { at, ...value } = wish;
+    return change(`«${wish.name}»: ${state === 'no' ? 'передумали' : 'снова в списке'}`, putSetting(id, state === 'open' ? { ...value, state } : { ...value, state, at: today() }), 'goals');
+  }),
+  onBuyWish: ({ id, ...wish }) => run(async () => {
+    const message = await change(`«${wish.name}»: куплено`, putSetting(id, { ...wish, state: 'bought', at: today() }), 'goals');
+    openAdd({ ...operationDraft(shown(), null, today()), type: 'expense', currency: 'UAH', accountId: accountChoices(shown()).find((a) => a.currency === 'UAH')?.id ?? '',
+      amount: moneyInput(wish.amount), note: wish.name, hint: 'Проверьте сумму, выберите категорию и сохраните расход.' });
+    return message;
+  }),
+  onWishGoal: (wish) => run(() => change(`Теперь это цель: «${wish.name}»`,
+    (data) => remove('settings', wish.id)(put('goals', { id: newId(), name: wish.name, target: wish.amount, saved: 0, accountId: null, date: null })(data)), 'goals')),
   onRemovePlan: (list, item) => run(() => change(`Удалено: «${item.name}»`, remove(list, item.id), 'goals')),
 
   onArchive: (list, item) => run(() => {
@@ -704,13 +757,17 @@ const actions = {
   },
   onDefaultOrder() {
     const r = route();
-    view.drafts[draftKey(r)] = orderDraft(r.page.arrange, DEFAULTS[r.page.arrange]);
+    view.drafts[draftKey(r)] = orderDraft(r.page.arrange, DEFAULTS[r.page.arrange] ?? { order: [], hidden: [] });
     render();
   },
   onSaveOrder: () => save(
     ({ order, hidden }) => ({ order, hidden }),
     (value, r) => {
       const what = r.page.arrange;
+      if (what === 'plans') {
+        const off = [...setting(store.data, 'features').off.filter((id) => !PLANS.includes(id)), ...value.hidden];
+        return change('Карточки сохранены', (data) => putSetting('features', { off })(putSetting('order', { ...setting(data, 'order'), plans: value.order })(data)), value.hidden.length < PLANS.length ? 'goals' : 'more');
+      }
       return change(`Сохранено: ${r.page.title.toLowerCase()}`, OWN_ORDER.includes(what)
         ? putSetting(what, value)
         : putSetting('order', { ...setting(store.data, 'order'), [what]: value.order }), r.page.back);
@@ -1056,6 +1113,13 @@ const PROBLEMS = {
 };
 const problem = PROBLEMS[await store.load()];
 if (problem) view.message = { text: problem };
+else {
+  try {
+    const before = sessionStorage.getItem(UPDATED_KEY);
+    sessionStorage.removeItem(UPDATED_KEY);
+    if (before && before !== VERSION) view.message = { text: `Приложение обновлено до версии ${VERSION}.` };
+  } catch { /* хранилище недоступно */ }
+}
 trusted = !problem;
 // Знакомство — только в пустом приложении и только с главного экрана
 if (store.fresh && !lock.on && ['', '#', '#overview'].includes(location.hash)) {
@@ -1063,7 +1127,10 @@ if (store.fresh && !lock.on && ['', '#', '#overview'].includes(location.hash)) {
   try { skipped = Boolean(local.getItem(START_KEY)); } catch { /* хранилище недоступно */ }
   if (!skipped) go('start');
 }
-if (lock.on) lockScreen.show();
+if (lock.on) {
+  content.replaceChildren(); // «Открываем…» под экраном с кодом не нужно
+  lockScreen.show();
+}
 render();
 startViewportGuard(window);
 setInterval(() => { newDay(); askBank(); syncCloud(); }, 5000);
@@ -1074,4 +1141,14 @@ startOffline(window, (state) => {
   if (state.supported === view.offline.supported && state.version === view.offline.version) return;
   view.offline = state;
   refresh();
-});
+}, showProgress);
+
+// Новая версия скачивается: полоса над разделами, сам экран не перерисовываем
+function showProgress({ done, total }) {
+  const box = document.getElementById('download');
+  box.toggleAttribute('hidden', !total || done === total);
+  if (!total) return;
+  const percent = Math.round((done / total) * 100);
+  box.querySelector('span').textContent = `Скачивается обновление: ${percent}%`;
+  box.querySelector('progress').value = percent;
+}

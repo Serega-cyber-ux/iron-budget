@@ -51,6 +51,8 @@
 <link rel="modulepreload" href="js/push.js">
 <link rel="modulepreload" href="js/quick.js">
 <link rel="modulepreload" href="js/remind.js">
+<link rel="modulepreload" href="js/saving-view.js">
+<link rel="modulepreload" href="js/saving.js">
 <link rel="modulepreload" href="js/sections.js">
 <link rel="modulepreload" href="js/settings.js">
 <link rel="modulepreload" href="js/shell.js">
@@ -72,12 +74,14 @@
 <body>
 <div class="shell" id="shell">
   <div class="main">
-    <main class="content" id="content" tabindex="-1"></main>
+    <main class="content" id="content" tabindex="-1"><p class="boot" role="status">Открываем…<progress></progress></p></main>
+    <div class="download" id="download" role="status" hidden><span></span><progress max="100" value="0" aria-hidden="true"></progress></div>
     <div class="message" id="message" role="status" hidden></div>
   </div>
   <nav class="nav" id="nav" aria-label="Разделы"></nav>
 </div>
 <div class="lock" id="lock" tabindex="-1" hidden></div>
+<div class="updating" id="updating" role="status" hidden><div><p class="name">Обновляем Iron Budget…</p><progress></progress><p>Записи остаются на месте.</p></div></div>
 <noscript>Для работы приложения нужен JavaScript.</noscript>
 </body>
 </html>

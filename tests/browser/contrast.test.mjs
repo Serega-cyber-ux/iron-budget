@@ -14,7 +14,7 @@ const LOOKS = [
 const SCREENS = {
   пусто: ['start', 'overview', 'operations', 'budget', 'goals'],
   главные: ['overview', 'operations', 'add', 'budget', 'goals', 'more'],
-  вложенные: ['accounts', 'account/new', 'categories', 'category/food', 'limits', 'goal/new', 'payment/new', 'debt/new', 'rates', 'order-overview', 'order-nav', 'lock', 'sync', 'push', 'features', 'bank', 'year', 'templates', 'template/new'],
+  вложенные: ['accounts', 'account/new', 'categories', 'category/food', 'limits', 'goal/new', 'saving', 'cushion', 'wish/new', 'order-plans', 'payment/new', 'debt/new', 'rates', 'order-overview', 'order-nav', 'lock', 'sync', 'push', 'features', 'bank', 'year', 'templates', 'template/new'],
   оформление: ['look'],
 };
 

@@ -1,4 +1,5 @@
 import { CURRENCIES } from './money.js';
+import { isDate } from './dates.js';
 import { cleanLook } from './look.js';
 import { fromOldLook, isOldLook } from './old-look.js';
 
@@ -12,6 +13,7 @@ export const BLOCKS = [
   { id: 'month', title: 'Доход и расход за месяц' },
   { id: 'daily', title: 'Сколько можно сегодня', needs: ['budget'] },
   { id: 'warnings', title: 'Предупреждения о лимитах', needs: ['budget'] },
+  { id: 'save', title: 'Откладывать каждый месяц', needs: ['save'], after: 'warnings' },
   { id: 'goals', title: 'Накопления', needs: ['goals'] },
   { id: 'chart', title: 'Расходы по дням' },
   { id: 'expenses', title: 'Расходы по категориям' },
@@ -26,7 +28,7 @@ export const DEFAULTS = {
   overview: { order: [], hidden: ['goals'] },
   nav: { order: [], hidden: [] },
   features: { off: [] }, // выключенные функции
-  order: { accounts: [], expense: [], income: [], templates: [] },
+  order: { accounts: [], expense: [], income: [], templates: [], plans: [] },
 };
 
 // Оформление версий 1.0–1.2 записано по-другому: переводим при чтении, сама запись остаётся
@@ -45,6 +47,8 @@ export const putSetting = (id, value) => (data) => ({
 const isRate = (r) => r === null || (Number.isSafeInteger(r) && r > 0 && r <= 1e10);
 const isIds = (list) => Array.isArray(list) && list.every((x) => typeof x === 'string');
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const isSum = (n) => Number.isSafeInteger(n) && n > 0;
+const isId = (v) => typeof v === 'string' || v === null;
 const RULES = {
   rates: (v) => isRate(v.USD) && isRate(v.EUR) && (v.at === null || typeof v.at === 'string'),
   // Неизвестные и недопустимые значения темы отсеются при чтении
@@ -52,7 +56,9 @@ const RULES = {
   overview: (v) => isIds(v.order) && isIds(v.hidden),
   features: (v) => isIds(v.off),
   nav: (v) => isIds(v.order) && isIds(v.hidden),
-  order: (v) => isIds(v.accounts) && isIds(v.expense) && isIds(v.income) && isIds(v.templates),
+  order: (v) => isIds(v.accounts) && isIds(v.expense) && isIds(v.income) && isIds(v.templates) && isIds(v.plans),
+  save: (v) => isSum(v.amount) && Number.isInteger(v.day) && v.day >= 1 && v.day <= 31 && isId(v.accountId) && isId(v.toAccountId) && isId(v.goalId),
+  cushion: (v) => Number.isInteger(v.months) && v.months >= 1 && v.months <= 120 && (v.spend === null || isSum(v.spend)) && isIds(v.accounts),
 };
 // Каждая своя тема — отдельная запись, чтобы при объединении устройств сохранились все
 export const THEME = 'theme:';
@@ -60,15 +66,24 @@ export const ownThemes = (data) => data.settings.filter((s) => s.id.startsWith(T
 
 // Шаблоны операций — тоже по одному. Счёт и категорию могли удалить на другом устройстве, это не ошибка
 export const TEMPLATE = 'tpl:';
-const isId = (v) => typeof v === 'string' || v === null;
 const isTemplate = (v) => typeof v.name === 'string' && Boolean(v.name) && ['expense', 'income', 'transfer'].includes(v.type)
   && Number.isSafeInteger(v.amount) && v.amount >= 0 && Object.hasOwn(CURRENCIES, v.currency)
   && isId(v.accountId) && isId(v.toAccountId) && isId(v.categoryId) && typeof v.note === 'string';
+
+// Раздел «Цели»: план откладывать, отметки об отложенном и список покупок (см. saving.js)
+export const SAVE = 'save';
+export const MARK = 'put:';
+export const WISH = 'wish:';
+const isMark = (v) => isDate(v.date) && isSum(v.amount) && Object.hasOwn(CURRENCIES, v.currency) && isId(v.goalId);
+const isWish = (v) => typeof v.name === 'string' && Boolean(v.name) && isSum(v.amount) && isDate(v.added) && Number.isInteger(v.wait) && v.wait >= 0 && v.wait <= 3650
+  && (v.state === 'open' || (['bought', 'no'].includes(v.state) && isDate(v.at)));
 
 export const isSetting = ({ id, value }) => {
   if (!value || typeof value !== 'object') return false;
   if (id.startsWith(THEME)) return typeof value.name === 'string' && Boolean(value.name) && isSetting({ id: 'look', value: value.look });
   if (id.startsWith(TEMPLATE)) return isTemplate(value);
+  if (id.startsWith(MARK)) return isMark(value);
+  if (id.startsWith(WISH)) return isWish(value);
   return !Object.hasOwn(RULES, id) || RULES[id](id === 'look' ? value : { ...DEFAULTS[id], ...value });
 };
 

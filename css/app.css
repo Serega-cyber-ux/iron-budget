@@ -312,6 +312,12 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 .pair .button { margin-top: 0; padding: 0 8px; }
 .back-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
 .back-row .button { width: auto; min-height: 44px; margin: 0; }
+.quiet-days { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 6px; max-width: 360px; margin: 4px 0 12px; }
+.quiet-days i { aspect-ratio: 1; border: 1px solid var(--line); border-radius: min(var(--radius-small), 6px); }
+.quiet-days .quiet { border-color: transparent; background: var(--mark); }
+.quiet-days .now { border: 2px solid var(--mark); }
+.quiet-days .spent { background: var(--soft); }
+.quiet-days .none { opacity: .45; }
 .back-row.ask { flex-wrap: wrap; }
 .back-ask { flex: 1 1 100%; }
 .back-ask .button { width: 100%; margin-top: 8px; }
@@ -370,11 +376,27 @@ li + li.arrange { border-top: 1px solid var(--line); }
 .secret { -webkit-text-security: disc; }
 
 /* Экран с кодом закрывает всё приложение */
-.lock { position: fixed; inset: 0; z-index: 10; overflow: hidden auto; background: var(--top), var(--bg-image), var(--bg); outline: none;
+.lock, .updating { position: fixed; inset: 0; z-index: 10; overflow: hidden auto; background: var(--top), var(--bg-image), var(--bg); outline: none;
   padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left)); }
-.lock > div { display: flex; flex-direction: column; justify-content: center; max-width: 340px; min-height: 100%; margin: 0 auto; text-align: center; }
+.lock > div, .updating > div { display: flex; flex-direction: column; justify-content: center; max-width: 340px; min-height: 100%; margin: 0 auto; text-align: center; }
 .lock h1 { font-size: calc(20px * var(--size)); }
 .lock .card { text-align: left; }
+/* Ход обновления. Без value полоса бежит: сколько осталось, неизвестно */
+progress { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: 6px; background: var(--line); overflow: hidden; }
+progress::-webkit-progress-bar { background: none; }
+progress::-webkit-progress-value { border-radius: 6px; background: var(--mark); transition: width .2s; }
+progress::-moz-progress-bar { background: var(--mark); }
+progress:not([value]) { background: linear-gradient(90deg, var(--line) 35%, var(--mark) 50%, var(--line) 65%) 0 0 / 300% 100%; animation: run 1.4s linear infinite; }
+progress:not([value])::-webkit-progress-bar { background: none; }
+.updating { z-index: 20; }
+.updating p { margin: 16px 0 0; color: var(--muted); }
+.updating progress { margin-top: 16px; }
+.updating .name { color: var(--text); font-size: calc(20px * var(--size)); font-weight: 600; }
+.download { flex: none; padding: 10px 16px; color: var(--text); font-size: calc(14px * var(--size)); }
+.download progress { margin-top: 8px; }
+/* Обычно приложение открывается раньше, чем это успеет показаться */
+.boot { max-width: 260px; margin: 38vh auto 0; color: var(--muted); text-align: center; animation: late .3s .5s both; }
+.boot progress { margin-top: 14px; }
 .dots { display: flex; justify-content: center; gap: 14px; margin: 0 0 12px; }
 .dots i { width: 14px; height: 14px; border: 2px solid var(--muted); border-radius: 50%; }
 .dots .on { border-color: var(--accent-text); background: var(--accent-text); animation: pop var(--dur) var(--ease); }
@@ -575,6 +597,8 @@ label.switch { display: flex; align-items: center; gap: 12px; min-height: 44px; 
 @keyframes climb { from { transform: scaleY(0); } }
 @keyframes draw { from { stroke-dasharray: 0 200; } }
 @keyframes pop { from { transform: scale(.4); } 60% { transform: scale(1.25); } }
+@keyframes run { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes late { from { opacity: 0; } }
 @keyframes shake { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
 @keyframes fresh { from { background: var(--soft); box-shadow: 0 0 0 8px var(--soft); } }
 

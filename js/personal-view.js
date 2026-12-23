@@ -2,10 +2,10 @@
 import { el, icon } from './shell.js';
 import { button, card, text } from './ui.js';
 import { field, form } from './forms.js';
-import { SECTIONS } from './sections.js';
+import { PLANS, SECTIONS } from './sections.js';
 import { dayLabel } from './dates.js';
 import { BLOCKS, setting } from './settings.js';
-import { available } from './features.js';
+import { FEATURES, available } from './features.js';
 import { templatesOf } from './templates.js';
 
 export function ratesForm(doc, { data, draft }, actions, page) {
@@ -25,12 +25,14 @@ export function ratesForm(doc, { data, draft }, actions, page) {
 export function arrangeItems(data, what) {
   if (what === 'overview') return BLOCKS;
   if (what === 'nav') return SECTIONS.map((s) => ({ ...s, title: s.label ?? s.title }));
+  if (what === 'plans') return PLANS.map((id) => ({ id, title: id === 'goals' ? 'Накопления' : FEATURES.find((f) => f.id === id).title }));
   const list = what === 'templates' ? templatesOf(data) : what === 'accounts' ? data.accounts : data.categories.filter((c) => c.type === what);
   return list.map((x) => ({ id: x.id, title: x.name, fixed: true }));
 }
 
 const NOTES = {
   overview: 'Снимите отметку, чтобы убрать блок с главного экрана.',
+  plans: 'Отметьте нужные карточки и расставьте их стрелками. Записи убранных карточек сохраняются.',
   nav: 'Убранный раздел останется в «Ещё».',
 };
 

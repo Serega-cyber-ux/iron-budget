@@ -4,6 +4,7 @@ import { NEAR } from './budget.js';
 import { MONTHS, addDays, monthOf, nextDate, previousMonth, toDate } from './dates.js';
 import { formatMoney } from './money.js';
 import { debtLeft } from './plans.js';
+import { savingReminders } from './saving.js';
 import { inMonth, totals } from './stats.js';
 
 const AHEAD = 60; // дней
@@ -40,6 +41,7 @@ function deadlines(data, today, last) {
   for (const d of data.debts.filter((x) => x.date && debtLeft(x) > 0)) {
     add(d.date, d.direction === 'owe' ? 'вернуть долг' : 'вам должны вернуть долг', d.name);
   }
+  for (const { date, name } of savingReminders(data, today, last)) add(date, 'отложить деньги', name);
   return days;
 }
 
@@ -51,7 +53,7 @@ function words(items, before, named) {
   if (items.length === 1) {
     return { title: `${WHEN[before]} ${kind}${named ? `: ${name}` : ''}`, body: 'Нажмите, чтобы открыть Iron Budget.' };
   }
-  return { title: `${WHEN[before]} по плану: ${items.length}`, body: named ? items.map((x) => x.name).join(', ') : 'Платежи и долги — в Iron Budget.' };
+  return { title: `${WHEN[before]} по плану: ${items.length}`, body: named ? items.map((x) => x.name).join(', ') : 'Платежи, долги и накопления — в Iron Budget.' };
 }
 
 // Когда лимит подошёл к концу: Map день → [{ name, over }]. День берём из самих трат,
