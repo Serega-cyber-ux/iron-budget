@@ -176,9 +176,14 @@ export function palette(look, systemDark = true) {
   const surface = (c) => (t.surfAlpha < 1 || alphaOf(c) < 1 ? alpha(c, alphaOf(c) * t.surfAlpha) : c);
   const soft = tint(card, t.accent, text, dark ? 0.2 : 0.12);
   const on = contrast('#ffffff', t.accent) >= 3 ? '#ffffff' : '#111111';
+  // Белый на бледной кнопке плохо читается: сама кнопка чуть темнее, остальной акцент прежний
+  let main = t.accent;
+  for (let i = 1; on === '#ffffff' && contrast(on, main) < 4.5 && i <= 20; i++) main = mix(t.accent, '#000000', i * 0.02);
   return {
     dark,
     vars: {
+      '--button': main,
+      '--button-deep': mix(main, on === '#ffffff' ? '#000000' : '#ffffff', 0.16),
       '--bg': t.bg,
       '--bg-image': t.bg2,
       '--card': card,

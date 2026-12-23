@@ -162,7 +162,7 @@ self.addEventListener('notificationclick', (event) => {
       await Promise.all([done, tell(data, '/snooze', { id: `later:${data.id}`.slice(0, 200), title, body, at: Date.now() + 3600e3 })]);
       return;
     }
-    const page = /daily@/.test(data.id) ? 'add' : 'goals';
+    const page = { daily: 'add', limit: 'budget', month: 'overview' }[/(\w+)@/.exec(data.id)?.[1]] ?? 'goals';
     const [client] = await self.clients.matchAll({ type: 'window' });
     if (client) {
       client.postMessage({ type: 'open', page });

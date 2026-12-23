@@ -175,12 +175,21 @@ export function buildDebt(draft, original, id) {
   };
 }
 
+const repayNote = (debt) => `Возврат долга: ${debt.name}`;
+// Операция, записанная вместе с возвратом. У прежних возвратов номера нет — ищем по описанию
+export function repayOperation(data, debt, part) {
+  if (part.operationId) return data.operations.find((o) => o.id === part.operationId) ?? null;
+  const type = debt.direction === 'owe' ? 'expense' : 'income';
+  const like = data.operations.filter((o) => o.type === type && o.date === part.date && o.amount === part.amount && o.currency === currencyOf(debt) && o.note === repayNote(debt));
+  return like.length === 1 ? like[0] : null;
+}
+
 // Возврат; если выбран счёт — ещё и операция: свой возврат — расход, чужой — доход
 export function buildRepay(data, draft, debt, id, operationId) {
   const sum = positive(draft.amount);
   need(sum <= debtLeft(debt), 'Это больше, чем осталось вернуть.');
   need(isDate(draft.date), 'Укажите дату.');
-  const next = { ...debt, repaid: [...debt.repaid, { id, date: draft.date, amount: sum }] };
+  const next = { ...debt, repaid: [...debt.repaid, { id, date: draft.date, amount: sum, ...(draft.accountId ? { operationId } : {}) }] };
   if (!draft.accountId) return { sum, debt, edit: put('debts', next) };
   const type = debt.direction === 'owe' ? 'expense' : 'income';
   const currency = currencyOf(debt);
@@ -188,7 +197,7 @@ export function buildRepay(data, draft, debt, id, operationId) {
   need(data.categories.some((c) => c.id === draft.categoryId && c.type === type), 'Выберите категорию.');
   const operation = {
     id: operationId, type, date: draft.date, amount: sum, currency, base: baseOf(data, sum, currency),
-    accountId: draft.accountId, toAccountId: null, categoryId: draft.categoryId, note: `Возврат долга: ${debt.name}`,
+    accountId: draft.accountId, toAccountId: null, categoryId: draft.categoryId, note: repayNote(debt),
   };
   return { sum, debt, edit: (current) => put('debts', next)(put('operations', operation)(current)) };
 }

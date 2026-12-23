@@ -8,7 +8,7 @@ import { PERIODS, fits } from './data.js';
 import { CURRENCIES, formatMoney } from './money.js';
 import { dayLabel } from './dates.js';
 import { isOn } from './features.js';
-import { debtLeft, debtTotals, duePayments, goalCurrency, goalState, soonPayments } from './plans.js';
+import { debtLeft, repayOperation, debtTotals, duePayments, goalCurrency, goalState, soonPayments } from './plans.js';
 
 const signed = (p) => formatMoney(p.type === 'expense' ? -p.amount : p.amount, currencyOf(p), { plus: true });
 
@@ -158,9 +158,14 @@ export function debtForm(doc, state, actions, page) {
       repay.accountId ? chips(doc, repay, 'categoryId', type === 'expense' ? 'Категория расхода' : 'Источник дохода', withTiles(doc, categoryChoices(data, type))) : null,
       problem(doc, repay),
       button(doc, 'Записать возврат', actions.onRepay)) : null,
-    debt?.repaid.length ? card(doc, 'Возвраты', el(doc, 'ul', { class: 'list' }, debt.repaid.map((r) => el(doc, 'li', { class: 'back-row' },
+    debt?.repaid.length ? card(doc, 'Возвраты', el(doc, 'ul', { class: 'list' }, debt.repaid.map((r) => el(doc, 'li', { class: repay.removing === r.id ? 'back-row ask' : 'back-row' },
       el(doc, 'span', {}, `${dayLabel(r.date)}: ${formatMoney(r.amount, currencyOf(debt))}`),
-      button(doc, 'Удалить', () => actions.onRemoveRepay(debt, r), 'plain'))))) : null,
+      repay.removing === r.id ? el(doc, 'div', { class: 'back-ask' },
+        text(doc, 'Этот возврат записан и в операции. Удалить и её?'),
+        button(doc, 'Удалить и операцию', () => actions.onRemoveRepay(debt, r, true)),
+        button(doc, 'Только возврат', () => actions.onRemoveRepay(debt, r, false), 'plain'),
+        button(doc, 'Отмена', () => actions.onAskRepay(null), 'plain'))
+        : button(doc, 'Удалить', () => (repayOperation(data, debt, r) ? actions.onAskRepay(r.id) : actions.onRemoveRepay(debt, r, false)), 'plain'))))) : null,
     form(doc, draft, actions.onSaveDebt, page.back,
       chips(doc, draft, 'direction', 'Кто должен', [['owe', 'Я должен'], ['owed', 'Мне должны']]),
       field(doc, draft, 'name', 'Кому или кто'),

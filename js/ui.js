@@ -1,4 +1,5 @@
 // Общие детали экранов.
+import { formatMoney } from './money.js';
 import { el, icon } from './shell.js';
 import { UI_ICONS, iconOf } from './icons.js';
 
@@ -21,6 +22,13 @@ export function tile(doc, item) {
 }
 // Для меню и разделов, в главном цвете
 export const uiTile = (doc, name) => drawTile(doc, UI_ICONS[name]);
+
+// Сумма в половине экрана: длинная — мельче, чтобы не рвалась посреди числа
+export function tileSum(doc, id, amount) {
+  const value = formatMoney(amount);
+  const size = value.length > 14 ? ' huge' : value.length > 9 ? ' long' : '';
+  return el(doc, 'div', { class: 'fit' }, el(doc, 'p', { class: `sum${size}`, id }, value));
+}
 
 // Кольцо: какая доля осталась или заполнена. Число рядом, поэтому само кольцо не озвучивается
 export function ring(doc, share, name, state = '') {

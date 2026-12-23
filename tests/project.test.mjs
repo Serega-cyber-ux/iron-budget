@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildRelease } from '../tools/release.mjs';
+import { buildRelease, webPath } from '../tools/release.mjs';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -26,4 +26,10 @@ test('все модули предзагружаются, чтобы не жда
   for (const path of Object.keys((await buildRelease()).files).filter((p) => p.endsWith('.js'))) {
     assert.ok(html.includes(`="${path}"`), path);
   }
+});
+
+test('пути в release.json одинаковы на Windows и на Mac', () => {
+  assert.equal(webPath('C:\\site\\js\\', 'app.js', 'C:\\site\\'), 'js/app.js');
+  assert.equal(webPath('C:\\site\\icons\\deep', 'a.png', 'C:\\site\\'), 'icons/deep/a.png');
+  assert.equal(webPath('/site/js', 'app.js', '/site/'), 'js/app.js');
 });

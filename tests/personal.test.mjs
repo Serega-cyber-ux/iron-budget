@@ -32,7 +32,7 @@ test('шаблоны WINTER ARC и свои: текст читается, пре
     assert.equal(dark, p.dark, id);
     assert.equal(luminance(p.t.bg) < 0.4, p.dark, id);
     assert.deepEqual(warnings({ preset: id }), [], id);
-    assert.ok(contrast(v['--on-accent'], v['--accent']) >= 3, `кнопка ${id}`);
+    for (const back of ['--button', '--button-deep']) assert.ok(contrast(v['--on-accent'], v[back]) >= 4.5, `кнопка ${id} ${back}`);
     for (const back of ['--bg', '--card']) for (const name of ['--text', '--muted', '--income', '--warn', '--error']) {
       assert.ok(contrast(v[name], v[back]) >= 4.4, `${id} ${name} ${back} ${contrast(v[name], v[back])}`);
     }
@@ -184,7 +184,7 @@ test('текст читается при любом цвете и фоне', () 
       for (const name of ['--text', '--muted', '--income', '--error', '--warn']) assert.ok(contrast(v[name], v[back]) >= 4.4, `${name} ${where}`);
       assert.ok(contrast(v['--mark'], v[back]) >= 3, `шкалы ${where}`);
     }
-    assert.ok(contrast(v['--on-accent'], v['--accent']) >= 3, `кнопка ${where}`);
+    for (const back of ['--button', '--button-deep']) assert.ok(contrast(v['--on-accent'], v[back]) >= 4.5, `кнопка ${where} ${back}`);
   }
 });
 

@@ -79,7 +79,7 @@ test('удалённое раньше само не возвращается', (
   const p = plan(data(), { [`operations/${id}`]: -5 });
   assert.deepEqual([p.rows.at(-1).status, p.rows.at(-1).take], ['removed', false]);
   const all = Object.fromEntries(plan().rows.map((r) => [`operations/${r.operation.id}`, -5]));
-  assert.ok(plan(data(), all).rows.every((r) => r.take), 'отменили всю загрузку — можно загрузить заново');
+  assert.ok(plan(data(), all).rows.every((r) => r.status === 'removed' && !r.take), 'даже если удалено всё — только по желанию человека');
 });
 
 test('остаток подгоняется под банк', () => {

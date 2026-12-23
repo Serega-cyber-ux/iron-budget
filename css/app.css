@@ -15,6 +15,8 @@
   --muted: #959aa9;
   --accent: #d8313f;
   --accent-deep: #b52935;
+  --button: #d7313f;
+  --button-deep: #b52935;
   --on-accent: #fff;
   --accent-text: #d8313f; /* акцент для надписей и значков на фоне */
   --accent-soft-text: #df626d; /* он же на подкрашенной плитке */
@@ -119,7 +121,7 @@ body {
 .nav svg { box-sizing: content-box; width: 22px; height: 22px; flex: none; padding: 3px 13px; border-radius: 99px; transition: background var(--dur), color var(--dur), transform var(--dur) var(--ease); }
 .nav a:active svg { transform: scale(.88); }
 @media (max-width: 374px) { .nav a { font-size: calc(10px * var(--size)); } }
-.nav .add svg { padding: 3px 9px; border-radius: 10px; background: linear-gradient(145deg, var(--accent), var(--accent-deep)); color: var(--on-accent); stroke-width: 2.6; box-shadow: 0 6px 16px -5px var(--glow); }
+.nav .add svg { padding: 3px 9px; border-radius: 10px; background: linear-gradient(145deg, var(--button), var(--button-deep)); color: var(--on-accent); stroke-width: 2.6; box-shadow: 0 6px 16px -5px var(--glow); }
 .nav a[aria-current="page"] { color: var(--text); }
 .nav a[aria-current="page"]:not(.add) svg { background: var(--soft); color: var(--accent-soft-text); }
 
@@ -172,7 +174,7 @@ h2 { margin: 0 0 8px; font-size: calc(17px * var(--size)); font-weight: min(var(
   padding: 0 16px;
   border: 0;
   border-radius: var(--radius-small);
-  background: var(--accent) linear-gradient(180deg, var(--accent), var(--accent-deep));
+  background: var(--button) linear-gradient(180deg, var(--button), var(--button-deep));
   box-shadow: 0 10px 24px -12px var(--glow), var(--shine);
   color: var(--on-accent);
   font: inherit;
@@ -266,6 +268,11 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 
 .hint { margin: 0 4px var(--gap); color: var(--muted); font-size: calc(14px * var(--size)); }
 .tiles .card { margin-bottom: 8px; }
+/* Сумма не рвётся посреди числа: на узком экране она мельче */
+.tiles .fit { container-type: inline-size; }
+.tiles .card p.sum { overflow-wrap: normal; white-space: nowrap; font-size: min(calc(21px * var(--size)), 17cqw); }
+.tiles .card p.sum.long { font-size: min(calc(21px * var(--size)), 11.5cqw); }
+.tiles .card p.sum.huge { font-size: min(calc(21px * var(--size)), 7.6cqw); }
 .tiles .tile { margin-bottom: 10px; }
 .card p + p { margin-top: 6px; }
 .card p + .field { margin-top: 14px; }
@@ -305,6 +312,9 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 .pair .button { margin-top: 0; padding: 0 8px; }
 .back-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
 .back-row .button { width: auto; min-height: 44px; margin: 0; }
+.back-row.ask { flex-wrap: wrap; }
+.back-ask { flex: 1 1 100%; }
+.back-ask .button { width: 100%; margin-top: 8px; }
 
 .op { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(10px * var(--dens)) 0; }
 .list a { text-decoration: none; -webkit-tap-highlight-color: transparent; }
@@ -469,7 +479,7 @@ input, select, textarea { font: inherit; font-size: max(16px, 1em); }
 .chips.segments div { flex-wrap: nowrap; gap: 4px; padding: 4px; border: var(--border) solid var(--line); border-radius: calc(var(--radius-small) + 4px); background: var(--raised); }
 .chips.segments label { flex: 1; min-width: 0; }
 .chips.segments label > span { justify-content: center; padding: 4px 6px; border-color: transparent; background: none; }
-.chips.segments input:checked + span { background: linear-gradient(180deg, var(--accent), var(--accent-deep)); box-shadow: 0 6px 16px -8px var(--glow); color: var(--on-accent); }
+.chips.segments input:checked + span { background: linear-gradient(180deg, var(--button), var(--button-deep)); box-shadow: 0 6px 16px -8px var(--glow); color: var(--on-accent); }
 
 /* Страница оформления */
 .tabs { display: flex; gap: 8px; margin: 0 -16px var(--gap); padding: 2px 16px; overflow-x: auto; scrollbar-width: none; }
@@ -517,7 +527,7 @@ label.switch { display: flex; align-items: center; gap: 12px; min-height: 44px; 
 .sample .bar { margin: 12px 0; }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .tag { flex: none; max-width: 100%; padding: 5px 12px; border: var(--border) solid var(--line); border-radius: var(--radius-small); background: var(--raised); color: var(--text); font-size: calc(13px * var(--size)); font-weight: 600; }
-.tag.main { border-color: transparent; background: linear-gradient(180deg, var(--accent), var(--accent-deep)); box-shadow: var(--shine); color: var(--on-accent); }
+.tag.main { border-color: transparent; background: linear-gradient(180deg, var(--button), var(--button-deep)); box-shadow: var(--shine); color: var(--on-accent); }
 .tag.done { color: var(--income); }
 .tag.near { color: var(--warn); }
 .tag.over { color: var(--error); }

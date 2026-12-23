@@ -4,8 +4,10 @@ import { CLOUD_KEY, createCloud, fromRecords, toRecords } from '../js/cloud.js';
 import { keysFrom, newCode, parseCode } from '../js/cloud-crypto.js';
 import { emptyData } from '../js/data.js';
 import { FormError, put, remove } from '../js/edit.js';
-import { canonical } from '../js/merge.js';
+import { canonical } from '../js/canonical.js';
 import { createStore } from '../js/store.js';
+import { buildStart, startDraft } from '../js/start-view.js';
+import { accountBalances } from '../js/stats.js';
 import { sample } from './sample.mjs';
 import { syncServer } from './cloud-server.mjs';
 
@@ -179,4 +181,91 @@ test('сервер ещё без синхронизации: понятно, ч�
   await assert.rejects(d.cloud.join(URL1, newCode()), /обновить/);
   assert.ok(!d.cloud.on);
   assert.equal(d.store.data.operations.length, 1);
+});
+
+// --- Знакомство двух устройств, которые раньше не обменивались ---
+
+const setup = (d, accounts, limits = {}, off = []) => {
+  const draft = startDraft(d.store.data);
+  draft.accounts.forEach((a, i) => Object.assign(a, { on: Boolean(accounts[i]) }, accounts[i] && { name: accounts[i][0], start: accounts[i][1] ?? '' }));
+  Object.assign(draft.limits.values, limits);
+  draft.off = off;
+  return d.store.change('Начальная настройка', buildStart(d.store.data, draft));
+};
+const money = ({ store }) => store.data.accounts.map((a) => [a.name, accountBalances(store.data).get(a.id)]).sort((a, b) => b[1] - a[1]);
+const PHONE = [['Наличные', '500'], ['Карта monobank', '10000'], ['Накопления', '50000']];
+const FULL = [['Накопления', 5000000], ['Карта monobank', 1000000], ['Наличные', 50000]];
+const byFile = async (a, b) => {
+  const file = { data: a.store.data, changes: a.store.changes };
+  await a.store.combine({ data: b.store.data, changes: b.store.changes });
+  await b.store.combine(file);
+};
+async function both(phone, tablet) {
+  const server = await syncServer();
+  const [a, b] = [await device(server), await device(server)];
+  await phone(a); await tablet(b);
+  return { a, b, cloud: async () => { await a.cloud.create(URL1); await b.cloud.join(URL1, a.cloud.code); await a.sync(); await b.sync(); equal(a, b); } };
+}
+
+test('пустая настройка нового устройства не обнуляет остатки, лимиты и функции и не удаляет счёт', async () => {
+  for (const way of ['cloud', 'file']) {
+    const env = await both((a) => setup(a, PHONE, { e1: '6000' }, ['debts']), (b) => setup(b, [['Наличные'], ['Карта monobank']]));
+    await (way === 'cloud' ? env.cloud() : byFile(env.a, env.b));
+    for (const d of [env.a, env.b]) {
+      assert.deepEqual(money(d), FULL, way);
+      assert.equal(d.store.data.categories.find((c) => c.id === 'e1').limit, 600000);
+      assert.deepEqual(d.store.data.settings.find((s) => s.id === 'features').value.off, ['debts']);
+    }
+    equal(env.a, env.b);
+  }
+});
+
+test('на новом устройстве уже есть трата, а остаток не указан — остаток берём с первого', async () => {
+  const { a, cloud } = await both((x) => setup(x, PHONE), async (x) => { await setup(x, [['Наличные'], ['Карта monobank']]); await add(x, op('t')); });
+  await cloud();
+  assert.deepEqual(money(a).at(-1), ['Наличные', 49000]);
+});
+
+test('разные счета и категории с одним номером остаются разными, операции — при своих', async () => {
+  for (const way of ['cloud', 'file']) {
+    const env = await both(
+      async (a) => { await setup(a, [['Наличные', '100'], ['monobank', '1000']]); await add(a, op('a', { accountId: 'a2' })); await a.store.change('x', (d) => ({ ...d, categories: d.categories.map((c) => (c.id === 'e5' ? { ...c, name: 'Аптека' } : c)) })); await add(a, op('ac', { categoryId: 'e5' })); },
+      async (b) => { await setup(b, [['Наличные'], ['ПриватБанк', '2000']]); await add(b, op('b', { accountId: 'a2' })); await b.store.change('x', (d) => ({ ...d, categories: d.categories.map((c) => (c.id === 'e5' ? { ...c, name: 'Кот' } : c)) })); await add(b, op('bc', { categoryId: 'e5' })); });
+    await (way === 'cloud' ? env.cloud() : byFile(env.a, env.b));
+    equal(env.a, env.b);
+    const { data } = env.a.store;
+    const at = (id) => { const o = data.operations.find((x) => x.id === id); return [data.accounts.find((x) => x.id === o.accountId).name, data.categories.find((x) => x.id === o.categoryId).name]; };
+    assert.deepEqual([at('a')[0], at('b')[0], at('ac')[1], at('bc')[1]], ['monobank', 'ПриватБанк', 'Аптека', 'Кот'], way);
+    assert.deepEqual(money(env.a), [['ПриватБанк', 199000], ['monobank', 99000], ['Наличные', 8000]], way);
+  }
+});
+
+test('знакомые устройства: переименование, ноль и удаление счёта доходят как обычно', async () => {
+  const { a, b, cloud } = await both((x) => setup(x, PHONE), (x) => setup(x, [['Наличные']]));
+  await cloud();
+  await a.store.change('x', (d) => ({ ...d, accounts: d.accounts.filter((x) => x.id !== 'a3').map((x) => (x.id === 'a1' ? { ...x, name: 'Кошелёк', start: 0 } : x)) }));
+  await byFile(a, b);
+  equal(a, b);
+  assert.deepEqual(money(b), [['Карта monobank', 1000000], ['Кошелёк', 0]]);
+});
+
+test('валюту счёта сменили, а на другом устройстве по нему есть запись — обмен не встаёт', async () => {
+  const { a, b } = await pair();
+  await a.store.change('x', (d) => ({ ...d, accounts: d.accounts.map((x) => (x.id === 'a2' ? { ...x, currency: 'USD' } : x)) }));
+  await add(b, op('u', { accountId: 'a2' }));
+  await add(a, op('other'));
+  await a.sync(); await b.sync(); await a.sync();
+  equal(a, b);
+  assert.equal(a.store.data.operations.length, 3);
+  assert.equal(a.store.data.accounts.find((x) => x.id === 'a2').currency, 'UAH');
+});
+
+test('если чужая правка меняет счёт, прежние данные можно вернуть', async () => {
+  const { a, b } = await pair();
+  await add(b, op('9'));
+  await b.sync(); await a.sync();
+  assert.equal(a.store.previous, null, 'из-за обычных записей снимок не нужен');
+  await b.store.change('x', (d) => ({ ...d, accounts: d.accounts.map((x) => ({ ...x, start: 5 })) }));
+  await b.sync(); await a.sync();
+  assert.equal(a.store.previous.data.accounts[0].start, 0);
 });

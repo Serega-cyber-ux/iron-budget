@@ -25,9 +25,9 @@ import { createPush, serverAddress } from './push.js';
 import { reminders } from './remind.js';
 import { dayLabel, monthOf, toDate } from './dates.js';
 import { formatMoney, moneyInput } from './money.js';
-import { inMonth, limits, noFilter } from './stats.js';
+import { balance, inMonth, limits, noFilter } from './stats.js';
 import {
-  addToGoal, buildDebt, buildGoal, buildPayment, buildRepay, debtDraft, goalDraft, paymentDraft, recordPayment, skipPayment,
+  addToGoal, buildDebt, buildGoal, buildPayment, buildRepay, debtDraft, goalDraft, repayOperation, paymentDraft, recordPayment, skipPayment,
 } from './plans.js';
 import { averages, limitState, suggestLimit } from './budget.js';
 import {
@@ -41,7 +41,16 @@ const nav = document.getElementById('nav');
 const shell = document.getElementById('shell');
 const local = safeLocalStorage();
 const lock = createLock({ local });
-const store = createStore({ local, idb: idbStorage(window.indexedDB) });
+// Замок откладывает запись на миг, и при закрытии она может не успеть. Поэтому он нужен,
+// только когда открыта ещё одна вкладка: вкладки здороваются при запуске
+let neighbours = false;
+const channel = window.BroadcastChannel && new BroadcastChannel('iron-budget');
+channel?.addEventListener('message', ({ data }) => {
+  neighbours = true;
+  if (data === 'hi') channel.postMessage('here');
+});
+channel?.postMessage('hi');
+const store = createStore({ local, idb: idbStorage(window.indexedDB), locks: () => (neighbours ? navigator.locks : null) });
 const push = createPush({ win: window, local, list: (settings, now) => (isOn(store.data, 'push') ? reminders(active(store.data), settings, now) : []) });
 const mono = createMono({ win: window, local });
 const cloud = createCloud({ win: window, local, store: {
@@ -58,7 +67,7 @@ const cloud = createCloud({ win: window, local, store: {
 const today = () => toDate(new Date());
 
 function noCloud() {
-  return { open: false, url: '', how: 'create', code: '', error: '', shown: false, wipe: false };
+  return { open: false, url: '', how: 'create', code: '', error: '', shown: false, wipe: false, check: null };
 }
 const view = {
   offline: { supported: true, version: null },
@@ -262,12 +271,17 @@ async function change(label, edit, page, more = () => '') {
 
 // Проверяет форму; ошибку показывает рядом с кнопкой, введённое остаётся
 // part — вторая форма на той же странице (возврат долга, взнос на цель)
+const HOME = { edit: 'operations', account: 'accounts', category: 'categories', goal: 'goals', payment: 'payments', debt: 'debts', template: 'settings' };
+// Открытую запись успели удалить: сохранение не должно её воскресить
+const gone = ({ page, item }) => Boolean(HOME[page.id] && item) && !/^(new(-|$)|like-|from-)/.test(item) && !find(HOME[page.id], item);
+
 function save(build, commit, part) {
   return run(async () => {
     const r = route();
     const draft = part ? draftOf(r)[part] : draftOf(r);
     let item;
     try {
+      if (gone(r)) throw new FormError('Эту запись уже удалили в другой вкладке или на другом устройстве.');
       item = build(draft, r.item);
       draft.error = '';
     } catch (e) {
@@ -434,6 +448,10 @@ const actions = {
     render();
     toTop();
   },
+  onStartJoin() {
+    view.cloud = { ...noCloud(), open: true, how: 'join' };
+    location.hash = 'sync';
+  },
   onStartSkip() {
     try { local.setItem(START_KEY, 'skip'); } catch { /* спросим ещё раз при следующем запуске */ }
     location.hash = 'overview';
@@ -543,8 +561,16 @@ const actions = {
   onRepay: () => save(
     (draft, id) => buildRepay(store.data, draft, find('debts', id), newId(), newId()),
     ({ sum, debt, edit }) => change(`Возврат: ${debt.name}, ${formatMoney(sum, debt.currency)}`, edit, 'goals'), 'repay'),
-  onRemoveRepay: (debt, part) => run(() => change(`Удалён возврат: ${debt.name}, ${formatMoney(part.amount, debt.currency)}`,
-    put('debts', { ...debt, repaid: debt.repaid.filter((x) => x.id !== part.id) }), 'goals')),
+  onAskRepay(id) {
+    draftOf(route()).repay.removing = id;
+    render();
+  },
+  onRemoveRepay: (debt, part, whole) => run(() => {
+    const operation = whole && repayOperation(store.data, debt, part);
+    const without = put('debts', { ...debt, repaid: debt.repaid.filter((x) => x.id !== part.id) });
+    return change(`Удалён возврат: ${debt.name}, ${formatMoney(part.amount, debt.currency)}`,
+      (data) => (operation ? remove('operations', operation.id)(without(data)) : without(data)), 'goals');
+  }),
   onPause: (p) => run(() => change(`Платёж «${p.name}» ${p.archived ? 'снова включён' : 'приостановлен'}`,
     put('payments', { ...p, archived: !p.archived }), 'goals')),
   onRemovePlan: (list, item) => run(() => change(`Удалено: «${item.name}»`, remove(list, item.id), 'goals')),
@@ -756,6 +782,12 @@ const actions = {
     const f = view.cloud;
     f.error = '';
     try {
+      // Пустому устройству сравнивать нечего, остальным сначала показываем, что изменится
+      if (f.how === 'join' && !f.check && !store.fresh) {
+        const next = store.preview(await cloud.look(f.url, f.code));
+        f.check = { ...difference(store.data, next), before: balance(store.data), after: balance(next) };
+        return null;
+      }
       await (f.how === 'join' ? cloud.join(f.url, f.code) : cloud.create(f.url));
     } catch (e) {
       if (!(e instanceof FormError)) throw e;
@@ -766,6 +798,7 @@ const actions = {
     if (f.how === 'join') { view.filter = noFilter(); view.drafts = {}; }
     return { text: f.how === 'join' ? 'Данные объединены, дальше всё само.' : 'Синхронизация включена. Введите код на другом устройстве.' };
   }),
+  onCloudCancel: () => run(() => { view.cloud.check = null; }),
   onCloudNow: () => run(() => {
     setTimeout(() => syncCloud(true));
     return { text: 'Сверяю.' };
@@ -980,6 +1013,21 @@ const refresh = () => {
   if (!DRAFTS[route().page.id] && !['search', 'password', 'quick', 'mono-token', 'cloud-url', 'cloud-join'].includes(document.activeElement?.id) && !view.bank.plan && !view.bank.setup) render();
 };
 
+// Приложение живёт в памяти днями: после полуночи нужны новая дата и новый месяц
+let day = today();
+function newDay() {
+  const old = day;
+  day = today();
+  if (day === old) return;
+  if (view.month === monthOf(old)) view.month = monthOf(day);
+  // Начатую запись не трогаем: её дату человек уже видел
+  const add = view.drafts['add/'];
+  if (add && !add.amount && !add.note && add.date === old) add.date = day;
+  const focused = document.activeElement?.id;
+  render();
+  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+}
+
 // Данные изменились в другой вкладке
 window.addEventListener('storage', (event) => {
   if (event.key === KEY) store.load().then(refresh);
@@ -989,7 +1037,7 @@ navigator.serviceWorker?.addEventListener('message', (event) => {
   if (event.data?.type === 'open' && !DRAFTS[route().page.id]) location.hash = event.data.page;
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { updateReminders(); askBank(); syncCloud(); }
+  if (document.visibilityState === 'visible') { newDay(); updateReminders(); askBank(); syncCloud(); }
   else keepLook().then((kept) => {
     if (!kept) return;
     // Кнопка «Отменить» относилась к прошлой правке, а она уже не последняя
@@ -1018,7 +1066,7 @@ if (store.fresh && !lock.on && ['', '#', '#overview'].includes(location.hash)) {
 if (lock.on) lockScreen.show();
 render();
 startViewportGuard(window);
-setInterval(() => { askBank(); syncCloud(); }, 5000);
+setInterval(() => { newDay(); askBank(); syncCloud(); }, 5000);
 askBank();
 syncCloud();
 updateReminders();

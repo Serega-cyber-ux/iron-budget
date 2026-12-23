@@ -165,7 +165,7 @@ export function review(data, changes, items, accountId) {
     const twin = manual.get(`${date}/${x.amount}`)?.shift() ?? null;
     rows.push({
       status: twin ? 'twin' : (changes[`operations/${id}`] ?? 0) < 0 ? 'removed' : 'new',
-      take: !twin, // добавить отдельной записью
+      take: false, // добавить отдельной записью
       twin,
       item: { ...x, id },
       sure: found.sure,
@@ -175,8 +175,7 @@ export function review(data, changes, items, accountId) {
       },
     });
   }
-  const fresh = rows.some((r) => r.status === 'new');
-  for (const r of rows) if (r.status === 'removed') r.take = !fresh && !rows.some((x) => x.status === 'twin');
+  for (const r of rows) r.take = r.status === 'new';
   return { accountId, rows, same, balance: lastBalance(items) };
 }
 

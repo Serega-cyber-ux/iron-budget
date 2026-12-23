@@ -2,6 +2,7 @@
 import { el } from './shell.js';
 import { button, card, fact, text } from './ui.js';
 import { chips, field } from './forms.js';
+import { formatMoney } from './money.js';
 import { MIN_PASSWORD } from './sync.js';
 
 const PRIVACY = 'Записи шифруются на устройстве, код на сервер не уходит. Сервер видит только сколько записей, их размер и когда они менялись. Токен monobank и код на экран не передаются.';
@@ -25,6 +26,19 @@ function cloudCards(doc, { cloud, cloudForm: f, push }, actions) {
         f.wipe ? text(doc, 'Записи на сервере удалятся, синхронизация остановится на всех устройствах. На самих устройствах всё останется.') : null,
         button(doc, f.wipe ? 'Да, удалить с сервера' : 'Удалить данные с сервера', actions.onCloudWipe, 'plain')),
     ];
+  }
+  if (f.check) {
+    const { added, changed, removed, before, after } = f.check;
+    return [card(doc, 'Подключить к этим данным?',
+      el(doc, 'dl', { class: 'facts' },
+        fact(doc, 'Добавится записей', String(added), 'cloud-added'),
+        fact(doc, 'Изменится', String(changed), 'cloud-changed'),
+        fact(doc, 'Удалится', String(removed), 'cloud-removed'),
+        fact(doc, 'Остаток сейчас', formatMoney(before)),
+        fact(doc, 'Остаток станет', formatMoney(after), 'cloud-after')),
+      text(doc, 'Показано для этого устройства. Прежние данные можно будет вернуть в «Ещё».'),
+      button(doc, 'Подключить', actions.onCloudStart),
+      button(doc, 'Отмена', actions.onCloudCancel, 'plain'))];
   }
   if (!f.open) {
     return [card(doc, 'Автоматически',

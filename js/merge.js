@@ -5,6 +5,8 @@
 // Побеждает более поздняя правка, а то, чего на другом устройстве просто нет, добавляется.
 // Результат не зависит от того, на каком из двух устройств объединяют.
 import { LISTS, emptyData } from './data.js';
+import { canonical, same } from './canonical.js';
+import { introduce, met, repairCurrencies } from './meet.js';
 
 const keyOf = (...path) => path.join('/');
 
@@ -28,15 +30,10 @@ export function stamp(changes, patches, now) {
   return next;
 }
 
-export const same = (a, b) => canonical(a) === canonical(b);
-export function canonical(x) {
-  if (Array.isArray(x)) return `[${x.map(canonical).join()}]`;
-  if (x && typeof x === 'object') return `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${canonical(x[k])}`).join()}}`;
-  return JSON.stringify(x) ?? 'null';
-}
-
 // drop — с какой стороны не брать нетронутые стандартные счета и категории
+// Обе — при обмене файлом, только mine — при подключении к серверу, ни одной — уже подключены
 export function merge(mine, theirs, drop = { mine: true, theirs: true }) {
+  if (drop.mine && !met(mine, theirs)) [mine, theirs] = introduce(mine, theirs, !drop.theirs);
   const changes = {};
   const when = (side, key) => side.changes[key] ?? 0;
 
@@ -104,6 +101,7 @@ export function merge(mine, theirs, drop = { mine: true, theirs: true }) {
       changes[keyOf(list, item.id)] = Math.abs(changes[keyOf(list, item.id)] ?? 0) + 1;
     }
   }
+  repairCurrencies(data, changes, [mine, theirs]);
   return { data, changes };
 }
 

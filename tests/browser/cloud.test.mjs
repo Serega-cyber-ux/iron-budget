@@ -75,3 +75,49 @@ test('два телефона через сервер: включить, код,
   await message(second, 'Данные с сервера удалены');
   assert.deepEqual(one.errors, []);
 });
+
+test('новое устройство: настройка с нулями, потом подключение — видно, что изменится, остатки целы', async (t) => {
+  const server = await syncServer();
+  const one = await open(t);
+  await connect(one.ctx, server);
+  await load(one.page, sample());
+  await go(one.page, 'sync');
+  await click(one.page, 'Настроить');
+  await one.page.locator('#cloud-url').fill('sync.example.workers.dev');
+  await click(one.page, 'Включить');
+  const code = await one.page.locator('#cloud-code').textContent();
+  await tab(one.page, 'overview');
+  const total = await one.page.locator('#balance').textContent();
+
+  for (const skip of [false, true]) {
+    const ctx = await one.page.context().browser().newContext({ viewport: { width: 320, height: 568 } });
+    await connect(ctx, server);
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(10000);
+    await page.clock.setFixedTime(NOW);
+    await page.goto(one.url);
+    if (skip) await click(page, 'Есть на другом устройстве');
+    else {
+      for (const name of ['Дальше', 'Дальше', 'Готово']) await click(page, name);
+      await message(page, 'Начальная настройка');
+      await go(page, 'sync');
+      await click(page, 'Настроить');
+      await page.locator('label', { hasText: 'Есть код' }).click();
+    }
+    await page.locator('#cloud-url').fill('sync.example.workers.dev');
+    await page.locator('#cloud-join').fill(code);
+    await click(page, 'Включить');
+    if (!skip) {
+      await page.locator('#cloud-after', { hasText: total }).waitFor();
+      await click(page, 'Подключить');
+    }
+    await message(page, 'Данные объединены');
+    await tab(page, 'more');
+    await page.locator('a[href="#sync"]', { hasText: /\d\d:\d\d/ }).waitFor();
+    await tab(page, 'overview');
+    assert.equal(await page.locator('#balance').textContent(), total);
+    await ctx.close();
+  }
+  await tab(one.page, 'overview');
+  assert.equal(await one.page.locator('#balance').textContent(), total);
+});

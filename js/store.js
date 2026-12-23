@@ -3,7 +3,8 @@
 // в снимок, чтобы загрузку можно было отменить. Вместе с данными хранится
 // список последних правок: их можно отменить и после перезапуска.
 import { LISTS, SCHEMA, DataError, emptyData, readChanges, upgrade, validateData } from './data.js';
-import { merge, same, stamp } from './merge.js';
+import { same } from './canonical.js';
+import { merge, stamp } from './merge.js';
 
 export const KEY = 'iron-budget:data';
 const BROKEN = 'iron-budget:broken';
@@ -11,6 +12,8 @@ const DB = 'iron-budget';
 const KEEP_SNAPSHOTS = 5;
 const KEEP_UNDO = 20;
 const BACKUP_DAYS = 7;
+const MANY = 10;
+const LOCK_WAIT = 1500;
 const IDB_WAIT = 3000; // IndexedDB на iOS иногда не отвечает: запуск её вечно не ждёт
 
 const within = (promise, ms) => new Promise((resolve, reject) => {
@@ -82,7 +85,7 @@ function patch(data, patches, side) {
   return next;
 }
 
-export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_WAIT }) {
+export function createStore({ local, idb, locks, now = () => new Date(), idbWait = IDB_WAIT }) {
   let rev = 0;
   let data = emptyData();
   let undoList = []; // последняя правка — в конце
@@ -173,19 +176,21 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     return last;
   }
 
+  async function keep() {
+    const kept = [{ savedAt: now().toISOString(), schema: SCHEMA, data, changes }, ...snapshots].slice(0, KEEP_SNAPSHOTS);
+    try {
+      await within(idb.set('snapshots', kept), idbWait);
+    } catch {
+      throw new DataError('не удалось сохранить прежние данные, поэтому замена отменена');
+    }
+    snapshots = kept;
+  }
+
   // Прежние данные остаются в снимке. marks — отметки о правках из файла
   async function replace(next, marks = {}, saved = { at: now().toISOString(), rev: rev + 1 }) {
     if (unread) throw new DataError('хранилище устройства не отвечает, закройте приложение и откройте снова');
     catchUp();
-    if (rev > 0) {
-      const kept = [{ savedAt: now().toISOString(), schema: SCHEMA, data, changes }, ...snapshots].slice(0, KEEP_SNAPSHOTS);
-      try {
-        await within(idb.set('snapshots', kept), idbWait);
-      } catch {
-        throw new DataError('не удалось сохранить прежние данные, поэтому замена отменена');
-      }
-      snapshots = kept;
-    }
+    if (rev > 0) await keep();
     await write(next, [], marks, saved);
   }
 
@@ -195,6 +200,9 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     const next = merge({ data, changes }, theirs);
     await replace(validateData(next.data), next.changes, backup ?? undefined);
   }
+
+  // Что получится при подключении к чужим данным: ничего не записывает
+  const preview = (theirs) => merge({ data, changes }, theirs, { mine: true, theirs: false }).data;
 
   // Правки с другого устройства. Возвращает true, если данные изменились.
   // join — первое подключение: прежние данные остаются в снимке
@@ -207,6 +215,9 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     if (join) {
       await replace(next.data, next.changes, backup ?? undefined);
     } else {
+      // Чужая правка меняет счета или много записей сразу — оставляем путь назад
+      const old = patches.filter((p) => p.before);
+      if (old.length >= MANY || old.some((p) => p.list === 'accounts')) await keep();
       // Отмена не должна стирать то, что пришло с другого устройства
       const touched = new Set(patches.map((p) => `${p.list}/${p.id}`));
       await write(next.data, undoList.filter((u) => !u.patches.some((p) => touched.has(`${p.list}/${p.id}`))), next.changes);
@@ -214,16 +225,30 @@ export function createStore({ local, idb, now = () => new Date(), idbWait = IDB_
     return patches.length > 0;
   }
 
+  // Две вкладки тоже пишут по очереди. Уснувшая вкладка может не отпустить замок — ждём недолго
+  async function alone(task) {
+    const shared = locks?.();
+    if (!shared) return task();
+    let started = false;
+    try {
+      return await shared.request('iron-budget-data', { signal: AbortSignal.timeout(LOCK_WAIT) }, () => { started = true; return task(); });
+    } catch (e) {
+      if (started) throw e;
+      return task();
+    }
+  }
+
   // Записи идут по очереди: две одновременные не должны затереть друг друга
   let tail = Promise.resolve();
   const inTurn = (task) => (...args) => {
-    const result = tail.then(() => task(...args));
+    const result = tail.then(() => alone(() => task(...args)));
     tail = result.catch(() => {});
     return result;
   };
 
   return {
     load,
+    preview,
     replace: inTurn(replace),
     combine: inTurn(combine),
     absorb: inTurn(absorb),
