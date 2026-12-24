@@ -26,10 +26,10 @@ import { createPush, serverAddress } from './push.js';
 import { reminders } from './remind.js';
 import { PLANS } from './sections.js';
 import {
-  buildCushion, buildSave, buildWish, cushionDraft, putAside, removeMark, saveDraft, saveState, wishDraft, wishesOf,
+  buildCushion, buildPut, buildSave, buildWish, cushionDraft, fillPut, putDraft, removeMark, saveDraft, wishDraft, wishesOf,
 } from './saving.js';
 import { buildInvest, investDraft, pickCategory, putWorth } from './invest.js';
-import { dayLabel, isDate, monthOf, toDate } from './dates.js';
+import { dayLabel, monthOf, toDate } from './dates.js';
 import { formatMoney, moneyInput } from './money.js';
 import { balance, inMonth, limits, noFilter } from './stats.js';
 import {
@@ -121,6 +121,7 @@ const DRAFTS = {
   account: (id) => ({ ...accountDraft(store.data.accounts.find((a) => a.id === id)), ...(id === 'new-invest' ? { kind: 'invest' } : {}) }),
   category: (id) => categoryDraft(store.data.categories.find((c) => c.id === id), id === 'new-income' ? 'income' : 'expense'),
   saving: () => saveDraft(store.data, today()),
+  put: () => putDraft(store.data, today()),
   cushion: () => cushionDraft(store.data),
   invest: () => investDraft(store.data),
   wish: (id) => wishDraft(wishesOf(store.data).find((w) => w.id === id)),
@@ -592,21 +593,17 @@ const actions = {
   onPause: (p) => run(() => change(`Платёж «${p.name}» ${p.archived ? 'снова включён' : 'приостановлен'}`,
     put('payments', { ...p, archived: !p.archived }), 'goals')),
   onSaveSaving: () => save(
-    (draft) => buildSave(store.data, draft),
+    (draft) => buildSave(store.data, draft, today()),
     (plan) => change('План откладывать сохранён', putSetting('save', plan), 'goals')),
-  onPutAside: () => run(() => {
-    const { left, currency } = saveState(store.data, today());
-    if (!left) return null;
-    return change(`Отложено ${formatMoney(left, currency)}`, putAside(store.data, left, today(), newId()), route().page.id);
-  }),
-  onPutOther: () => save(
-    (draft) => {
-      const sum = positive(draft.amount);
-      if (!isDate(draft.date)) throw new FormError('Проверьте дату.');
-      return { sum, edit: putAside(store.data, sum, draft.date, newId()) };
-    },
-    ({ sum, edit }) => change(`Отложено ${formatMoney(sum, saveState(store.data, today()).currency)}`, edit, 'goals'), 'add'),
-  onRemoveMark: (mark) => run(() => change(`Удалена отметка: ${formatMoney(mark.amount, mark.currency)}, ${dayLabel(mark.date)}`, removeMark(mark), 'saving')),
+  onPutHow(focusId) {
+    fillPut(shown(), draftOf(route()), today());
+    actions.onDraftChange(focusId);
+    if (focusId === 'how-own') document.getElementById('put-amount').focus({ preventScroll: true });
+  },
+  onPut: () => save(
+    (draft) => buildPut(store.data, draft, newId(), today()),
+    ({ amount, currency, edit }) => change(`Отложено ${formatMoney(amount, currency)}`, edit, 'goals')),
+  onRemoveMark: (mark) => run(() => change(`Удалена отметка: ${formatMoney(mark.amount, mark.currency)}, ${dayLabel(mark.date)}`, removeMark(mark), route().page.id === 'mark' ? 'operations' : 'saving')),
   onStopSaving: () => run(() => change('Больше не откладывать каждый месяц', remove('settings', 'save'), 'goals')),
   onInvestCategory(focusId) {
     pickCategory(store.data, draftOf(route()));

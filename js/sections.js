@@ -53,6 +53,8 @@ const PAGES = [
   { id: 'payment', title: 'Регулярный платёж', parent: 'goals', back: 'goals', needs: ['payments'] },
   { id: 'debt', title: 'Долг', parent: 'goals', back: 'goals', needs: ['debts'] },
   { id: 'saving', title: 'Откладывать каждый месяц', parent: 'goals', back: 'goals', needs: ['save'] },
+  { id: 'put', title: 'Отложить из остатка', parent: 'goals', back: 'goals', needs: ['save'] },
+  { id: 'mark', title: 'Отложено', parent: 'operations', back: 'operations', needs: ['save'] },
   { id: 'invest', title: 'Инвестиции', parent: 'goals', back: 'goals', needs: ['invest'] },
   { id: 'cushion', title: 'Подушка безопасности', parent: 'goals', back: 'goals', needs: ['cushion'] },
   { id: 'wish', title: 'Хочу купить', parent: 'goals', back: 'goals', needs: ['wishes'] },

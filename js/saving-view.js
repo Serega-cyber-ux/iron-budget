@@ -5,14 +5,13 @@ import { beside, button, card, fact, linkButton, scale, text, uiTile } from './u
 import { chips, dateField, field, form, missing, pairs, select } from './forms.js';
 import { accountChoices } from './edit.js';
 import { CURRENCIES, formatMoney } from './money.js';
-import { dayLabel, monthLabel, shortDay } from './dates.js';
+import { dayLabel, monthLabel, monthOf, shortDay } from './dates.js';
 import { isOn } from './features.js';
 import {
-  WAITS, cushionState, quietState, restState, saveCurrency, savePlan, saveSources, saveState, usualSpend, wishReady, wishesOf,
+  WAITS, cushionState, fillPut, markOf, monthRest, putChoices, quietState, restState, saveCurrency, savePlan, saveSources, saveState, usualSpend, wishReady, wishesOf,
 } from './saving.js';
 
 const money = { inputmode: 'decimal', placeholder: '0' };
-const problem = (doc, draft) => (draft.error ? el(doc, 'p', { class: 'error', role: 'alert' }, draft.error) : null);
 const facts = (doc, ...rows) => el(doc, 'dl', { class: 'facts' }, rows);
 const one = (doc, sign, href, ...parts) => el(doc, 'ul', { class: 'list' }, el(doc, 'li', {}, el(doc, 'a', { class: 'row', href }, beside(doc, uiTile(doc, sign), ...parts))));
 
@@ -21,7 +20,21 @@ const one = (doc, sign, href, ...parts) => el(doc, 'ul', { class: 'list' }, el(d
 function saveNote(s) {
   if (!s.left) return '✓ В этом месяце отложено';
   const left = `осталось ${formatMoney(s.left, s.currency)}`;
-  return s.late ? `⚠ Срок был ${shortDay(s.date)}, ${left}` : `До ${shortDay(s.date)}, ${left}`;
+  return `До ${shortDay(s.date)}, ${left}`;
+}
+
+const restLine = (doc, rest, currency, id) => (rest === null ? null
+  : el(doc, 'p', { id, class: rest < 0 ? 'over' : '' }, rest < 0 ? `Перерасход: ${formatMoney(-rest, currency)}` : `Остаток в этом месяце: ${formatMoney(rest, currency)}`));
+
+// Для «Обзора» и «Бюджета»: что осталось от месяца после отложенного
+export function restFacts(doc, data, month) {
+  if (!isOn(data, 'save')) return null;
+  const { rest, saved, invested } = monthRest(data, month);
+  if (!savePlan(data) && !saved) return null;
+  return card(doc, null, facts(doc,
+    invested ? fact(doc, 'Вложено', formatMoney(invested)) : null,
+    fact(doc, 'Отложено', formatMoney(saved), 'month-saved'),
+    el(doc, 'div', {}, el(doc, 'dt', {}, rest < 0 ? 'Перерасход месяца' : 'Остаток месяца'), el(doc, 'dd', { id: 'month-rest', class: rest < 0 ? 'over' : '' }, formatMoney(Math.abs(rest))))));
 }
 
 export function saveCard(doc, { data, today }, actions, empty = true) {
@@ -33,10 +46,63 @@ export function saveCard(doc, { data, today }, actions, empty = true) {
   }
   return el(doc, 'section', { class: 'card', id: 'saving-card' }, el(doc, 'h2', {}, 'Откладывать каждый месяц'),
     one(doc, 'save', '#saving', ...scale(doc, s.account || s.goal ? s.name : 'В этом месяце', `${formatMoney(s.saved, s.currency)} из ${formatMoney(s.plan.amount, s.currency)}`,
-      s.saved / s.plan.amount, saveNote(s), s.left ? (s.late ? 'near' : '') : 'done')),
+      s.saved / s.plan.amount, saveNote(s), s.left ? '' : 'done')),
+    s.missed ? el(doc, 'small', { class: 'near', id: 'save-missed' }, `⚠ Срок был ${shortDay(s.missed.date)}, не отложено ${formatMoney(s.missed.left, s.currency)}`) : null,
+    restLine(doc, s.rest, s.currency, 'save-rest'),
     facts(doc, fact(doc, 'Месяцев подряд', String(s.streak), 'save-streak'), fact(doc, 'За год', formatMoney(s.year, s.currency), 'save-year')),
-    s.left ? button(doc, `Отложить ${formatMoney(s.left, s.currency)}`, actions.onPutAside) : null,
-    linkButton(doc, s.left ? 'Другая сумма' : 'Отложить ещё', '#saving', 'plain'));
+    s.ending ? el(doc, 'p', { id: 'save-ending' }, `Остался ${formatMoney(s.rest, s.currency)} — отложить?`) : null,
+    linkButton(doc, 'Отложить из остатка', '#put'),
+    linkButton(doc, 'Настроить план', '#saving', 'plain'));
+}
+
+const whereTo = (s) => (s.account ? `Запишется перевод на счёт «${s.name}». Переводы, сделанные без этой кнопки, тоже считаются.`
+  : `Деньги останутся на счетах, но уйдут из остатка месяца${s.goal ? ` и прибавятся к цели «${s.name}»` : ''}. Удалить запись можно в «Операциях».`);
+
+export function putPage(doc, { data, draft, today }, actions, page) {
+  const s = saveState(data, today);
+  if (!s) return [card(doc, null, text(doc, 'Сначала решите, сколько откладывать в месяц.'), linkButton(doc, 'Задать сумму', '#saving'))];
+  const { rest, left, currency } = putChoices(data, draft, today);
+  const choices = [rest > 0 ? ['rest', 'Весь остаток'] : null, left > 0 ? ['plan', `План: ${formatMoney(left, currency)}`] : null, ['own', 'Своя сумма']].filter(Boolean);
+  const restNow = () => {
+    const month = monthOf(draft.date || today);
+    const { rest: sum } = putChoices(data, draft, today);
+    if (month === monthOf(today)) return restLine(doc, sum, currency, 'put-rest');
+    return sum === null ? null : el(doc, 'p', { id: 'put-rest', class: sum < 0 ? 'over' : '' }, `${monthLabel(month)}: ${sum < 0 ? 'перерасход' : 'остаток'} ${formatMoney(Math.abs(sum), currency)}`);
+  };
+  const restBox = el(doc, 'div', {}, restNow());
+  // Поле под пальцем не перерисовываем: iPhone закрыл бы клавиатуру или выбор даты
+  const reset = () => {
+    draft.agreed = '';
+    box.querySelector('[type=submit]').replaceChildren('Отложить');
+  };
+  const typed = () => {
+    draft.how = 'own';
+    doc.getElementById('how-own').checked = true;
+    reset();
+  };
+  const dated = () => {
+    fillPut(data, draft, today);
+    reset();
+    restBox.replaceChildren(...[restNow()].filter(Boolean));
+    doc.getElementById('put-amount').value = draft.amount;
+  };
+  const box = form(doc, Object.assign(draft, { submit: draft.agreed ? 'Всё равно отложить' : 'Отложить' }), actions.onPut, page.back,
+    restBox,
+    chips(doc, draft, 'how', 'Сколько', choices, (id) => actions.onPutHow(id)),
+    field(doc, draft, 'amount', `Сумма, ${CURRENCIES[currency]}`, { ...money, id: 'put-amount' }, typed),
+    dateField(doc, draft, 'date', 'Дата', today, { id: 'put-date', change: dated }),
+    text(doc, whereTo(s)));
+  return [box];
+}
+
+export function markPage(doc, { data, item }, actions) {
+  const mark = markOf(data, item);
+  if (!mark) return missing(doc);
+  const goal = data.goals.find((g) => g.id === mark.goalId);
+  return [card(doc, null,
+    el(doc, 'p', { class: 'sum' }, formatMoney(mark.amount, mark.currency)),
+    text(doc, `${dayLabel(mark.date)}${goal ? `, цель «${goal.name}»` : ''}. Если удалить, сумма вернётся в остаток месяца${goal ? ' и вычтется из цели' : ''}.`),
+    button(doc, 'Удалить', () => actions.onRemoveMark(mark), 'plain'))];
 }
 
 export function savePage(doc, state, actions, page) {
@@ -46,15 +112,13 @@ export function savePage(doc, state, actions, page) {
   const goals = isOn(data, 'goals') ? data.goals.filter((g) => !g.accountId) : [];
   return [
     s ? card(doc, saveNote(s),
-      field(doc, draft.add, 'amount', `Сколько отложить, ${CURRENCIES[s.currency]}`, { ...money, id: 'put-amount' }),
-      dateField(doc, draft.add, 'date', 'Дата', today, { id: 'put-date' }),
-      problem(doc, draft.add),
-      button(doc, 'Отложить', actions.onPutOther),
-      text(doc, s.account ? `Запишется перевод на счёт «${s.name}». Переводы, сделанные без этой кнопки, тоже считаются.` : `Это только отметка${s.goal ? `, она прибавится к цели «${s.name}»` : ''}. Остаток на счетах не меняется.`)) : null,
+      restLine(doc, s.rest, s.currency, 'save-rest'),
+      linkButton(doc, 'Отложить из остатка', '#put'),
+      text(doc, whereTo(s))) : null,
     form(doc, draft, actions.onSaveSaving, page.back,
       field(doc, draft, 'amount', `Сколько откладывать в месяц, ${sign}`, money),
-      select(doc, draft, 'day', 'До какого числа', Array.from({ length: 31 }, (_, i) => [String(i + 1), String(i + 1)])),
-      select(doc, draft, 'to', 'Куда', [['', 'Просто отмечать'],
+      select(doc, draft, 'day', 'Какого числа напомнить', Array.from({ length: 31 }, (_, i) => [String(i + 1), String(i + 1)])),
+      select(doc, draft, 'to', 'Куда', [['', 'Просто отмечать, деньги остаются на счёте'],
         [accountChoices(data, savePlan(data)?.toAccountId).map((a) => [`a:${a.id}`, a.name]), 'Переводом на счёт'],
         [goals.map((g) => [`g:${g.id}`, g.name]), 'В цель']], () => actions.onDraftChange('to')),
       draft.to.startsWith('a:') ? select(doc, draft, 'accountId', 'С какого счёта', [['', 'Выберите'], ...pairs(saveSources(data, draft))]) : null),

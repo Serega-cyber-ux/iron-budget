@@ -57,7 +57,8 @@ const RULES = {
   features: (v) => isIds(v.off),
   nav: (v) => isIds(v.order) && isIds(v.hidden),
   order: (v) => isIds(v.accounts) && isIds(v.expense) && isIds(v.income) && isIds(v.templates) && isIds(v.plans),
-  save: (v) => isSum(v.amount) && Number.isInteger(v.day) && v.day >= 1 && v.day <= 31 && isId(v.accountId) && isId(v.toAccountId) && isId(v.goalId),
+  save: (v) => isSum(v.amount) && Number.isInteger(v.day) && v.day >= 1 && v.day <= 31 && isId(v.accountId) && isId(v.toAccountId) && isId(v.goalId)
+    && (v.since === undefined || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.since)),
   cushion: (v) => Number.isInteger(v.months) && v.months >= 1 && v.months <= 120 && (v.spend === null || isSum(v.spend)) && isIds(v.accounts),
 };
 // Каждая своя тема — отдельная запись, чтобы при объединении устройств сохранились все
