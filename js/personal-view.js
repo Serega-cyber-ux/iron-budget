@@ -12,14 +12,17 @@ import { templatesOf } from './templates.js';
 export function ratesForm(doc, state, actions, page) {
   const { data, draft } = state;
   const { at } = setting(data, 'rates');
+  const daily = el(doc, 'input', { type: 'checkbox', id: 'daily', change: (e) => { draft.daily = e.target.checked; } });
+  if (draft.daily) daily.setAttribute('checked', '');
   const rate = (id, name) => field(doc, draft, id, name, { inputmode: 'decimal', placeholder: 'Не задан' });
   return [
     form(doc, draft, actions.onSaveRates, page.back,
       rate('USD', 'Сколько гривен стоит 1 $'),
       rate('EUR', 'Сколько гривен стоит 1 €'),
-      state.live ? el(doc, 'p', { id: 'rate-note', role: 'status' }, rateNote(state.live)) : null),
+      state.live ? el(doc, 'p', { id: 'rate-note', role: 'status' }, rateNote(state.live)) : null,
+      el(doc, 'label', { class: 'switch' }, daily, el(doc, 'span', {}, 'Обновлять каждый день', el(doc, 'small', {}, 'Вписанный вами курс завтра сменится на банковский')))),
     card(doc, null,
-      at ? text(doc, `Курс введён ${dayLabel(at)}.`) : null,
+      at ? text(doc, `Сохранён курс на ${dayLabel(at)}.`) : null,
       text(doc, 'С курсом в операциях, платежах и долгах можно выбирать валюту. По нему пересчитываются остаток и новые записи. Старые операции остаются по своему курсу.')),
   ];
 }

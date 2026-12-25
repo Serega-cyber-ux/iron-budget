@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRates, fillRates, rateFields, rateNote, readRates } from '../js/rates.js';
-import { ratesDraft } from '../js/edit.js';
-import { putSetting } from '../js/settings.js';
+import { createRates, dailyDue, dailyRates, fillRates, rateFields, rateNote, readRates } from '../js/rates.js';
+import { buildRates, put, ratesDraft } from '../js/edit.js';
+import { rateOf } from '../js/stats.js';
+import { createStore } from '../js/store.js';
+import { validateData } from '../js/data.js';
+import { putSetting, setting } from '../js/settings.js';
 import { sample } from './sample.mjs';
 
 const LIST = [
@@ -66,4 +69,44 @@ test('запрос один на всех, без ключа и данных; н
   await live.load();
   assert.deepEqual([live.state, live.rates.USD, live.due], ['ok', 452407, false]);
   assert.match(rateNote(live), /^Курс продажи monobank на \d\d:\d\d/);
+});
+
+test('раз в день обновляются только уже заданные курсы; выключенное и пустое не трогаем', () => {
+  const TODAY = '2026-12-26';
+  const make = (rates) => putSetting('rates', rates)(sample());
+  const old = make({ USD: 400000, EUR: null, at: '2026-12-25' });
+  const next = validateData(dailyRates(readRates(LIST), TODAY)(old));
+  assert.deepEqual(setting(next, 'rates'), { USD: 452407, EUR: null, at: TODAY });
+  assert.deepEqual(next.operations, old.operations, 'старые операции по своему курсу');
+  assert.equal(dailyDue(next, TODAY), false);
+  for (const still of [sample(), make({ USD: 400000, EUR: null, at: TODAY }), make({ USD: 400000, EUR: null, at: '2026-12-01', auto: false })]) {
+    assert.equal(dailyDue(still, TODAY), false);
+    assert.equal(dailyRates(readRates(LIST), TODAY)(still), still);
+  }
+  assert.equal(dailyRates({}, TODAY)(old), old, 'банк не ответил — курс прежний');
+  assert.equal(buildRates(old, { ...ratesDraft(old), daily: false }, TODAY).auto, false);
+  assert.equal(ratesDraft(make({ USD: 1, EUR: null, at: TODAY, auto: false })).daily, false);
+});
+
+test('курс дня не занимает «Отменить» и не просит сохранить копию', async () => {
+  const map = new Map();
+  let time = new Date('2026-12-01T10:00:00Z');
+  const store = createStore({
+    now: () => time,
+    local: { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: (k) => map.delete(k) },
+    idb: { get: async (k) => map.get(`db:${k}`), set: async (k, v) => { map.set(`db:${k}`, v); } },
+  });
+  await store.load();
+  await store.replace(putSetting('rates', { USD: 400000, EUR: null, at: '2026-12-01' })(sample()));
+  await store.change('Счёт', put('accounts', { ...store.data.accounts[0], name: 'Карта' }));
+  await store.markBackup();
+  time = new Date('2026-12-20T10:00:00Z');
+  assert.equal(await store.quiet(dailyRates(readRates(LIST), '2026-12-20')), true);
+  assert.deepEqual([rateOf(store.data, 'USD'), store.lastChange, store.backupDue], [452407, 'Счёт', false]);
+  assert.equal(await store.quiet(dailyRates(readRates(LIST), '2026-12-20')), false);
+  assert.ok(store.changes['settings/rates'], 'уйдёт и на другие устройства');
+  await store.undo();
+  assert.deepEqual([store.data.accounts[0].name, rateOf(store.data, 'USD')], ['Общий', 452407]);
+  await store.change('Ещё', put('accounts', { ...store.data.accounts[0], name: 'Х' }));
+  assert.equal(store.backupDue, true, 'о настоящих записях напоминаем как раньше');
 });

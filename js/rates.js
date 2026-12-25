@@ -2,6 +2,7 @@
 // Берём курс продажи: столько стоит купить доллар или евро. Поле можно исправить — тогда его не трогаем.
 import { parseRate, rateInput } from './money.js';
 import { rateOf } from './stats.js';
+import { putSetting, setting } from './settings.js';
 
 const HOST = 'api.monobank.ua';
 const CODES = { 840: 'USD', 978: 'EUR' };
@@ -45,6 +46,21 @@ export function createRates({ win, now = () => Date.now() }) {
       running ??= ask().finally(() => { running = null; });
       return running;
     },
+  };
+}
+
+// Пора ли обновить сохранённый курс: раз в день, если человек это не выключил
+export function dailyDue(data, today) {
+  const saved = setting(data, 'rates');
+  return saved.auto !== false && Boolean(saved.USD || saved.EUR) && (saved.at ?? '') < today;
+}
+// Меняются только валюты, у которых курс уже был
+export function dailyRates(rates, today) {
+  return (data) => {
+    const saved = setting(data, 'rates');
+    const next = Object.fromEntries(Object.values(CODES).filter((c) => saved[c] && rates[c]).map((c) => [c, rates[c]]));
+    if (!dailyDue(data, today) || !Object.keys(next).length) return data;
+    return putSetting('rates', { ...saved, ...next, at: today })(data);
   };
 }
 
