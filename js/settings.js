@@ -23,7 +23,7 @@ export const BLOCKS = [
 ];
 
 export const DEFAULTS = {
-  rates: { USD: null, EUR: null, at: null }, // десятитысячные гривны за единицу; at — когда введены
+  rates: { USD: null, EUR: null, at: null }, // десятитысячные гривны за единицу; at — когда введены; auto: false — не обновлять каждый день
   look: cleanLook(),
   overview: { order: [], hidden: ['goals'] },
   nav: { order: [], hidden: [] },
@@ -50,7 +50,7 @@ const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 const isSum = (n) => Number.isSafeInteger(n) && n > 0;
 const isId = (v) => typeof v === 'string' || v === null;
 const RULES = {
-  rates: (v) => isRate(v.USD) && isRate(v.EUR) && (v.at === null || typeof v.at === 'string'),
+  rates: (v) => isRate(v.USD) && isRate(v.EUR) && (v.at === null || typeof v.at === 'string') && (v.auto === undefined || typeof v.auto === 'boolean'),
   // Неизвестные и недопустимые значения темы отсеются при чтении
   look: (v) => ('preset' in v ? typeof v.preset === 'string' && isObject(v.overrides) : isOldLook(v)),
   overview: (v) => isIds(v.order) && isIds(v.hidden),

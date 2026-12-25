@@ -175,10 +175,13 @@ function rateFrom(text, currency, optional = false) {
 }
 
 const FOREIGN = Object.keys(CURRENCIES).filter((c) => c !== 'UAH');
-export const ratesDraft = (data) => Object.fromEntries(FOREIGN.map((c) => [c, rateOf(data, c) ? rateInput(rateOf(data, c)) : '']));
+export const ratesDraft = (data) => ({
+  ...Object.fromEntries(FOREIGN.map((c) => [c, rateOf(data, c) ? rateInput(rateOf(data, c)) : ''])),
+  daily: setting(data, 'rates').auto !== false,
+});
 export function buildRates(data, draft, today) {
   const used = new Set(data.accounts.map((a) => a.currency));
-  return { ...Object.fromEntries(FOREIGN.map((c) => [c, rateFrom(draft[c], c, !used.has(c))])), at: today };
+  return { ...Object.fromEntries(FOREIGN.map((c) => [c, rateFrom(draft[c], c, !used.has(c))])), at: today, ...(draft.daily === false ? { auto: false } : {}) };
 }
 
 function limitOf(text, name) {

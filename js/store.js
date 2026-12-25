@@ -166,6 +166,15 @@ export function createStore({ local, idb, locks, now = () => new Date(), idbWait
     if (patches.length) await write(next, [...undoList, { label, patches }].slice(-KEEP_UNDO), stamp(changes, patches, now().getTime()));
   }
 
+  // Запись от самого приложения (курс дня): не шаг для «Отменить» и не повод напоминать о копии
+  async function quiet(edit) {
+    catchUp();
+    const next = validateData(edit(data));
+    const patches = diff(data, next);
+    if (patches.length) await write(next, undoList, stamp(changes, patches, now().getTime()), backup?.rev === rev ? { ...backup, rev: rev + 1 } : backup ?? undefined);
+    return patches.length > 0;
+  }
+
   // Отменяет последнюю правку и возвращает её, чтобы можно было вернуть
   async function undo() {
     catchUp();
@@ -253,6 +262,7 @@ export function createStore({ local, idb, locks, now = () => new Date(), idbWait
     combine: inTurn(combine),
     absorb: inTurn(absorb),
     change: inTurn(change),
+    quiet: inTurn(quiet),
     undo: inTurn(undo),
     redo: inTurn((entry) => change(entry.label, (current) => patch(current, entry.patches, 'after'))),
     get lastChange() { return undoList.at(-1)?.label ?? null; },

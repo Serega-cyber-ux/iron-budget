@@ -18,7 +18,7 @@ import { START_KEY, buildStart, nextStep, startDraft } from './start-view.js';
 import { applyReview, bankAccount, closeGap, decode, readStatement, review } from './bank.js';
 import { createCloud } from './cloud.js';
 import { createMono } from './mono.js';
-import { createRates, fillRates, rateFields, rateNote } from './rates.js';
+import { createRates, dailyDue, dailyRates, fillRates, rateFields, rateNote } from './rates.js';
 import { createLock } from './lock.js';
 import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
 import { MIN_PASSWORD, seal, unseal } from './sync.js';
@@ -398,6 +398,14 @@ async function takeFromBank(items, { to }) {
 }
 
 // Банк спрашиваем, только пока приложение открыто
+// Сохранённый курс — раз в день сегодняшний. Начатую форму не перерисовываем
+async function askRates() {
+  if (document.visibilityState !== 'visible' || !trusted || view.busy || !navigator.onLine || !dailyDue(store.data, today())) return;
+  if (live.due) await live.load();
+  if (live.state !== 'ok') return;
+  if (await store.quiet(dailyRates(live.rates, today())).catch(() => false)) refresh();
+}
+
 async function askBank() {
   if (document.visibilityState !== 'visible' || !trusted || view.busy || !mono.on || !isOn(store.data, 'bank')) return;
   const before = mono.error;
@@ -1132,7 +1140,7 @@ navigator.serviceWorker?.addEventListener('message', (event) => {
   if (event.data?.type === 'open' && !DRAFTS[route().page.id]) location.hash = event.data.page;
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { newDay(); updateReminders(); askBank(); syncCloud(); }
+  if (document.visibilityState === 'visible') { newDay(); updateReminders(); askBank(); askRates(); syncCloud(); }
   else keepLook().then((kept) => {
     if (!kept) return;
     // Кнопка «Отменить» относилась к прошлой правке, а она уже не последняя
@@ -1171,8 +1179,9 @@ if (lock.on) {
 }
 render();
 startViewportGuard(window);
-setInterval(() => { newDay(); askBank(); syncCloud(); }, 5000);
+setInterval(() => { newDay(); askBank(); askRates(); syncCloud(); }, 5000);
 askBank();
+askRates();
 syncCloud();
 updateReminders();
 startOffline(window, (state) => {

@@ -359,3 +359,26 @@ test('курс подставляется сам: в «Курсах», инве�
   assert.equal(asked, 1, 'банк спросили один раз');
   assert.deepEqual(errors, []);
 });
+
+test('сохранённый курс сам обновляется раз в день, это можно выключить', async (t) => {
+  const { ctx, page, errors } = await open(t);
+  await ctx.route('https://api.monobank.ua/bank/currency', (route) => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [{ currencyCodeA: 840, currencyCodeB: 980, rateSell: 45.2407 }] }));
+  const data = (auto) => ({ ...sample(), settings: [{ id: 'rates', value: { USD: 400000, EUR: null, at: '2026-12-20', ...auto } }] });
+  const at = (hash) => page.evaluate((h) => { location.hash = h; }, hash);
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('iron-budget:data')).data.settings.find((s) => s.id === 'rates').value);
+  await load(page, data({ auto: false }));
+  await at('rates');
+  assert.equal(await page.locator('#daily').isChecked(), false);
+  await page.waitForTimeout(5500);
+  assert.equal((await saved()).USD, 400000);
+  await at('more');
+  await load(page, data());
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('iron-budget:data')).data.settings.find((s) => s.id === 'rates').value.USD === 452407);
+  assert.equal((await saved()).at, '2026-12-21');
+  await at('rates');
+  await page.getByText('Обновлять каждый день').click();
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await page.locator('#message', { hasText: 'Курсы сохранены' }).waitFor();
+  assert.equal((await saved()).auto, false);
+  assert.deepEqual(errors, []);
+});
