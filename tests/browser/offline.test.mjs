@@ -199,3 +199,25 @@ test('в первый раз сеть оборвалась: копия дока�
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await offlineReady(page);
 });
+
+test('у файлов каждой версии свой адрес, прежние адреса тоже работают', async (t) => {
+  const { page, net } = await installed(t);
+  const from = () => page.evaluate(() => [...new Set(performance.getEntriesByType('resource').map((r) => /r\/([^/]+)\/(js|css)\//.exec(r.name)?.[1]).filter(Boolean))]);
+  await timedReload(page);
+  const [first, ...rest] = await from();
+  assert.ok(first.startsWith(`${VERSION}-`) && !rest.length, first);
+  net.next = true;
+  await timedReload(page);
+  assert.deepEqual(await from(), [`${NEXT}-test`]);
+  assert.equal(await page.evaluate(async () => (await fetch('js/version.js')).ok), true);
+});
+
+test('приложение не запустилось: одна попытка сама, потом кнопка вместо вечного «Открываем»', async (t) => {
+  let broken = true;
+  const { page, url } = await setup(t, { intercept: async (path) => (broken && path === 'js/app.js' ? "import { nothing } from './stats.js'; nothing();" : undefined) });
+  await page.goto(url);
+  await page.getByText('Приложение не открылось. Записи на месте.').waitFor({ timeout: 20000 });
+  broken = false;
+  await page.getByRole('button', { name: 'Открыть заново' }).click();
+  await page.locator('h1').first().waitFor();
+});
