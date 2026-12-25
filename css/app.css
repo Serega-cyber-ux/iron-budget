@@ -398,6 +398,7 @@ progress:not([value])::-webkit-progress-bar { background: none; }
 /* Обычно приложение открывается раньше, чем это успеет показаться */
 .boot { max-width: 260px; margin: 38vh auto 0; color: var(--muted); text-align: center; animation: late .3s .5s both; }
 .boot progress { margin-top: 14px; }
+.boot .button { margin-top: 14px; }
 .dots { display: flex; justify-content: center; gap: 14px; margin: 0 0 12px; }
 .dots i { width: 14px; height: 14px; border: 2px solid var(--muted); border-radius: 50%; }
 .dots .on { border-color: var(--accent-text); background: var(--accent-text); animation: pop var(--dur) var(--ease); }

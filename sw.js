@@ -4,10 +4,14 @@
 // SHA-256. Пока все файлы не скачаны и не проверены, работает прежняя версия,
 // поэтому старые и новые файлы никогда не смешиваются.
 //
+// У файлов каждой версии свой адрес: r/<версия>/js/app.js. Safari держит модули в памяти
+// и по прежнему адресу подставил бы файл старой версии, минуя этот код.
+//
 // На этом же адресе github.io живут другие приложения, кэш у них общий:
 // трогаем только кэши со своим префиксом.
 const PREFIX = 'iron-budget:';
 const META = `${PREFIX}meta`;
+const VERSIONED = 'r/';
 const NETWORK_WAIT = 3000;
 const DOWNLOAD_LIMIT = 60000;
 
@@ -109,7 +113,20 @@ async function openApp(event) {
   ready = false;
   if (event.resultingClientId) pins.set(event.resultingClientId, release.id);
   const page = await (await caches.open(cacheName(release.id))).match(fileUrl('index.html'));
-  return page || fetch(event.request);
+  return page ? versioned(page, release.id) : fetch(event.request);
+}
+
+async function versioned(page, id) {
+  const html = (await page.text()).replace(/ (src|href)="(js|css)\//g, ` $1="${VERSIONED}${id}/$2/`);
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+// Файл версии, названной в самом адресе
+async function openVersioned(path) {
+  const [id, ...rest] = path.slice(VERSIONED.length).split('/');
+  const url = fileUrl(rest.join('/'));
+  const saved = (await caches.has(cacheName(id))) && (await (await caches.open(cacheName(id))).match(url));
+  return saved || fetch(url, { cache: 'no-store' });
 }
 
 async function openFile(event) {
@@ -147,6 +164,8 @@ self.addEventListener('fetch', (event) => {
   const path = request.url.slice(SCOPE.length).split(/[?#]/)[0];
   if (request.mode === 'navigate') {
     if (path === '' || path === 'index.html') event.respondWith(openApp(event));
+  } else if (path.startsWith(VERSIONED)) {
+    event.respondWith(openVersioned(path));
   } else if (path !== 'release.json' && path !== 'sw.js') {
     event.respondWith(openFile(event));
   }
