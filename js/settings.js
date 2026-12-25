@@ -12,6 +12,7 @@ export const BLOCKS = [
   { id: 'due', title: 'Ближайшие платежи', needs: ['payments'] },
   { id: 'month', title: 'Доход и расход за месяц' },
   { id: 'daily', title: 'Сколько можно сегодня', needs: ['budget'] },
+  { id: 'forecast', title: 'Прогноз на конец месяца', after: 'daily' },
   { id: 'warnings', title: 'Предупреждения о лимитах', needs: ['budget'] },
   { id: 'save', title: 'Откладывать каждый месяц', needs: ['save'], after: 'warnings' },
   { id: 'goals', title: 'Накопления', needs: ['goals'] },
@@ -28,6 +29,7 @@ export const DEFAULTS = {
   overview: { order: [], hidden: ['goals'] },
   nav: { order: [], hidden: [] },
   features: { off: [] }, // выключенные функции
+  regular: { no: [] }, // повторяющиеся траты, которые просили не предлагать
   order: { accounts: [], expense: [], income: [], templates: [], plans: [] },
 };
 
@@ -55,6 +57,7 @@ const RULES = {
   look: (v) => ('preset' in v ? typeof v.preset === 'string' && isObject(v.overrides) : isOldLook(v)),
   overview: (v) => isIds(v.order) && isIds(v.hidden),
   features: (v) => isIds(v.off),
+  regular: (v) => isIds(v.no),
   nav: (v) => isIds(v.order) && isIds(v.hidden),
   order: (v) => isIds(v.accounts) && isIds(v.expense) && isIds(v.income) && isIds(v.templates) && isIds(v.plans),
   save: (v) => isSum(v.amount) && Number.isInteger(v.day) && v.day >= 1 && v.day <= 31 && isId(v.accountId) && isId(v.toAccountId) && isId(v.goalId)

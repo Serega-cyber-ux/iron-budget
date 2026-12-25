@@ -4,7 +4,8 @@ import { PLANS, link } from './sections.js';
 import { arrange, setting } from './settings.js';
 import { investCard } from './invest-view.js';
 import { cushionCard, quietCard, restCard, saveCard, wishCard } from './saving-view.js';
-import { beside, button, card, linkButton, scale, text, tile, uiTile } from './ui.js';
+import { findRegular, perMonth } from './regular.js';
+import { beside, button, card, fact, linkButton, scale, text, tile, uiTile } from './ui.js';
 import { chips, currencyChips, dateField, field, form, missing, pairs, select, withTiles } from './forms.js';
 import { accountChoices, accountOf, categoryChoices, currencyOf } from './edit.js';
 import { PERIODS, fits } from './data.js';
@@ -73,6 +74,8 @@ function debtSum(data, direction) {
 export function plans(doc, state, actions) {
   const { data, today } = state;
   const list = (items) => (items.length ? el(doc, 'ul', { class: 'list' }, items) : null);
+  const total = perMonth(data);
+  const offers = isOn(data, 'payments') ? findRegular(data, today) : [];
   const cards = {
     save: () => saveCard(doc, state, actions),
     invest: () => investCard(doc, state),
@@ -88,7 +91,17 @@ export function plans(doc, state, actions) {
       data.payments.length ? null : text(doc, 'Подписки, связь, кружки. В срок приложение предложит записать платёж.'),
       list([...data.payments].sort((a, b) => a.archived - b.archived || (a.next < b.next ? -1 : 1))
         .map((p) => line(doc, link('payment', p.id), sign(doc, data, p), p.name, p.archived ? 'приостановлен' : `${PERIODS[p.every]} · ${dayLabel(p.next)}`, signed(p), p.type))),
-      linkButton(doc, 'Добавить платёж', link('payment', 'new'), 'plain')),
+      total ? el(doc, 'dl', { class: 'facts' }, fact(doc, 'Всего в месяц', formatMoney(total), 'per-month')) : null,
+      linkButton(doc, 'Добавить платёж', link('payment', 'new'), 'plain'),
+      offers.length ? el(doc, 'div', { id: 'offers' }, el(doc, 'h2', {}, 'Похоже на регулярные'),
+        el(doc, 'ul', { class: 'list' }, offers.flatMap((x) => [
+          el(doc, 'li', {}, el(doc, 'div', { class: 'op' }, sign(doc, data, x.payment),
+            el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, x.payment.name), el(doc, 'small', {}, `подряд месяцев: ${x.times}, дальше ${dayLabel(x.payment.next)}`)),
+            el(doc, 'div', { class: 'amount' }, el(doc, 'b', { class: 'expense' }, signed(x.payment))))),
+          el(doc, 'li', { class: 'pair' },
+            button(doc, 'Добавить', () => actions.onAddRegular(x)),
+            button(doc, 'Не предлагать', () => actions.onNotRegular(x), 'plain')),
+        ]))) : null),
     debts: () => card(doc, 'Долги',
       data.debts.length
         ? text(doc, `Я должен ${debtSum(data, 'owe')} · мне должны ${debtSum(data, 'owed')}`)

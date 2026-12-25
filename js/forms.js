@@ -1,7 +1,8 @@
 import { rateNote } from './rates.js';
 import { el, icon } from './shell.js';
 import { link } from './sections.js';
-import { button, card, linkButton, text, tile } from './ui.js';
+import { checkCategories, leftNow } from './check.js';
+import { button, card, fact, linkButton, text, tile } from './ui.js';
 import { COLORS, ICONS } from './icons.js';
 import {
   accountChoices, accountOf, arrivesIn, autofill, categoryChoices, currencyFixed, limitCategories, plansWith, usedBy, usesCurrency,
@@ -182,8 +183,23 @@ export function accountForm(doc, state, actions, page) {
       !isOn(data, 'invest') && !draft.kind ? null : chips(doc, draft, 'kind', 'Что здесь лежит', [['', 'Деньги на жизнь'], ['invest', 'Вложения']]),
       draft.kind ? text(doc, 'Вложения не входят в «Остаток», они показаны под ним отдельно.') : null,
       signs(doc, draft, actions)),
+    original && !isInvest(original) ? card(doc, null, linkButton(doc, 'Сверить остаток', link('check', original.id), 'plain')) : null,
     original ? manage(doc, state, actions, 'accounts', original) : null,
   ];
+}
+
+export function checkForm(doc, state, actions, page) {
+  const { data, draft } = state;
+  const account = data.accounts.find((a) => a.id === state.item);
+  if (!account || isInvest(account)) return missing(doc);
+  const only = ['', 'Не записывать, только поправить остаток'];
+  const where = (type) => [only, ...pairs(checkCategories(data, type))];
+  return [form(doc, draft, actions.onSaveCheck, page.back,
+    el(doc, 'dl', { class: 'facts' }, fact(doc, `«${account.name}» по записям`, formatMoney(leftNow(data, account.id, state.today), account.currency), 'check-left')),
+    field(doc, draft, 'have', `Сколько на самом деле, ${CURRENCIES[account.currency]}`, { inputmode: 'decimal', placeholder: '0' }),
+    select(doc, draft, 'less', 'Если денег меньше, записать в расход', where('expense')),
+    select(doc, draft, 'more', 'Если больше, записать в доход', where('income'))),
+  card(doc, null, text(doc, 'Посчитайте наличные или посмотрите остаток в банке. Приложение само найдёт разницу, прежние записи не изменятся.'))];
 }
 
 export function categoryForm(doc, state, actions, page) {
