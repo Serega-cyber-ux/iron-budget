@@ -41,6 +41,14 @@ async function timedReload(page) {
   return performance.now() - start;
 }
 
+// Идущая проверка обновления закончилась: иначе новая версия выйдет посреди неё и подождёт следующей.
+// На «check» приходят два ответа, второй — после проверки
+const checked = (page) => page.evaluate(() => new Promise((resolve) => {
+  let answers = 0;
+  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'release' && (answers += 1) === 2) resolve(); });
+  navigator.serviceWorker.ready.then((reg) => reg.active.postMessage({ type: 'check' }));
+}));
+
 async function installed(t) {
   const net = network();
   const env = await setup(t, { intercept: net.intercept });
@@ -71,6 +79,7 @@ test('сеть зависла: сохранённая копия открыва�
 
 test('при хорошей сети новая версия открывается сразу', async (t) => {
   const { page, net } = await installed(t);
+  await checked(page);
   net.next = true;
   await timedReload(page);
   assert.equal(await shown(page), NEXT);
@@ -206,6 +215,7 @@ test('у файлов каждой версии свой адрес, прежн�
   await timedReload(page);
   const [first, ...rest] = await from();
   assert.ok(first.startsWith(`${VERSION}-`) && !rest.length, first);
+  await checked(page);
   net.next = true;
   await timedReload(page);
   assert.deepEqual(await from(), [`${NEXT}-test`]);

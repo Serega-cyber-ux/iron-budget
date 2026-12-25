@@ -13,6 +13,8 @@ export async function setup(t, { intercept, ...context } = {}) {
     server.close();
   });
   const ctx = await browser.newContext({ timezoneId: 'Europe/Kyiv', locale: 'en-US', ...context });
+  // Курсы валют в тестах — без настоящего банка; пустой список значит «узнать не удалось»
+  await ctx.route('https://api.monobank.ua/bank/currency', (route) => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [] }));
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
   const errors = [];
