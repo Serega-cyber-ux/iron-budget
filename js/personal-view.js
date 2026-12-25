@@ -1,4 +1,5 @@
 // «Под себя»: курсы, порядок блоков, разделов, счетов и категорий.
+import { rateNote } from './rates.js';
 import { el, icon } from './shell.js';
 import { button, card, text } from './ui.js';
 import { field, form } from './forms.js';
@@ -8,13 +9,15 @@ import { BLOCKS, setting } from './settings.js';
 import { FEATURES, available } from './features.js';
 import { templatesOf } from './templates.js';
 
-export function ratesForm(doc, { data, draft }, actions, page) {
+export function ratesForm(doc, state, actions, page) {
+  const { data, draft } = state;
   const { at } = setting(data, 'rates');
   const rate = (id, name) => field(doc, draft, id, name, { inputmode: 'decimal', placeholder: 'Не задан' });
   return [
     form(doc, draft, actions.onSaveRates, page.back,
       rate('USD', 'Сколько гривен стоит 1 $'),
-      rate('EUR', 'Сколько гривен стоит 1 €')),
+      rate('EUR', 'Сколько гривен стоит 1 €'),
+      state.live ? el(doc, 'p', { id: 'rate-note', role: 'status' }, rateNote(state.live)) : null),
     card(doc, null,
       at ? text(doc, `Курс введён ${dayLabel(at)}.`) : null,
       text(doc, 'С курсом в операциях, платежах и долгах можно выбирать валюту. По нему пересчитываются остаток и новые записи. Старые операции остаются по своему курсу.')),

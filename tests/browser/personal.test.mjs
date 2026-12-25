@@ -329,3 +329,33 @@ test('на узком экране и с крупным текстом ниче�
   }
   assert.deepEqual(bad, []);
 });
+
+test('курс подставляется сам: в «Курсах», инвестициях и счёте; вписанное не трогает', async (t) => {
+  const { ctx, page, errors } = await open(t);
+  let asked = 0;
+  await ctx.route('https://api.monobank.ua/bank/currency', (route) => {
+    asked += 1;
+    assert.equal(route.request().headers()['x-token'], undefined);
+    return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: [{ currencyCodeA: 840, currencyCodeB: 980, rateSell: 45.2407 }, { currencyCodeA: 978, currencyCodeB: 980, rateSell: 48.5296 }] });
+  });
+  await load(page, sample());
+  const has = (id, value) => page.waitForFunction(([i, v]) => document.getElementById(i)?.value === v, [id, value]);
+  const at = (hash) => page.evaluate((h) => { location.hash = h; }, hash);
+  await at('invest');
+  await has('rate', '45,2407');
+  await page.locator('label', { hasText: '€' }).last().click();
+  await has('rate', '48,5296');
+  await page.locator('#rate').fill('50');
+  await page.locator('label', { hasText: '$' }).last().click();
+  await has('rate', '45,2407');
+  await at('account/new');
+  await page.locator('label', { hasText: '$' }).last().click();
+  await has('rate', '45,2407');
+  await at('rates');
+  await has('USD', '45,2407');
+  await page.getByText('Курс продажи monobank').waitFor();
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await page.locator('#message', { hasText: 'Курсы сохранены' }).waitFor();
+  assert.equal(asked, 1, 'банк спросили один раз');
+  assert.deepEqual(errors, []);
+});

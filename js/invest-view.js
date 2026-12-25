@@ -1,4 +1,5 @@
 // Карточка «Инвестиции» и страница, где прошлые траты становятся вложениями.
+import { rateNote } from './rates.js';
 import { el } from './shell.js';
 import { link } from './sections.js';
 import { button, card, fact, linkButton, text, tile } from './ui.js';
@@ -42,7 +43,8 @@ export function investLine(doc, data) {
   return el(doc, 'dl', { class: 'facts' }, fact(doc, 'Вложено', formatMoney(total), 'invested'), fact(doc, 'Всего с вложениями', formatMoney(balance(data) + total), 'wealth'));
 }
 
-export function investPage(doc, { data, draft }, actions, page) {
+export function investPage(doc, state, actions, page) {
+  const { data, draft } = state;
   const { list } = investState(data);
   const categories = investCategories(data);
   const p = investPreview(data, draft);
@@ -75,6 +77,7 @@ export function investPage(doc, { data, draft }, actions, page) {
       draft.to ? null : field(doc, draft, 'name', 'Название счёта'),
       draft.to || !isOn(data, 'currency') ? null : chips(doc, draft, 'currency', 'В чём лежат деньги', Object.entries(CURRENCIES), actions.onDraftChange),
       rate ? field(doc, draft, 'rate', `Курс: сколько гривен стоит 1 ${CURRENCIES[p.currency]}`, money) : null,
+      rate && state.live ? el(doc, 'p', { id: 'rate-note', role: 'status' }, rateNote(state.live)) : null,
       p.exchanged.length ? field(doc, draft, 'units', `Сколько всего купили, ${CURRENCIES[p.currency]}`, { ...money, placeholder: p.guess ? `По курсу ${formatMoney(p.guess, p.currency)}` : 'Посчитаем по курсу' }) : null,
       draft.categoryId ? el(doc, 'label', { class: 'switch' }, box('keep', draft.keep, (e) => { draft.keep = e.target.checked; }), el(doc, 'span', {}, 'И дальше считать эту категорию вложением')) : null) : null,
     card(doc, null, text(doc, 'Новое вложение можно записать и переводом: «Добавить» → «Перевод» на этот счёт.'), linkButton(doc, 'Добавить счёт для вложений', link('account', 'new-invest'), 'plain')),

@@ -18,6 +18,7 @@ import { START_KEY, buildStart, nextStep, startDraft } from './start-view.js';
 import { applyReview, bankAccount, closeGap, decode, readStatement, review } from './bank.js';
 import { createCloud } from './cloud.js';
 import { createMono } from './mono.js';
+import { createRates, fillRates, rateFields, rateNote } from './rates.js';
 import { createLock } from './lock.js';
 import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
 import { MIN_PASSWORD, seal, unseal } from './sync.js';
@@ -60,6 +61,7 @@ channel?.postMessage('hi');
 const store = createStore({ local, idb: idbStorage(window.indexedDB), locks: () => (neighbours ? navigator.locks : null) });
 const push = createPush({ win: window, local, list: (settings, now) => (isOn(store.data, 'push') ? reminders(active(store.data), settings, now) : []) });
 const mono = createMono({ win: window, local });
+const live = createRates({ win: window });
 const cloud = createCloud({ win: window, local, store: {
   get data() { return store.data; },
   get changes() { return store.changes; },
@@ -173,6 +175,23 @@ function highlight() {
   if (route().page.id === 'operations') lastSaved = null;
 }
 
+// Поля курса на открытой странице заполняем сегодняшним курсом
+function liveRates() {
+  const r = route();
+  const draft = draftOf(r);
+  const fields = rateFields(store.data, r.page.id, draft);
+  if (!fields.length) return;
+  const changed = fillRates(draft, fields, live.rates);
+  const note = document.getElementById('rate-note');
+  if (note) note.textContent = rateNote(live);
+  // Меняем только сами поля: перерисовка сбила бы клавиатуру
+  for (const name of changed) {
+    const input = document.getElementById(name);
+    if (input) input.value = draft[name];
+  }
+  if (live.due) live.load().then(liveRates);
+}
+
 function render() {
   dress();
   if (lockScreen.asking) return; // под экраном с кодом ничего не рисуем
@@ -192,6 +211,7 @@ function render() {
     push,
     fresh: store.fresh,
     mono,
+    live,
     cloud,
     cloudForm: view.cloud,
     previous: store.previous,
@@ -202,6 +222,7 @@ function render() {
     draft: draftOf(r),
   }, actions);
   highlight();
+  liveRates();
   document.title = `${page.title} — Iron Budget`;
 }
 

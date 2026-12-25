@@ -1,3 +1,4 @@
+import { rateNote } from './rates.js';
 import { el, icon } from './shell.js';
 import { link } from './sections.js';
 import { button, card, linkButton, text, tile } from './ui.js';
@@ -176,6 +177,7 @@ export function accountForm(doc, state, actions, page) {
       fixed || (draft.currency === 'UAH' && !isOn(data, 'currency')) ? null : chips(doc, draft, 'currency', 'Валюта счёта', CURRENCY, actions.onDraftCurrency),
       draft.currency !== 'UAH' && !rateOf(data, draft.currency)
         ? field(doc, draft, 'rate', `Курс: сколько гривен стоит 1 ${CURRENCIES[draft.currency]}`, { inputmode: 'decimal', placeholder: '0' }) : null,
+      state.live && draft.currency !== 'UAH' && !rateOf(data, draft.currency) ? el(doc, 'p', { id: 'rate-note', role: 'status' }, rateNote(state.live)) : null,
       field(doc, draft, 'start', `Сколько было до первой записи, ${CURRENCIES[draft.currency]}`, { placeholder: '0' }),
       !isOn(data, 'invest') && !draft.kind ? null : chips(doc, draft, 'kind', 'Что здесь лежит', [['', 'Деньги на жизнь'], ['invest', 'Вложения']]),
       draft.kind ? text(doc, 'Вложения не входят в «Остаток», они показаны под ним отдельно.') : null,
