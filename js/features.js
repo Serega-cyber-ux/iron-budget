@@ -10,6 +10,7 @@ export const FEATURES = [
   { id: 'templates', title: 'Шаблоны', sign: 'repeat', about: 'Кофе, проезд, обед — запись одним нажатием.', kept: (data) => count(data.settings.filter((s) => s.id.startsWith(TEMPLATE)).length) },
   { id: 'save', title: 'Откладывать каждый месяц', sign: 'save', about: 'Сумма на месяц: сколько уже отложено и сколько осталось.', kept: (data) => count(data.settings.filter((s) => s.id === SAVE || s.id.startsWith(MARK)).length) },
   { id: 'goals', title: 'Цели', sign: 'target', about: 'Накопления: сколько уже есть и сколько откладывать.', kept: (data) => count(data.goals.length) },
+  { id: 'invest', title: 'Инвестиции', sign: 'income', about: 'Валюта, акции и вклады: деньги не потрачены, видно, сколько они стоят.' },
   { id: 'cushion', title: 'Подушка безопасности', sign: 'shield', about: 'На сколько месяцев хватит отложенного.' },
   { id: 'wishes', title: 'Хочу купить', sign: 'wish', about: 'Список желаний с паузой, чтобы не покупать сгоряча.', kept: (data) => count(data.settings.filter((s) => s.id.startsWith(WISH)).length) },
   { id: 'payments', title: 'Регулярные платежи', sign: 'due', about: 'Подписки и счета, которые повторяются.', kept: (data) => count(data.payments.length) },
@@ -37,7 +38,7 @@ export const available = (data, page) => !page.needs || page.needs.some((id) => 
 function planTitle(data) {
   const left = PLANS.filter((id) => isOn(data, id));
   if (left.includes('goals')) return 'Цели';
-  const alone = { payments: 'Платежи', debts: 'Долги', save: 'Копилка', cushion: 'Подушка', wishes: 'Покупки' };
+  const alone = { payments: 'Платежи', debts: 'Долги', save: 'Копилка', cushion: 'Подушка', invest: 'Вложения', wishes: 'Покупки' };
   return (left.length === 1 && alone[left[0]]) || 'Планы';
 }
 export const sectionsOf = (data) => SECTIONS.filter((s) => available(data, s))

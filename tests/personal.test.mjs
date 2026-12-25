@@ -227,7 +227,8 @@ test('код: верный открывает, в хранилище его не
   assert.equal(lock.on, false);
   await lock.set(SETTINGS);
   assert.deepEqual([lock.on, lock.length, lock.question, lock.after], [true, 4, 'Кот?', '0']);
-  assert.ok(!/1379|Рыжий/i.test(dev.map.get(LOCK_KEY)));
+  // Случайные соль и отпечатки убираем: в них цифры кода могут встретиться сами
+  assert.ok(!/1379|Рыжий/i.test(dev.map.get(LOCK_KEY).replace(/"[0-9a-f]{32,}"/g, '')));
   assert.equal(await lock.enter('0000'), 'wrong');
   assert.equal(await lock.enter('1379'), 'ok');
 });

@@ -2,6 +2,7 @@
 import { el } from './shell.js';
 import { PLANS, link } from './sections.js';
 import { arrange, setting } from './settings.js';
+import { investCard } from './invest-view.js';
 import { cushionCard, quietCard, restCard, saveCard, wishCard } from './saving-view.js';
 import { beside, button, card, linkButton, scale, text, tile, uiTile } from './ui.js';
 import { chips, currencyChips, dateField, field, form, missing, pairs, select, withTiles } from './forms.js';
@@ -74,6 +75,7 @@ export function plans(doc, state, actions) {
   const list = (items) => (items.length ? el(doc, 'ul', { class: 'list' }, items) : null);
   const cards = {
     save: () => saveCard(doc, state, actions),
+    invest: () => investCard(doc, state),
     cushion: () => cushionCard(doc, state),
     wishes: () => wishCard(doc, state),
     quiet: () => quietCard(doc, state),

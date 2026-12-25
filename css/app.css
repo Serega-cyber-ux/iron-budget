@@ -234,6 +234,7 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 .bar.over i { background: var(--error); }
 .bar.done i { background: var(--income); }
 .card small.near { color: var(--warn); }
+.card p.over, .facts dd.over { color: var(--error); }
 .card small.over { color: var(--error); }
 .card small.done { color: var(--income); }
 

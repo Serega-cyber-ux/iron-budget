@@ -1,6 +1,7 @@
 // Расчёты бюджета. Считаются только категории с лимитом.
 import { dayOf, daysIn, monthOf, previousMonth } from './dates.js';
-import { balance, byCategory, inMonth, limits } from './stats.js';
+import { balance, byCategory, inMonth, isInvest, limits } from './stats.js';
+import { monthRest, savePlan } from './saving.js';
 
 export const NEAR = 0.8; // с какой доли лимит «почти исчерпан»
 const STEP = 5000; // подсказка лимита — вверх до 50 ₴
@@ -19,7 +20,10 @@ export function allowance(data, today) {
   if (!list.length) return null;
   const left = list.reduce((s, x) => s + x.left, 0);
   const spentToday = limits(data, ops.filter((o) => o.date === today)).reduce((s, x) => s + x.spent, 0);
-  const money = balance(data);
+  // Отложенное в этом месяце тратить не предлагаем; со счёта вложений оно уже вычтено
+  const box = data.accounts.find((a) => a.id === savePlan(data)?.toAccountId);
+  const saved = box && isInvest(box) ? 0 : monthRest(data, monthOf(today)).saved;
+  const money = balance(data) - saved;
   const available = Math.min(left, money);
   const days = daysIn(monthOf(today)) - dayOf(today) + 1;
   // Вниз до целой гривны, чтобы сумма по дням не превысила остаток
@@ -27,6 +31,7 @@ export function allowance(data, today) {
   const norm = perDay(available + spentToday, days);
   return {
     days,
+    ...(saved ? { saved } : {}),
     norm,
     spentToday,
     today: norm - spentToday,

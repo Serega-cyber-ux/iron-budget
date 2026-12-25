@@ -21,7 +21,7 @@ const at = (data, date, amount, id) => putAside(data, amount, date, id)(data);
 
 test('откладываю отметками: остаток, ряд месяцев, год; остаток на счетах не меняется', () => {
   let data = make({});
-  assert.deepEqual([saveState(data, TODAY).left, saveState(data, TODAY).late, saveState(data, '2026-12-26').late], [300000, false, true]);
+  assert.deepEqual([saveState(data, TODAY).left, saveState(data, TODAY).late, saveState(data, '2026-12-26').late], [300000, false, false]);
   data = at(data, '2026-10-05', 300000, '1');
   data = at(data, '2026-11-05', 1000, '2');
   assert.equal(saveState(data, TODAY).streak, 2, 'идущий месяц ряд не прерывает');
@@ -55,7 +55,7 @@ test('откладываю в цель: цель растёт, удаление 
 test('форма плана: ошибки понятные, короткий месяц — последний день', () => {
   const data = make();
   const draft = (patch) => ({ ...saveDraft(data, TODAY), amount: '3000', ...patch });
-  assert.deepEqual(buildSave(data, draft({ day: '31', to: 'g:g' })), { amount: 300000, day: 31, accountId: null, toAccountId: null, goalId: 'g' });
+  assert.deepEqual(buildSave(data, draft({ day: '31', to: 'g:g' }), TODAY), { amount: 300000, day: 31, since: '2026-12', accountId: null, toAccountId: null, goalId: 'g' });
   assert.throws(() => buildSave(data, draft({ amount: '' })), FormError);
   assert.throws(() => buildSave(data, draft({ to: 'a:a3' })), /с какого счёта/);
   assert.throws(() => buildSave(data, draft({ to: 'a:a3', accountId: 'a3' })), FormError);
@@ -105,6 +105,6 @@ test('дни без трат: без дней до первой записи и 
 test('сколько остаётся: только законченные месяцы с доходом', () => {
   const data = sample();
   data.operations.push({ ...data.operations[1], id: 'n', date: '2026-11-03', amount: 600000, base: 600000 });
-  assert.deepEqual(restState(data, TODAY), { list: [{ month: '2026-11', income: 500000, rest: -100000, share: -20 }], average: -100000, share: -20 });
+  assert.deepEqual(restState(data, TODAY), { list: [{ month: '2026-11', income: 500000, invested: 0, rest: -100000, share: -20 }], average: -100000, share: -20 });
   assert.equal(restState(sample(), '2026-11-30'), null);
 });

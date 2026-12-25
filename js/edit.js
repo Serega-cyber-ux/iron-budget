@@ -5,6 +5,7 @@ import { fits } from './data.js';
 import { rateOf } from './stats.js';
 import { SAVE, TEMPLATE, putSetting, setting } from './settings.js';
 import { isOn } from './features.js';
+import { intoInvest } from './invest.js';
 
 export class FormError extends Error {}
 
@@ -96,7 +97,7 @@ export function buildOperation(data, draft, original, id) {
   }
   const { toAmount: was, ...rest } = original ?? {};
   const arrived = arrivesIn(data, draft) ? { toAmount: amountOf(draft.toAmount, was, 'сколько пришло на счёт') } : {};
-  return {
+  return intoInvest(data, {
     ...rest,
     ...arrived,
     id: original?.id ?? id,
@@ -109,7 +110,7 @@ export function buildOperation(data, draft, original, id) {
     toAccountId: transfer ? draft.toAccountId : null,
     categoryId: transfer ? null : draft.categoryId,
     note: draft.note.trim(),
-  };
+  });
 }
 
 function nameOf(draft, others) {
@@ -129,6 +130,7 @@ export const accountDraft = (account) => ({
   name: account?.name ?? '',
   start: account?.start ? moneyInput(account.start) : '',
   ...signDraft(account),
+  kind: account?.kind ?? '',
   currency: currencyOf(account),
   rate: '',
 });
@@ -136,9 +138,11 @@ export const accountDraft = (account) => ({
 export function buildAccount(data, draft, original, id) {
   const start = parseMoney(draft.start) ?? (draft.start.trim() ? null : 0);
   need(start !== null, 'Остаток — это число, например 1500 или 1500,50.');
+  const { kind, gain, ...rest } = original ?? {};
   return {
     archived: false,
-    ...original,
+    ...rest,
+    ...(draft.kind ? { kind: draft.kind, ...(gain === undefined ? {} : { gain }) } : {}),
     currency: original && currencyFixed(data, original.id) ? original.currency : draft.currency,
     id: original?.id ?? id,
     name: nameOf(draft, data.accounts.filter((a) => a.id !== original?.id)),
@@ -151,6 +155,7 @@ export const categoryDraft = (category, type) => ({
   type: category?.type ?? type,
   name: category?.name ?? '',
   limit: category?.limit ? moneyInput(category.limit) : '',
+  intoId: category?.intoId ?? '',
   ...signDraft(category),
 });
 
@@ -196,9 +201,11 @@ export const putLimits = (byId) => (data) => ({
 });
 
 export function buildCategory(data, draft, original, id) {
+  const { intoId, ...rest } = original ?? {};
   return {
     archived: false,
-    ...original,
+    ...rest,
+    ...(draft.intoId ? { intoId: draft.intoId } : {}),
     id: original?.id ?? id,
     type: draft.type,
     name: nameOf(draft, data.categories.filter((c) => c.type === draft.type && c.id !== original?.id)),

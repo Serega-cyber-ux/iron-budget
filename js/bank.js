@@ -2,6 +2,7 @@
 // { minute: '2026-12-21T14:05', amount: ±копейки в валюте карты, note, mcc, balance }.
 // Номер операции собирается из минуты и суммы, поэтому повторная загрузка ничего не задваивает,
 // а удалённое человеком само не возвращается.
+import { intoInvest } from './invest.js';
 import { DataError, fits } from './data.js';
 import { isDate } from './dates.js';
 import { categoryChoices, put } from './edit.js';
@@ -111,7 +112,10 @@ const CASH = [6010, 6011]; // снятие наличных
 const plain = (s) => s.toLowerCase().replaceAll('ё', 'е');
 
 function categorizer(data) {
-  const past = new Map(data.operations.filter((o) => o.note && o.categoryId).map((o) => [`${o.type}/${plain(o.note)}`, o.categoryId]));
+  // Перевод на счёт вложений в выписке был обычной тратой из своей категории
+  const into = new Map(data.categories.filter((c) => c.intoId).map((c) => [c.intoId, c.id]));
+  const was = (o) => (o.categoryId ? [`${o.type}/${plain(o.note)}`, o.categoryId] : [`expense/${plain(o.note)}`, into.get(o.toAccountId)]);
+  const past = new Map(data.operations.filter((o) => o.note).map(was).filter(([, id]) => id));
   const ready = new Map();
   const find = (type, note, mcc) => {
     const list = categoryChoices(data, type);
@@ -192,7 +196,7 @@ function lastBalance(items) {
 
 export function applyReview(data, { rows }) {
   let next = data;
-  const added = rows.filter((r) => r.take).map((r) => r.operation);
+  const added = rows.filter((r) => r.take).map((r) => intoInvest(data, r.operation));
   // Отмечаем ручную запись, чтобы больше о ней не спрашивать
   for (const r of rows) if (r.twin && !r.take) next = put('operations', { ...r.twin, bank: r.operation.id })(next);
   return { ...next, operations: [...next.operations, ...added] };
