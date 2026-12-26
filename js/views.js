@@ -3,6 +3,7 @@ import { templateForm, templateList, templatesCard } from './templates-view.js';
 import { bankPage } from './bank-view.js';
 import { yearPage } from './year-view.js';
 import { startPage } from './start-view.js';
+import { tablePage } from './table-view.js';
 import { pushPage } from './push-view.js';
 import { featuresPage } from './features-view.js';
 import { FEATURES, available, blocksOf, isOn, sectionsOf } from './features.js';
@@ -104,6 +105,19 @@ function moneyMore(doc, data, rest) {
     el(doc, 'summary', {}, [rest && 'Ещё счета', invested && 'Вложения', !warning && rate && 'Курс'].filter(Boolean).join(', ').replace(/, (.)/g, (_, c) => `, ${c.toLowerCase()}`)), inside) : null];
 }
 
+// Большой экран: первая часть блоков слева, продолжение справа, примерно поровну
+function columns(doc, parts) {
+  const shown = parts.map((p) => p.filter(Boolean)).filter((p) => p.length);
+  // Высоту прикидываем по числу строк: свёрнутое не считаем
+  const rows = (node) => 1 + node.querySelectorAll('li, p, dl > div, .button, .days, .field').length - node.querySelectorAll('details:not([open]) :is(li, p, dl > div)').length;
+  const size = shown.map((p) => p.reduce((sum, node) => sum + rows(node), 0));
+  const total = size.reduce((a, b) => a + b, 0);
+  const uneven = (n) => Math.abs(total - 2 * size.slice(0, n).reduce((a, b) => a + b, 0));
+  let cut = 1;
+  for (let n = 2; n < shown.length; n += 1) if (uneven(n) < uneven(cut)) cut = n;
+  return [el(doc, 'div', { class: 'columns' }, [shown.slice(0, cut), shown.slice(cut)].map((list) => el(doc, 'div', { class: 'column' }, list.flat())))];
+}
+
 // Карточка, которую можно свернуть: устройство это помнит
 const foldable = (doc, { folded }, { onFold }, title, ...children) => el(doc, 'section', { class: 'card' },
   el(doc, 'details', { class: 'filters', ...(folded ? {} : { open: '' }), toggle: (e) => onFold(!e.target.open) }, el(doc, 'summary', {}, el(doc, 'h2', {}, title)), ...children));
@@ -178,8 +192,9 @@ function overview(doc, state, actions, section) {
   ];
   // Главное — первым; кто расставил блоки сам, видит напоминания сверху, как раньше
   const first = setting(data, 'overview').order.length ? 0 : 3;
-  const at = (list) => list.flatMap((b) => blocks[b.id]());
-  return [...at(shown.slice(0, first)), ...notices, ...at(shown.slice(first))];
+  const at = (list) => list.map((b) => [blocks[b.id]()].flat());
+  const parts = [...at(shown.slice(0, first)), ...notices.map((x) => [x]), ...at(shown.slice(first))];
+  return state.wide ? columns(doc, parts) : parts.flat();
 }
 
 function amountLabel(o) {
@@ -385,6 +400,7 @@ function backup(doc, state, actions) {
     text(doc, 'Данные хранятся только на этом устройстве. Сохраняйте копию в файл, например в «Файлы» или iCloud.'),
     button(doc, 'Сохранить в файл', actions.onExport),
     el(doc, 'label', { class: 'button plain' }, 'Загрузить из файла', input),
+    state.data.operations.length ? linkButton(doc, 'Операции в таблицу (CSV)', '#table', 'plain') : null,
     state.previous ? button(doc, 'Вернуть прежние данные', actions.onRestore, 'plain') : null,
     state.previous ? text(doc, `Прежние данные: операций ${state.previous.data.operations.length}, заменены ${dayLabel(toDate(new Date(state.previous.savedAt)))}.`) : null);
 }
@@ -474,6 +490,7 @@ const VIEWS = {
   look: lookPage,
   lock: lockPage,
   sync: syncPage,
+  table: tablePage,
   features: featuresPage,
 };
 

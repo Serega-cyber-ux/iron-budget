@@ -78,6 +78,7 @@ const PAGES = [
   { id: 'lock', title: 'Код на экран', parent: 'more', back: 'more' },
   { id: 'push', title: 'Уведомления', parent: 'more', back: 'more', needs: ['push'] },
   { id: 'sync', title: 'Синхронизация', parent: 'more', back: 'more', needs: ['sync'] },
+  { id: 'table', title: 'Таблица операций', parent: 'more', back: 'more' },
   { id: 'features', title: 'Функции приложения', parent: 'more', back: 'more' },
 ];
 

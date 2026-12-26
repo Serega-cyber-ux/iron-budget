@@ -25,6 +25,7 @@ import { createLock } from './lock.js';
 import { buildLock, createLockScreen, lockDraft } from './lock-view.js';
 import { MIN_PASSWORD, seal, unseal } from './sync.js';
 import { saveFile } from './file.js';
+import { buildTable, tableDraft } from './table.js';
 import { createPush, serverAddress } from './push.js';
 import { reminders } from './remind.js';
 import { PLANS } from './sections.js';
@@ -83,6 +84,8 @@ const today = () => toDate(new Date());
 function noCloud() {
   return { open: false, url: '', how: 'create', code: '', error: '', shown: false, wipe: false, check: null };
 }
+const wide = window.matchMedia('(min-width: 1200px)'); // «Обзор» в две колонки
+
 function isFolded() {
   try { return Boolean(local.getItem(FOLD_KEY)); } catch { return false; }
 }
@@ -139,6 +142,7 @@ const DRAFTS = {
   invest: () => investDraft(store.data),
   wish: (id) => wishDraft(wishesOf(store.data).find((w) => w.id === id)),
   template: (item) => templateDraft(shown(), item, today()),
+  table: () => tableDraft(view.month, today()),
   rates: () => ratesDraft(store.data),
   look: () => setting(store.data, 'look'),
   lock: lockDraft,
@@ -222,6 +226,7 @@ function render() {
     push,
     fresh: store.fresh,
     folded: view.folded,
+    wide: wide.matches,
     mono,
     live,
     cloud,
@@ -1117,6 +1122,10 @@ const actions = {
     view.drafts = {};
     return { text: `Прежние данные возвращены.${paused}` };
   }),
+  onTable: () => save(
+    (draft) => buildTable(store.data, draft, today()),
+    ({ name, text, count }) => give(name, text, () => ({ text: `Таблица готова, операций: ${count}.` }), false, 'text/csv'),
+  ),
   onExport: () => run(async () => {
     const now = new Date();
     return give(`iron-budget-${toDate(now)}.json`, toBackup(store.data, now, store.changes), async () => {
@@ -1132,9 +1141,9 @@ async function testPush() {
 }
 
 // Отдаёт файл. Если телефон просит новое касание — предлагает его в сообщении
-async function give(name, text, done, second) {
-  const result = await saveFile(window, name, text, second);
-  if (result === 'again') return { text: 'Файл готов.', action: 'Сохранить', run: () => give(name, text, done, true) };
+async function give(name, text, done, second, type) {
+  const result = await saveFile(window, name, text, second, type);
+  if (result === 'again') return { text: 'Файл готов.', action: 'Сохранить', run: () => give(name, text, done, true, type) };
   return result ? done() : null;
 }
 
@@ -1223,6 +1232,7 @@ document.addEventListener('visibilitychange', () => {
   }).catch(() => {}); // повторится при выходе со страницы
 });
 window.addEventListener('online', updateReminders);
+wide.addEventListener('change', refresh);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', dress);
 
 const lockScreen = createLockScreen(window, { box: document.getElementById('lock'), shell, lock, onOpen: render });
