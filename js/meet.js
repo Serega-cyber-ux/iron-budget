@@ -66,6 +66,12 @@ export function introduce(mine, theirs, joining) {
       }
     }
   }
+  // Стартовый набор функций не должен ничего выключить там, где приложением уже пользуются
+  const starts = (side) => Boolean(find(side, 'settings', 'features')?.value.start);
+  const lived = (side) => !starts(side) && (Boolean(find(side, 'settings', 'features')) || ['operations', 'goals', 'payments', 'debts'].some((list) => side.data[list].length));
+  for (const [side, other] of [[a, b], [b, a]]) {
+    if (starts(side) && lived(other)) settle('settings', find(other, 'settings', 'features') ?? { id: 'features', value: { off: [] } });
+  }
   for (const y of b.data.settings) {
     const x = find(a, 'settings', y.id);
     if (!x || same(x, y)) continue;

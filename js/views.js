@@ -81,8 +81,7 @@ function cashBelow(doc, data, today) {
 const lower = (s) => s.toLowerCase();
 
 function change(doc, now, before, id) {
-  if (!now && !before) return null;
-  if (!before) return el(doc, 'small', { id }, 'было 0');
+  if (!before) return null;
   const percent = Math.round(((now - before) / before) * 100);
   const sign = percent > 0 ? '↑ ' : percent < 0 ? '↓ ' : '';
   return el(doc, 'small', { id }, `${sign}${Math.abs(percent)}% · было ${formatMoney(before)}`);
@@ -105,6 +104,10 @@ function moneyMore(doc, data, rest) {
     el(doc, 'summary', {}, [rest && 'Ещё счета', invested && 'Вложения', !warning && rate && 'Курс'].filter(Boolean).join(', ').replace(/, (.)/g, (_, c) => `, ${c.toLowerCase()}`)), inside) : null];
 }
 
+// Карточка, которую можно свернуть: устройство это помнит
+const foldable = (doc, { folded }, { onFold }, title, ...children) => el(doc, 'section', { class: 'card' },
+  el(doc, 'details', { class: 'filters', ...(folded ? {} : { open: '' }), toggle: (e) => onFold(!e.target.open) }, el(doc, 'summary', {}, el(doc, 'h2', {}, title)), ...children));
+
 function overview(doc, state, actions, section) {
   const none = nothing(doc, state, section);
   if (none) return [quickBar(doc, state, actions), templatesCard(doc, state, actions), dueCard(doc, state, actions), none];
@@ -125,7 +128,7 @@ function overview(doc, state, actions, section) {
       const percent = Math.round((r.total / total) * 100);
       return el(doc, 'li', {}, el(doc, 'a', { class: 'row', href: '#operations', click: () => actions.onFilter({ type, categoryId: r.category.id }) },
         beside(doc, tile(doc, r.category), scale(doc, r.category.name, formatMoney(r.total), r.total / total,
-          `${percent || '< 1'}% · было ${formatMoney(before.get(r.category.id) ?? 0)}`))));
+          [`${percent || '< 1'}%`, before.has(r.category.id) && `было ${formatMoney(before.get(r.category.id))}`].filter(Boolean).join(' · ')))));
     };
     return rows.length ? card(doc, title, el(doc, 'ul', { class: 'list', id: `top-${type}s` }, rows.slice(0, top).map(line)),
       rows.length > top ? el(doc, 'details', { class: 'filters' }, el(doc, 'summary', {}, `Ещё категорий: ${rows.length - top}`),
@@ -144,7 +147,7 @@ function overview(doc, state, actions, section) {
       el(doc, 'div', { class: 'tiles' },
         el(doc, 'section', { class: 'card' }, uiTile(doc, 'down'), el(doc, 'h2', {}, 'Доход'), tileSum(doc, 'income', now.income), change(doc, thisTime.income, lastTime.income, 'income-change')),
         el(doc, 'section', { class: 'card' }, uiTile(doc, 'up'), el(doc, 'h2', {}, 'Расход'), tileSum(doc, 'expense', now.expense), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
-      el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`),
+      lastTime.income || lastTime.expense ? el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`) : null,
       restFacts(doc, data, month),
       isOn(data, 'year') ? linkButton(doc, 'Статистика за год', '#year', 'plain') : null,
     ],
@@ -158,7 +161,7 @@ function overview(doc, state, actions, section) {
     expenses: () => list('Расходы по категориям', 'expense', now.expense, 3),
     incomes: () => list('Доходы по источникам', 'income', now.income),
     top: () => (facts.top.length ? card(doc, 'Крупные траты', el(doc, 'ul', { class: 'list' }, facts.top.map(operationRow(doc, data, true)))) : null),
-    facts: () => card(doc, 'Итоги месяца', el(doc, 'dl', { class: 'facts' },
+    facts: () => foldable(doc, state, actions, 'Итоги месяца', el(doc, 'dl', { class: 'facts' },
       fact(doc, 'Остаток на начало', formatMoney(facts.start)),
       fact(doc, 'Остаток на конец', formatMoney(facts.end)),
       investedIn(data, ops) ? fact(doc, 'Вложено за месяц', formatMoney(investedIn(data, ops)), 'month-invested') : null,
