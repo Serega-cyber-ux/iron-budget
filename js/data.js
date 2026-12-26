@@ -10,7 +10,7 @@
 //   settings:   [{ id, value }],  см. settings.js
 // }
 // У счёта и категории могут быть icon (номер из icons.js) и color; без них значок подбирается по названию.
-// every — 'week' | 'month' | 'year'; next — следующий срок; day — число месяца;
+// every — 'once' | 'week' | 'month' | 'year'; once — разовая трата, после записи уходит из списка; next — следующий срок; day — число месяца;
 // direction — 'owe' (я должен) | 'owed' (мне должны); date у цели и долга может быть null.
 // type — 'expense' | 'income' | 'transfer'; amount — в валюте операции;
 // у перевода нет categoryId, у дохода и расхода — toAccountId (там null).
@@ -18,6 +18,7 @@
 // Счёт в валюте: остаток в этой валюте, и операции по нему — тоже в ней.
 // По гривневому счёту операция может быть в валюте, тогда со счёта уходит base.
 // toAmount — только у перевода на счёт в другой валюте: сколько пришло в его валюте.
+// plan: true у операции — записана из платежа, поэтому в сумму на день уже была заложена.
 // currency у цели, платежа и долга может не быть, тогда это гривна;
 // цель, привязанная к счёту, считается в валюте счёта.
 // kind: 'invest' у счёта — вложения; gain — насколько они подорожали. intoId у категории —
@@ -31,10 +32,10 @@ import { CURRENCIES } from './money.js';
 import { isDate } from './dates.js';
 import { isSetting } from './settings.js';
 
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 const FIRST_LISTS = ['accounts', 'categories', 'operations'];
 export const LISTS = [...FIRST_LISTS, 'goals', 'payments', 'debts', 'settings'];
-export const PERIODS = { week: 'каждую неделю', month: 'каждый месяц', year: 'каждый год' };
+export const PERIODS = { once: 'один раз', week: 'каждую неделю', month: 'каждый месяц', year: 'каждый год' };
 const MIGRATIONS = {
   // 2: переводы между счетами, начальный остаток, скрытые счета и категории
   1: (data) => {
@@ -53,7 +54,12 @@ const MIGRATIONS = {
     validateLists(data, ['accounts']);
     return { ...data, settings: [], accounts: data.accounts.map((a) => (a?.currency === 'UAH' ? a : { ...a, currency: 'UAH' })) };
   },
+  // 5: разовые платежи; прежние записи не меняются
+  4: (data) => data,
 };
+// Пятый формат нужен только разовым платежам. Без них пишем прежний: копию откроет
+// и старая версия, а записи на сервере не придётся отправлять заново
+export const schemaOf = (payments) => (payments.some((p) => p.every === 'once') ? SCHEMA : 4);
 const TYPES = ['expense', 'income'];
 
 const DEFAULT_EXPENSES = ['Еда', 'Транспорт', 'Дом', 'Связь', 'Здоровье', 'Одежда', 'Учёба', 'Спорт', 'Развлечения', 'Подписки', 'Подарки', 'Другое'];
@@ -173,7 +179,7 @@ export function upgrade(schema, data) {
 }
 
 export function toBackup(data, now, changes = {}) {
-  return JSON.stringify({ app: 'iron-budget', kind: 'backup', schema: SCHEMA, savedAt: now.toISOString(), data, changes }, null, 1);
+  return JSON.stringify({ app: 'iron-budget', kind: 'backup', schema: schemaOf(data.payments), savedAt: now.toISOString(), data, changes }, null, 1);
 }
 
 export const fromBackup = (text) => readBackup(text).data;

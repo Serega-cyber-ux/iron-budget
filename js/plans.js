@@ -1,10 +1,11 @@
 // Цели, регулярные платежи и долги: расчёты и проверка форм.
 import { addDays, dayOf, isDate, nextDate } from './dates.js';
 import { CURRENCIES, moneyInput, parseMoney, toBase } from './money.js';
-import { accountBalances, rateOf } from './stats.js';
+import { accountBalances, isInvest, rateOf } from './stats.js';
 import { intoInvest } from './invest.js';
 import { DataError, fits } from './data.js';
-import { accountChoices, accountOf, currencyOf, need, positive, put } from './edit.js';
+import { accountChoices, accountOf, currencyOf, need, positive, put, remove } from './edit.js';
+import { isOn } from './features.js';
 
 const SOON = 7; // за сколько дней показывать платёж заранее
 
@@ -79,21 +80,41 @@ export function addToGoal(goal, amount) {
   return { ...goal, saved: goal.saved + amount };
 }
 
-// --- Регулярные платежи ---
+// --- Платежи: разовые и регулярные ---
 
-const active = (data) => data.payments.filter((p) => !p.archived).sort((a, b) => (a.next < b.next ? -1 : 1));
+// Все сроки платежа по день end включительно; у разового он один
+export function terms(p, end) {
+  const dates = [];
+  for (let date = p.next; date <= end; date = nextDate(date, p.every, p.day)) {
+    dates.push(date);
+    if (p.every === 'once') break;
+  }
+  return dates;
+}
+
+// Что по плану до дня end: просроченное тоже ждёт записи. base: null — нет курса валюты
+export function planned(data, end) {
+  if (!isOn(data, 'payments')) return [];
+  return data.payments.filter((p) => !p.archived && !isInvest(accountOf(data, p.accountId))).flatMap((payment) => {
+    const currency = currencyOf(payment);
+    const base = currency === 'UAH' || rateOf(data, currency) ? baseOf(data, payment.amount, currency) : null;
+    return terms(payment, end).map((date) => ({ payment, date, base }));
+  }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+export const active = (data) => data.payments.filter((p) => !p.archived).sort((a, b) => (a.next < b.next ? -1 : 1));
 export const duePayments = (data, today) => active(data).filter((p) => p.next <= today);
 export const soonPayments = (data, today) => active(data).filter((p) => p.next > today && p.next <= addDays(today, SOON));
 
-export const paymentDraft = (data, payment, today) => ({
+export const paymentDraft = (data, payment, today, every = 'month') => ({
   type: payment?.type ?? 'expense',
   name: payment?.name ?? '',
   amount: payment ? moneyInput(payment.amount) : '',
   accountId: payment?.accountId ?? accountChoices(data)[0]?.id ?? '',
   categoryId: payment?.categoryId ?? '',
   currency: payment ? currencyOf(payment) : accountChoices(data)[0]?.currency ?? 'UAH',
-  every: payment?.every ?? 'month',
-  next: payment?.next ?? today,
+  every: payment?.every ?? every,
+  next: payment?.next ?? (every === 'once' ? '' : today),
 });
 
 export function buildPayment(data, draft, original, id) {
@@ -118,9 +139,8 @@ export function buildPayment(data, draft, original, id) {
   };
 }
 
-const forward = (p) => ({ ...p, next: nextDate(p.next, p.every, p.day) });
-
-export const skipPayment = (p) => put('payments', forward(p));
+// Разовый платёж после записи не нужен, регулярный ждёт следующего срока
+export const skipPayment = (p) => (p.every === 'once' ? remove('payments', p.id) : put('payments', { ...p, next: nextDate(p.next, p.every, p.day) }));
 
 // Операция — на день срока, а если платят заранее — на сегодня
 export function recordPayment(p, today, id, data) {
@@ -136,8 +156,9 @@ export function recordPayment(p, today, id, data) {
     toAccountId: null,
     categoryId: p.categoryId,
     note: p.name,
+    plan: true,
   });
-  return { operation, edit: (current) => put('payments', forward(p))(put('operations', operation)(current)) };
+  return { operation, edit: (current) => skipPayment(p)(put('operations', operation)(current)) };
 }
 
 // --- Долги ---

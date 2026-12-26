@@ -33,7 +33,7 @@ test('платёж: напоминание в «Обзоре», запись о�
   const { page } = await open(t);
   await load(page, sample());
   await tab(page, 'goals');
-  await go(page, 'Добавить платёж');
+  await go(page, 'Добавить регулярный платёж');
   await page.locator('#name').fill('Подписка');
   await page.locator('#amount').fill('26,55');
   await page.getByRole('radio', { name: 'Другое' }).check();

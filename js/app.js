@@ -131,7 +131,7 @@ const DRAFTS = {
   start: () => startDraft(store.data),
   limits: () => limitsDraft(store.data),
   goal: (id) => goalDraft(find('goals', id)),
-  payment: (id) => paymentDraft(shown(), find('payments', id), today()),
+  payment: (id) => paymentDraft(shown(), find('payments', id), today(), id === 'new-once' ? 'once' : undefined),
   debt: (id) => debtDraft(find('debts', id), today()),
   account: (id) => ({ ...accountDraft(store.data.accounts.find((a) => a.id === id)), ...(id === 'new-invest' ? { kind: 'invest' } : {}) }),
   check: () => checkDraft(shown()),
@@ -463,6 +463,8 @@ function openAdd(draft) {
 }
 
 // Строка понята полностью: записываем сразу и остаёмся на месте, начатая форма не теряется
+const editButton = (o) => ({ more: 'Изменить', onMore: () => { location.hash = `edit/${o.id}`; } });
+
 async function saveQuick(draft) {
   const o = buildOperation(store.data, draft, null, newId());
   const name = (list, id) => find(list, id).name;
@@ -473,8 +475,7 @@ async function saveQuick(draft) {
   view.filter = noFilter();
   return {
     ...undoable(`Записано: ${formatMoney(o.amount, o.currency)}, ${name('categories', o.categoryId)}, ${name('accounts', o.accountId)}, ${dayLabel(o.date)}${limitNews(o)}`),
-    more: 'Изменить',
-    onMore: () => { location.hash = `edit/${o.id}`; },
+    ...editButton(o),
   };
 }
 
@@ -672,9 +673,10 @@ const actions = {
   onSavePayment: () => save(
     (draft, id) => buildPayment(store.data, draft, find('payments', id), newId()),
     (p) => change(`Платёж «${p.name}» сохранён`, put('payments', p), 'goals')),
-  onRecordPayment: (p) => run(() => {
+  onRecordPayment: (p) => run(async () => {
     const { operation, edit } = recordPayment(p, today(), newId(), store.data);
-    return planChange(`Записано: ${p.name}, ${describe(operation)}`, edit, () => limitNews(operation));
+    const message = await planChange(`Записано: ${p.name}, ${describe(operation)}`, edit, () => limitNews(operation));
+    return { ...message, ...editButton(operation) }; // заплатить могли другую сумму
   }),
   onSkipPayment: (p) => run(() => planChange(`Пропущено: ${p.name}, ${dayLabel(p.next)}`, skipPayment(p))),
   onSaveDebt: () => save(
