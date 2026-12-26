@@ -1,8 +1,8 @@
 import { routeFromHash } from './sections.js';
-import { renderMessage, renderNav } from './shell.js';
+import { PINNED, renderSaveBar, renderMessage, renderNav } from './shell.js';
 import { renderSection } from './views.js';
 import { restart, startOffline } from './offline.js';
-import { screenInfo, startViewportGuard } from './viewport.js';
+import { screenInfo, startKeyboardWatch, startViewportGuard } from './viewport.js';
 import { createStore, idbStorage, KEY } from './store.js';
 import { DataError, readBackup, toBackup } from './data.js';
 import { difference, merge } from './merge.js';
@@ -47,6 +47,7 @@ const UPDATED_KEY = 'iron-budget:updated';
 const content = document.getElementById('content');
 const messageBox = document.getElementById('message');
 const nav = document.getElementById('nav');
+const saveBar = document.getElementById('save-bar');
 const shell = document.getElementById('shell');
 const local = safeLocalStorage();
 const lock = createLock({ local });
@@ -201,7 +202,7 @@ function render() {
   const sections = sectionsOf(store.data);
   const page = sections.find((s) => s.id === r.page.id) ?? r.page;
   renderNav(document, nav, r.tab, visible(sections, setting(store.data, 'nav')));
-  renderMessage(document, messageBox, view.message, () => run(view.message.run));
+  renderMessage(document, messageBox, view.message, () => run(view.message.run), () => view.message.onMore());
   renderSection(document, content, page, {
     ...view,
     enter: entrance(r),
@@ -223,6 +224,7 @@ function render() {
     item: r.item,
     draft: draftOf(r),
   }, actions);
+  renderSaveBar(document, saveBar, Boolean(document.getElementById(PINNED)));
   highlight();
   liveRates();
   document.title = `${page.title} — Iron Budget`;
@@ -232,8 +234,21 @@ function toTop() {
   content.scrollTop = 0;
   const r = route();
   // После быстрого ввода сумма уже есть: клавиатура закрыла бы форму, которую нужно проверить
-  const target = r.page.id === 'add' && !((draftOf(r).from || draftOf(r).hint) && draftOf(r).amount) ? document.getElementById('amount') : content;
+  const draft = r.page.id === 'add' ? draftOf(r) : null;
+  const ready = draft && (draft.from || draft.hint) && draft.amount;
+  const empty = draft && (!ready ? 'amount' : draft.currency !== 'UAH' && !draft.base ? 'base' : '');
+  const target = (empty && document.getElementById(empty)) || content;
   target.focus({ preventScroll: true });
+}
+
+// Ошибка могла остаться за краем экрана: показываем её вместе с полем
+function showProblem() {
+  const r = route();
+  const at = document.getElementById(PINNED) && draftOf(r)?.error && draftOf(r).errorAt;
+  if (!at) return;
+  const field = document.getElementById(at);
+  if (field?.matches('input[type="text"]')) field.focus({ preventScroll: true });
+  document.getElementById(`${at}-error`)?.scrollIntoView({ block: 'center' });
 }
 
 // Переход со страницы ввода: «назад» в неё уже не вернёт
@@ -258,6 +273,7 @@ async function run(action) {
   }
   render();
   if (location.hash !== before) toTop();
+  else showProblem();
   if (store.data !== data) {
     trusted = true;
     updateReminders();
@@ -320,10 +336,10 @@ function save(build, commit, part) {
     try {
       if (gone(r)) throw new FormError('Эту запись уже удалили в другой вкладке или на другом устройстве.');
       item = build(draft, r.item);
-      draft.error = '';
+      Object.assign(draft, { error: '', errorAt: '' });
     } catch (e) {
       if (!(e instanceof FormError)) throw e;
-      draft.error = e.message;
+      Object.assign(draft, { error: e.message, errorAt: e.at });
       return null;
     }
     return commit(item, r);
@@ -432,6 +448,22 @@ function openAdd(draft) {
   toTop();
 }
 
+// Строка понята полностью: записываем сразу и остаёмся на месте, начатая форма не теряется
+async function saveQuick(draft) {
+  const o = buildOperation(store.data, draft, null, newId());
+  const name = (list, id) => find(list, id).name;
+  await store.change(`Добавлено: ${describe(o)}`, put('operations', o));
+  askToKeep();
+  lastSaved = o.id;
+  view.quick = { text: '', error: '' };
+  view.filter = noFilter();
+  return {
+    ...undoable(`Записано: ${formatMoney(o.amount, o.currency)}, ${name('categories', o.categoryId)}, ${name('accounts', o.accountId)}, ${dayLabel(o.date)}${limitNews(o)}`),
+    more: 'Изменить',
+    onMore: () => { location.hash = `edit/${o.id}`; },
+  };
+}
+
 const newId = () => crypto.randomUUID();
 const find = (list, id) => store.data[list].find((x) => x.id === id);
 
@@ -467,7 +499,8 @@ const actions = {
       return;
     }
     autofill(store.data, draft);
-    openAdd(draft);
+    if (draft.sure && (draft.currency === 'UAH' || draft.base)) run(() => saveQuick(draft));
+    else openAdd(draft);
   },
   onStartDraw(focusId) {
     render();
@@ -1186,6 +1219,7 @@ if (lock.on) {
 }
 render();
 startViewportGuard(window);
+startKeyboardWatch(window);
 setInterval(() => { newDay(); askBank(); askRates(); syncCloud(); }, 5000);
 askBank();
 askRates();

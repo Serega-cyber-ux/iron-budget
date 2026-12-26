@@ -1,10 +1,11 @@
 import { rateNote } from './rates.js';
-import { el, icon } from './shell.js';
+import { PINNED, el, icon } from './shell.js';
 import { link } from './sections.js';
 import { checkCategories, leftNow } from './check.js';
 import { button, card, fact, linkButton, text, tile } from './ui.js';
 import { COLORS, ICONS } from './icons.js';
 import {
+  noRate,
   accountChoices, accountOf, arrivesIn, autofill, categoryChoices, currencyFixed, limitCategories, plansWith, usedBy, usesCurrency,
 } from './edit.js';
 import { dateWords } from './dates.js';
@@ -90,6 +91,12 @@ export const withTiles = (doc, list) => list.map((x) => [x.id, x.name, tile(doc,
 export const pairs = (list) => list.map((x) => [x.id, x.name]);
 
 // Строка быстрого ввода: заполняет форму, сама ничего не записывает
+// Форма, у которой «Сохранить» закреплена под прокруткой (см. renderSaveBar)
+const pinnedForm = (doc, draft, onSave, back, ...children) => el(doc, 'form', { class: 'card', id: PINNED, novalidate: '', submit: (e) => { e.preventDefault(); onSave(); } },
+  ...children,
+  draft.error && !draft.errorAt ? el(doc, 'p', { class: 'error', role: 'alert' }, draft.error) : null,
+  linkButton(doc, 'Отмена', `#${back}`, 'plain'));
+
 export function quickBar(doc, { data, quick = { text: '', error: '' } }, actions) {
   if (!isOn(data, 'quick')) return null;
   const line = field(doc, quick, 'text', 'Быстрый ввод', { id: 'quick', enterkeyhint: 'go', maxlength: '200', placeholder: 'Например, такси 240 вчера' });
@@ -120,20 +127,24 @@ export function operationForm(doc, state, actions, page) {
   };
   const byHand = (name, flag) => () => { draft[flag] = !draft[name].trim(); recount(); };
   const money = { inputmode: 'decimal', placeholder: '0', class: 'money' };
+  // Ошибка — сразу под своим полем
+  const at = (name, box) => (box && draft.error && draft.errorAt === name ? [box, el(doc, 'p', { class: 'error at', id: `${name}-error`, role: 'alert' }, draft.error)] : box || null);
+  const rateless = foreign && !draft.base && !rateOf(data, draft.currency) && draft.errorAt !== 'base';
   return [
     original ? null : quickBar(doc, state, actions),
-    form(doc, draft, actions.onSaveOperation, page.back ?? 'operations',
+    pinnedForm(doc, draft, actions.onSaveOperation, page.back ?? 'operations',
       draft.hint || draft.from ? el(doc, 'p', { class: 'hint', id: 'quick-hint', role: 'status' }, draft.hint ?? quickHint(draft)) : null,
       chips(doc, draft, 'type', 'Вид', TYPES, actions.onDraftType, 'segments'),
-      field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money, recount),
+      at('amount', field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money, recount)),
       transfer && !original ? null : currencyChips(doc, data, draft, actions, account),
-      foreign ? field(doc, draft, 'base', transfer && !toForeign ? 'Придёт на счёт, ₴' : 'Сумма в гривне для отчётов, ₴', { inputmode: 'decimal', placeholder: '0' }, byHand('base', 'baseAuto')) : null,
-      arrives ? field(doc, draft, 'toAmount', `Придёт на счёт, ${CURRENCIES[arrives]}`, { inputmode: 'decimal', placeholder: '0' }, byHand('toAmount', 'toAuto')) : null,
-      transfer ? null : chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, categoryChoices(data, draft.type, original?.categoryId))),
+      at('base', foreign && field(doc, draft, 'base', transfer && !toForeign ? 'Придёт на счёт, ₴' : 'Сумма в гривне для отчётов, ₴', { inputmode: 'decimal', placeholder: '0' }, byHand('base', 'baseAuto'))),
+      rateless ? el(doc, 'p', { class: 'hint at', id: 'base-note' }, noRate(draft.currency)) : null,
+      at('toAmount', arrives && field(doc, draft, 'toAmount', `Придёт на счёт, ${CURRENCIES[arrives]}`, { inputmode: 'decimal', placeholder: '0' }, byHand('toAmount', 'toAuto'))),
+      at('categoryId', !transfer && chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, categoryChoices(data, draft.type, original?.categoryId)))),
       transfer ? null : invested.map((c) => el(doc, 'p', { class: 'hint' }, `«${c.name}» запишется переводом на «${accountOf(data, c.intoId).name}», а не тратой.`)),
-      select(doc, draft, 'accountId', transfer ? 'Со счёта' : 'Счёт', accounts, () => actions.onDraftAccount()),
-      transfer ? select(doc, draft, 'toAccountId', 'На счёт', [['', 'Выберите'], ...targets], () => actions.onDraftChange('toAccountId')) : null,
-      dateField(doc, draft, 'date', 'Дата', state.today),
+      at('accountId', select(doc, draft, 'accountId', transfer ? 'Со счёта' : 'Счёт', accounts, () => actions.onDraftAccount())),
+      at('toAccountId', transfer && select(doc, draft, 'toAccountId', 'На счёт', [['', 'Выберите'], ...targets], () => actions.onDraftChange('toAccountId'))),
+      at('date', dateField(doc, draft, 'date', 'Дата', state.today)),
       field(doc, draft, 'note', 'Комментарий', { enterkeyhint: 'done' })),
     original ? card(doc, null,
       button(doc, 'Повторить сегодня', () => actions.onRepeat(original), 'plain'),

@@ -30,6 +30,7 @@ for (const [width, height] of SIZES) {
           sideways: content.scrollWidth - content.clientWidth,
           content: box(content),
           nav: box(document.getElementById('nav')),
+          bar: document.querySelector('#save-bar button') ? box(document.getElementById('save-bar')) : null, // «Сохранить» между содержимым и панелью
           navPosition: getComputedStyle(document.getElementById('nav')).position,
           last: box(last),
           links: [...document.querySelectorAll('#nav a')].map((a) => ({ ...box(a), clipped: a.scrollWidth > a.clientWidth })),
@@ -42,7 +43,8 @@ for (const [width, height] of SIZES) {
       assert.ok(m.last.b <= m.content.b, 'конец содержимого виден');
       if (width < 640) {
         assert.equal(m.nav.b, height);
-        assert.equal(m.content.b, m.nav.t, 'панель не перекрывает содержимое');
+        assert.equal(m.content.b, m.bar ? m.bar.t : m.nav.t, 'низ не перекрывает содержимое');
+        if (m.bar) assert.equal(m.bar.b, m.nav.t, 'кнопка не перекрывает панель');
       } else {
         assert.equal(m.nav.l, 0);
         assert.equal(m.content.l, m.nav.r, 'панель не перекрывает содержимое');

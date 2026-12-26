@@ -44,8 +44,15 @@ export function renderNav(doc, nav, activeId, sections = SECTIONS) {
   }));
 }
 
+// Кнопка формы — отдельная строка под прокруткой: всегда видна и поля не закрывает
+export const PINNED = 'operation-form';
+export function renderSaveBar(doc, box, shown) {
+  box.replaceChildren(...(shown ? [el(doc, 'button', { class: 'button', type: 'submit', form: PINNED }, 'Сохранить')] : []));
+  if (shown) box.removeAttribute('hidden'); else box.setAttribute('hidden', '');
+}
+
 // Сообщение — отдельная строка над панелью, содержимое не перекрывает
-export function renderMessage(doc, box, message, onAction) {
+export function renderMessage(doc, box, message, onAction, onMore) {
   if (!message) {
     box.replaceChildren();
     box.setAttribute('hidden', '');
@@ -53,5 +60,6 @@ export function renderMessage(doc, box, message, onAction) {
   }
   box.removeAttribute('hidden');
   box.replaceChildren(el(doc, 'span', {}, message.text),
-    ...(message.action ? [el(doc, 'button', { type: 'button', click: onAction }, message.action)] : []));
+    ...(message.action ? [el(doc, 'div', {}, el(doc, 'button', { type: 'button', click: onAction }, message.action),
+      message.more ? el(doc, 'button', { type: 'button', click: onMore }, message.more) : null)] : []));
 }
