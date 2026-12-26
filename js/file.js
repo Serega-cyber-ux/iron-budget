@@ -2,8 +2,8 @@
 // («Сохранить в Файлы»), на компьютере — обычное скачивание.
 // Возвращает true, false (человек передумал) или 'again': пока файл готовился,
 // телефон забыл о касании, и нужно нажать ещё раз.
-export async function saveFile(win, name, text, second = false) {
-  const file = new win.File([text], name, { type: 'application/json' });
+export async function saveFile(win, name, text, second = false, type = 'application/json') {
+  const file = new win.File([text], name, { type });
   const nav = win.navigator;
   if (win.matchMedia('(pointer: coarse)').matches && nav.canShare?.({ files: [file] })) {
     try {

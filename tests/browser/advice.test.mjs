@@ -36,7 +36,7 @@ test('подписка предлагается, добавляется одни
 });
 
 test('наличные в минусе: сверка из «Обзора» поправляет остаток, прогноз на месте, график не сплющен', async (t) => {
-  const { page, errors } = await open(t);
+  const { page, errors } = await open(t, { viewport: { width: 430, height: 932 } });
   await load(page, data());
   await tab(page, 'overview');
   const year = await page.getByRole('link', { name: 'Статистика за год' }).boundingBox();
