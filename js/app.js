@@ -1,3 +1,5 @@
+import { calm, pauseDates, sawPause } from './pause.js';
+import { closeWeek } from './week.js';
 import { routeFromHash } from './sections.js';
 import { PINNED, renderSaveBar, renderMessage, renderNav } from './shell.js';
 import { renderSection } from './views.js';
@@ -32,7 +34,7 @@ import {
 import { buildInvest, investDraft, pickCategory, putWorth } from './invest.js';
 import { dayLabel, monthOf, toDate } from './dates.js';
 import { formatMoney, moneyInput } from './money.js';
-import { balance, inMonth, limits, noFilter } from './stats.js';
+import { isInvest, balance, inMonth, limits, noFilter } from './stats.js';
 import {
   addToGoal, buildDebt, buildGoal, buildPayment, buildRepay, debtDraft, goalDraft, repayOperation, paymentDraft, recordPayment, skipPayment,
 } from './plans.js';
@@ -488,6 +490,23 @@ const actions = {
     view.month = month;
     render();
   },
+
+  // Перерыв в записях: после любого ответа карточка больше не появляется
+  onPauseAdd: (pause) => run(async () => {
+    await store.quiet(sawPause(today()));
+    openAdd({ ...operationDraft(shown(), null, today()), date: pause.from, hint: `Дни без записей: ${pauseDates(pause)}. Проверьте дату.` });
+    return null;
+  }),
+  onPauseCheck: () => run(async () => {
+    await store.quiet(sawPause(today()));
+    const list = accountChoices(shown()).filter((a) => !isInvest(a));
+    const used = list.find((a) => a.id === store.data.operations.at(-1)?.accountId) ?? list[0];
+    location.hash = used ? `check/${encodeURIComponent(used.id)}` : 'accounts';
+    return null;
+  }),
+  onPauseCalm: (pause) => run(() => planChange(`${pauseDates(pause)}: трат не было`, calm(pause, today()))),
+  onPauseHide: () => run(() => planChange('Вопрос о перерыве скрыт', sawPause(today()))),
+  onWeekClose: () => run(() => planChange('Итог недели закрыт', closeWeek(today()))),
 
   // Разбирает строку и открывает заполненную форму
   onQuick() {

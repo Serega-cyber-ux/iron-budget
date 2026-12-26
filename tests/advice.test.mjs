@@ -33,8 +33,8 @@ test('прогноз: остаток минус платежи до конца �
 });
 
 test('прогноза нет, пока записей меньше недели; платёж в валюте без курса не ломает его', () => {
-  assert.equal(forecast(make([op('expense', '2026-12-18', 100, 'food')]), TODAY), null);
-  assert.equal(forecast(make([]), TODAY), null);
+  assert.equal(forecast(make([op('expense', '2026-12-18', 100, 'food')]), TODAY).left, undefined);
+  assert.equal(forecast(make([]), TODAY).left, undefined);
   const data = make(daily, { payments: [pay({ currency: 'USD', amount: 1000 })] });
   assert.deepEqual([forecast(data, TODAY).skipped, forecast(data, TODAY).expense], [true, 0]);
   assert.equal(forecast(putSetting('rates', { USD: 400000, EUR: null, at: null })(data), TODAY).expense, 40000);

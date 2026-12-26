@@ -19,6 +19,8 @@ import { allowance, limitState } from './budget.js';
 import { dayChart } from './chart.js';
 import { forecast } from './forecast.js';
 import { link } from './sections.js';
+import { daysWord, pauseDates, pauseNow } from './pause.js';
+import { weekReport } from './week.js';
 import { setting, visible } from './settings.js';
 import { arrangeForm, ratesForm } from './personal-view.js';
 import { lockPage } from './lock-view.js';
@@ -164,6 +166,8 @@ function overview(doc, state, actions, section) {
       fact(doc, 'Операций', String(ops.length)))),
   };
   const notices = [
+    pauseCard(doc, state, actions),
+    weekCard(doc, state, actions),
     state.mono?.ask.length && isOn(data, 'bank') ? card(doc, 'Операции из monobank', text(doc, `Похожи на ваши записи: ${state.mono.ask.length}. Это те же траты?`), linkButton(doc, 'Проверить', '#bank', 'plain')) : null,
     state.backupDue ? card(doc, 'Пора сохранить копию',
       text(doc, 'Прошло больше недели, а новые записи есть только на этом устройстве.'),
@@ -285,9 +289,38 @@ function daily(doc, data, today) {
     a.byMoney ? text(doc, `Денег на счетах${a.saved ? ' без отложенного' : ''} меньше, чем осталось по лимитам, поэтому считаем от остатка.`) : null);
 }
 
+function pauseCard(doc, { data, today }, actions) {
+  const p = pauseNow(data, today);
+  return p && el(doc, 'section', { class: 'card', id: 'pause' }, el(doc, 'h2', {}, `Не было записей ${daysWord(p.days)}`),
+    text(doc, 'Можно дописать, что помните, или просто сверить остаток.'),
+    el(doc, 'div', { class: 'pair' },
+      button(doc, 'Дописать траты', () => actions.onPauseAdd(p)),
+      button(doc, 'Сверить остаток', () => actions.onPauseCheck(), 'plain'),
+      button(doc, 'Трат не было', () => actions.onPauseCalm(p), 'plain'),
+      button(doc, 'Скрыть', () => actions.onPauseHide(), 'plain')));
+}
+
+function weekCard(doc, { data, today }, actions) {
+  const w = isOn(data, 'week') && weekReport(data, today);
+  if (!w) return null;
+  const by = w.before === null ? null : w.spent - w.before;
+  return el(doc, 'section', { class: 'card', id: 'week' }, el(doc, 'h2', {}, `Итог недели, ${pauseDates(w)}`),
+    el(doc, 'p', { class: 'sum' }, formatMoney(w.spent)),
+    by === null ? null : text(doc, by ? `На ${formatMoney(Math.abs(by))} ${by < 0 ? 'меньше' : 'больше'}, чем неделей раньше.` : 'Столько же, сколько неделей раньше.'),
+    w.unknown ? text(doc, `Дней без записей: ${w.unknown}, поэтому сумма может быть неполной.`) : null,
+    el(doc, 'dl', { class: 'facts' }, w.top.map((x) => fact(doc, x.category.name, formatMoney(x.total))),
+      w.perDay === null ? null : fact(doc, 'Можно в день до конца месяца', formatMoney(w.perDay), 'week-next')),
+    button(doc, 'Закрыть итог', actions.onWeekClose, 'plain'));
+}
+
 function forecastCard(doc, data, today) {
   const f = forecast(data, today);
-  if (!f) return null;
+  const unknown = f.missing?.unknown ?? f.unknown;
+  const skipped = unknown ? text(doc, `Дней без записей: ${unknown}. Пока неизвестно, были ли в них траты, прогноз их не учитывает.`) : null;
+  if (f.missing) {
+    return el(doc, 'section', { class: 'card', id: 'forecast' }, el(doc, 'h2', {}, 'Прогноз на конец месяца'),
+      text(doc, `Чтобы понять, сколько вы обычно тратите, нужно хотя бы ${daysWord(f.missing.need)} с записями за последний месяц. Сейчас таких дней: ${f.missing.known}.`), skipped);
+  }
   const row = (name, value) => (value ? fact(doc, name, formatMoney(value, 'UAH', { plus: true })) : null);
   return el(doc, 'section', { class: 'card', id: 'forecast' }, el(doc, 'h2', {}, `Прогноз на ${shortDay(f.end)}`),
     el(doc, 'p', { class: 'sum' }, formatMoney(f.left)),
@@ -296,6 +329,7 @@ function forecastCard(doc, data, today) {
       row('Записано на будущее', f.future), row('Доходы по плану', f.income), row('Платежи по плану', -f.expense),
       row(`Обычные траты, дней: ${f.days}`, -f.usual)),
     text(doc, `Обычно уходит ${formatMoney(f.perDay)} в день, без крупных покупок. Доход учтён, только если он записан заранее или есть в регулярных платежах.`),
+    skipped,
     f.skipped ? text(doc, '⚠ Платежи в валюте без курса не учтены.') : null);
 }
 

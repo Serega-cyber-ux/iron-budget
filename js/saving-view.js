@@ -222,6 +222,7 @@ export function quietCard(doc, { data, today }) {
     facts(doc, fact(doc, 'В этом месяце', String(s.count), 'quiet-count'),
       s.before === null ? null : fact(doc, 'В прошлом месяце', String(s.before)),
       fact(doc, 'Подряд сейчас', String(s.streak), 'quiet-streak')),
+    s.unknown ? text(doc, `Дней без записей: ${s.unknown}. Были ли в них траты, неизвестно, поэтому они не считаются.`) : null,
     s.today ? text(doc, 'Сегодня трат пока нет.') : null);
 }
 
