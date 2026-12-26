@@ -61,6 +61,7 @@ const PAGES = [
   { id: 'order-plans', title: 'Карточки раздела', parent: 'goals', back: 'goals', arrange: 'plans' },
   { id: 'accounts', title: 'Счета', parent: 'more', back: 'more' },
   { id: 'account', title: 'Счёт', parent: 'more', back: 'accounts' },
+  { id: 'check', title: 'Сверить остаток', parent: 'more', back: 'accounts' },
   { id: 'order-accounts', title: 'Порядок счетов', parent: 'more', back: 'accounts', arrange: 'accounts' },
   { id: 'categories', title: 'Категории', parent: 'more', back: 'more' },
   { id: 'category', title: 'Категория', parent: 'more', back: 'categories' },

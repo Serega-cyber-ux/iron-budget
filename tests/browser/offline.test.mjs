@@ -15,8 +15,10 @@ function network() {
   const net = {
     hang: () => false,
     next: false,
+    asked: 0, // когда приложение последний раз обращалось к серверу
     stale: false, // release.json уже новый, а version.js ещё старый
     async intercept(path) {
+      net.asked = Date.now();
       if (net.hang(path)) return true;
       if (!net.next) return undefined;
       const version = (await read('js/version.js')).replace(VERSION, NEXT);
@@ -41,13 +43,11 @@ async function timedReload(page) {
   return performance.now() - start;
 }
 
-// Идущая проверка обновления закончилась: иначе новая версия выйдет посреди неё и подождёт следующей.
-// На «check» приходят два ответа, второй — после проверки
-const checked = (page) => page.evaluate(() => new Promise((resolve) => {
-  let answers = 0;
-  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'release' && (answers += 1) === 2) resolve(); });
-  navigator.serviceWorker.ready.then((reg) => reg.active.postMessage({ type: 'check' }));
-}));
+// Приложение при запуске само проверяет обновления. Ждём, пока сервер секунду не спрашивали:
+// иначе новая версия выйдет посреди проверки и подождёт следующей
+async function checked(net) {
+  while (Date.now() - net.asked < 1000) await new Promise((r) => { setTimeout(r, 100); });
+}
 
 async function installed(t) {
   const net = network();
@@ -79,7 +79,7 @@ test('сеть зависла: сохранённая копия открыва�
 
 test('при хорошей сети новая версия открывается сразу', async (t) => {
   const { page, net } = await installed(t);
-  await checked(page);
+  await checked(net);
   net.next = true;
   await timedReload(page);
   assert.equal(await shown(page), NEXT);
@@ -132,12 +132,14 @@ test('нажали «Обновить», а сеть зависла: новая 
   await button.waitFor();
   assert.ok(await page.locator('#download').isHidden());
   net.hang = () => true;
+  // Экран «Обновляем…» может смениться быстрее, чем его застанет проверка, поэтому запоминаем сам показ
+  await page.evaluate(() => new MutationObserver(([m]) => sessionStorage.setItem('seen', String(!m.target.hidden))).observe(document.getElementById('updating'), { attributes: true, attributeFilter: ['hidden'] }));
   const start = performance.now();
   await button.click();
-  await page.locator('#updating').waitFor();
   await page.locator('#version', { hasText: NEXT }).waitFor();
   assert.ok(performance.now() - start < 2500, `${Math.round(performance.now() - start)} мс`);
   await page.locator('#message', { hasText: `обновлено до версии ${NEXT}` }).waitFor();
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('seen')), 'true');
 });
 
 test('кэш других приложений на том же адресе не трогаем, свои старые версии убираем', async (t) => {
@@ -215,7 +217,7 @@ test('у файлов каждой версии свой адрес, прежн�
   await timedReload(page);
   const [first, ...rest] = await from();
   assert.ok(first.startsWith(`${VERSION}-`) && !rest.length, first);
-  await checked(page);
+  await checked(net);
   net.next = true;
   await timedReload(page);
   assert.deepEqual(await from(), [`${NEXT}-test`]);

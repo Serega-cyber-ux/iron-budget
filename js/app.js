@@ -36,6 +36,7 @@ import { balance, inMonth, limits, noFilter } from './stats.js';
 import {
   addToGoal, buildDebt, buildGoal, buildPayment, buildRepay, debtDraft, goalDraft, repayOperation, paymentDraft, recordPayment, skipPayment,
 } from './plans.js';
+import { buildCheck, checkDraft } from './check.js';
 import { averages, limitState, suggestLimit } from './budget.js';
 import {
   FormError, accountChoices, accountDraft, accountOf, autofill, buildAccount, buildAccountRate, buildCategory, buildLimits, buildOperation,
@@ -121,6 +122,7 @@ const DRAFTS = {
   payment: (id) => paymentDraft(shown(), find('payments', id), today()),
   debt: (id) => debtDraft(find('debts', id), today()),
   account: (id) => ({ ...accountDraft(store.data.accounts.find((a) => a.id === id)), ...(id === 'new-invest' ? { kind: 'invest' } : {}) }),
+  check: () => checkDraft(shown()),
   category: (id) => categoryDraft(store.data.categories.find((c) => c.id === id), id === 'new-income' ? 'income' : 'expense'),
   saving: () => saveDraft(store.data, today()),
   put: () => putDraft(store.data, today()),
@@ -306,7 +308,7 @@ async function change(label, edit, page, more = () => '') {
 
 // Проверяет форму; ошибку показывает рядом с кнопкой, введённое остаётся
 // part — вторая форма на той же странице (возврат долга, взнос на цель)
-const HOME = { edit: 'operations', account: 'accounts', category: 'categories', goal: 'goals', payment: 'payments', debt: 'debts', template: 'settings', wish: 'settings' };
+const HOME = { edit: 'operations', account: 'accounts', check: 'accounts', category: 'categories', goal: 'goals', payment: 'payments', debt: 'debts', template: 'settings', wish: 'settings' };
 // Открытую запись успели удалить: сохранение не должно её воскресить
 const gone = ({ page, item }) => Boolean(HOME[page.id] && item) && !/^(new(-|$)|like-|from-)/.test(item) && !find(HOME[page.id], item);
 
@@ -619,6 +621,11 @@ const actions = {
     return change(`Удалён возврат: ${debt.name}, ${formatMoney(part.amount, debt.currency)}`,
       (data) => (operation ? remove('operations', operation.id)(without(data)) : without(data)), 'goals');
   }),
+  onAddRegular: (x) => run(() => planChange(`Платёж «${x.payment.name}» добавлен`, put('payments', { id: newId(), ...x.payment }))),
+  onNotRegular: (x) => run(() => planChange(`«${x.payment.name}» больше не предлагаем`, putSetting('regular', { no: [...setting(store.data, 'regular').no, x.key] }))),
+  onSaveCheck: () => save(
+    (draft, id) => buildCheck(store.data, draft, find('accounts', id), newId(), today()),
+    ({ label, edit }) => (edit ? change(label, edit, 'accounts') : (view.drafts = {}, go('accounts'), { text: label }))),
   onPause: (p) => run(() => change(`Платёж «${p.name}» ${p.archived ? 'снова включён' : 'приостановлен'}`,
     put('payments', { ...p, archived: !p.archived }), 'goals')),
   onSaveSaving: () => save(

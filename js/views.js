@@ -17,6 +17,7 @@ import {
 } from './stats.js';
 import { allowance, limitState } from './budget.js';
 import { dayChart } from './chart.js';
+import { forecast } from './forecast.js';
 import { link } from './sections.js';
 import { setting, visible } from './settings.js';
 import { arrangeForm, ratesForm } from './personal-view.js';
@@ -28,7 +29,8 @@ import { investedIn } from './invest.js';
 import { savedMarks } from './saving.js';
 import { cushionPage, markPage, putPage, restFacts, saveCard, savePage, wishPage } from './saving-view.js';
 import { debtForm, dueCard, goalForm, goalsCard, paymentForm, plans } from './plans-view.js';
-import { accountForm, accountList, categoryForm, categoryList, limitsForm, operationForm, quickBar, select, TYPES } from './forms.js';
+import { leftNow } from './check.js';
+import { accountForm, accountList, checkForm, categoryForm, categoryList, limitsForm, operationForm, quickBar, select, TYPES } from './forms.js';
 
 function monthSwitch(doc, { data, month, today }, { onMonth }) {
   const all = [...new Set([...months(data, today), month])].sort();
@@ -64,6 +66,12 @@ function rateNote(doc, data) {
   return missing.length
     ? [text(doc, `⚠ Не задан курс ${missing.map((c) => CURRENCIES[c]).join(' и ')}, поэтому эти деньги не вошли в остаток.`), linkButton(doc, 'Задать курс', '#rates', 'plain')]
     : text(doc, `Валюта пересчитана по вашему курсу: ${used.map((c) => `1 ${CURRENCIES[c]} = ${rateInput(rateOf(data, c))} ₴`).join(', ')}.`);
+}
+
+// Наличных меньше нуля не бывает: что-то забыли записать
+function cashBelow(doc, data, today) {
+  const cash = data.accounts.find((a) => !a.archived && !isInvest(a) && /налич|кошел|готів|cash/i.test(a.name) && leftNow(data, a.id, today) < 0);
+  return cash ? [text(doc, `⚠ «${cash.name}» меньше нуля: похоже, какие-то записи пропущены.`), linkButton(doc, 'Сверить остаток', link('check', cash.id), 'plain')] : null;
 }
 
 const lower = (s) => s.toLowerCase();
@@ -110,7 +118,7 @@ function overview(doc, state, actions, section) {
     ? lower(monthLabel(versus.previous))
     : `1–${versus.last} ${shortDay(`${versus.previous}-01`).split(' ')[1]}`;
   const blocks = {
-    balance: () => el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), balanceNow(doc, data, today), accounts(doc, data), investLine(doc, data), rateNote(doc, data)),
+    balance: () => el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), balanceNow(doc, data, today), accounts(doc, data), cashBelow(doc, data, today), investLine(doc, data), rateNote(doc, data)),
     quick: () => quickBar(doc, state, actions),
     templates: () => templatesCard(doc, state, actions),
     due: () => dueCard(doc, state, actions),
@@ -124,6 +132,7 @@ function overview(doc, state, actions, section) {
       isOn(data, 'year') ? linkButton(doc, 'Статистика за год', '#year', 'plain') : null,
     ],
     daily: () => (month === monthOf(today) ? daily(doc, data, today) : null),
+    forecast: () => (month === monthOf(today) ? forecastCard(doc, data, today) : null),
     warnings: () => warnings(doc, data, month),
     save: () => saveCard(doc, state, actions, false),
     goals: () => goalsCard(doc, data, today),
@@ -256,6 +265,20 @@ function daily(doc, data, today) {
     a.byMoney ? text(doc, `Денег на счетах${a.saved ? ' без отложенного' : ''} меньше, чем осталось по лимитам, поэтому считаем от остатка.`) : null);
 }
 
+function forecastCard(doc, data, today) {
+  const f = forecast(data, today);
+  if (!f) return null;
+  const row = (name, value) => (value ? fact(doc, name, formatMoney(value, 'UAH', { plus: true })) : null);
+  return el(doc, 'section', { class: 'card', id: 'forecast' }, el(doc, 'h2', {}, `Прогноз на ${shortDay(f.end)}`),
+    el(doc, 'p', { class: 'sum' }, formatMoney(f.left)),
+    f.left < 0 ? text(doc, '⚠ Если тратить как обычно, денег до конца месяца не хватит.') : null,
+    el(doc, 'dl', { class: 'facts' }, fact(doc, 'Сейчас', formatMoney(f.now)),
+      row('Записано на будущее', f.future), row('Доходы по плану', f.income), row('Платежи по плану', -f.expense),
+      row(`Обычные траты, дней: ${f.days}`, -f.usual)),
+    text(doc, `Обычно уходит ${formatMoney(f.perDay)} в день, без крупных покупок. Доход учтён, только если он записан заранее или есть в регулярных платежах.`),
+    f.skipped ? text(doc, '⚠ Платежи в валюте без курса не учтены.') : null);
+}
+
 function budget(doc, state, actions, section) {
   const { data, month, today } = state;
   const list = limits(data, inMonth(data, month));
@@ -350,7 +373,7 @@ function more(doc, state, actions) {
       fact(doc, 'Версия', VERSION, 'version'),
       fact(doc, 'Работа без интернета', offlineLabel(state.offline), 'offline')),
     text(doc, offlineHint(state.offline))),
-    card(doc, 'Ваши данные', text(doc, `${state.push.on ? 'В интернет уходят время и текст напоминаний — на ваш сервер.' : state.mono?.on || state.cloud?.on ? '' : 'Приложение ничего не отправляет в интернет.'}${state.cloud?.on ? ' Записи синхронизируются через ваш сервер в зашифрованном виде.' : ''}${state.mono?.on ? ' Токен monobank уходит только в банк, чтобы получить операции.' : ''} Копии и файл синхронизации сохраняете вы сами и туда, куда выберете.`)),
+    card(doc, 'Ваши данные', text(doc, `${state.push.on ? 'В интернет уходят время и текст напоминаний — на ваш сервер.' : state.mono?.on || state.cloud?.on ? '' : 'Ваши записи никуда не отправляются.'} Курс валют приложение берёт из открытого списка monobank, о вас при этом ничего не передаётся.${state.cloud?.on ? ' Записи синхронизируются через ваш сервер в зашифрованном виде.' : ''}${state.mono?.on ? ' Токен monobank уходит только в банк, чтобы получить операции.' : ''} Копии и файл синхронизации сохраняете вы сами и туда, куда выберете.`)),
   ];
 }
 
@@ -377,6 +400,7 @@ const VIEWS = {
   account: accountForm,
   categories: categoryList,
   category: categoryForm,
+  check: checkForm,
   'order-accounts': arrangeForm,
   'order-expense': arrangeForm,
   'order-income': arrangeForm,
