@@ -1,6 +1,6 @@
 // Зашифрованный файл для переноса между устройствами: AES-GCM, ключ из пароля.
 // Файл можно хранить в iCloud: без пароля его не прочитать.
-import { DataError, SCHEMA, readChanges, upgrade } from './data.js';
+import { DataError, readChanges, schemaOf, upgrade } from './data.js';
 
 const ITERATIONS = 400000;
 export const MIN_PASSWORD = 8;
@@ -22,7 +22,7 @@ export async function seal({ data, changes }, password, now) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await keyFrom(password, salt, ITERATIONS, 'encrypt');
-  const secret = encode(JSON.stringify({ schema: SCHEMA, savedAt: now.toISOString(), data, changes }));
+  const secret = encode(JSON.stringify({ schema: schemaOf(data.payments), savedAt: now.toISOString(), data, changes }));
   const box = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, secret));
   return JSON.stringify({ app: 'iron-budget', kind: 'sync', version: 1, iterations: ITERATIONS, salt: toText(salt), iv: toText(iv), box: toText(box) });
 }

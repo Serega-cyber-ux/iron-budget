@@ -1,4 +1,4 @@
-// Раздел «Цели»: накопления, регулярные платежи, долги.
+// Раздел «Цели»: накопления, платежи, долги.
 import { el } from './shell.js';
 import { PLANS, link } from './sections.js';
 import { arrange, setting } from './settings.js';
@@ -12,6 +12,7 @@ import { PERIODS, fits } from './data.js';
 import { CURRENCIES, formatMoney } from './money.js';
 import { dayLabel } from './dates.js';
 import { isOn } from './features.js';
+import { aheadFacts } from './ahead-view.js';
 import { debtLeft, repayOperation, debtTotals, duePayments, goalCurrency, goalState, soonPayments } from './plans.js';
 
 const signed = (p) => formatMoney(p.type === 'expense' ? -p.amount : p.amount, currencyOf(p), { plus: true });
@@ -23,13 +24,15 @@ const line = (doc, href, picture, title, note, value, kind = '') => el(doc, 'li'
 
 const sign = (doc, data, payment) => tile(doc, data.categories.find((c) => c.id === payment.categoryId));
 
+export const paymentLine = (doc, data, p, note) => line(doc, link('payment', p.id), sign(doc, data, p), p.name, note, signed(p), p.type);
+
 // Сроки, которые наступили, и ближайшие семь дней. Сами собой операции не создаются.
 export function dueCard(doc, { data, today }, actions) {
   if (!isOn(data, 'payments')) return null;
   const due = duePayments(data, today);
   const soon = soonPayments(data, today);
   if (!due.length && !soon.length) return null;
-  const row = (p, note) => line(doc, link('payment', p.id), sign(doc, data, p), p.name, note, signed(p), p.type);
+  const row = (p, note) => paymentLine(doc, data, p, note);
   return el(doc, 'section', { class: 'card', id: 'due' },
     el(doc, 'h2', {}, due.length ? 'Пора записать' : 'Скоро'),
     el(doc, 'ul', { class: 'list' },
@@ -87,12 +90,15 @@ export function plans(doc, state, actions) {
       data.goals.length ? null : text(doc, 'Задайте цель и сумму, приложение посчитает, сколько откладывать в месяц.'),
       list(goalRows(doc, data, today)),
       linkButton(doc, 'Добавить цель', link('goal', 'new'), 'plain')),
-    payments: () => card(doc, 'Регулярные платежи',
-      data.payments.length ? null : text(doc, 'Подписки, связь, кружки. В срок приложение предложит записать платёж.'),
+    payments: () => card(doc, 'Будущие платежи',
+      data.payments.length ? null : text(doc, 'Страховка, поездка, подписки. Приложение учтёт их в сумме на день и посчитает, сколько останется.'),
       list([...data.payments].sort((a, b) => a.archived - b.archived || (a.next < b.next ? -1 : 1))
-        .map((p) => line(doc, link('payment', p.id), sign(doc, data, p), p.name, p.archived ? 'приостановлен' : `${PERIODS[p.every]} · ${dayLabel(p.next)}`, signed(p), p.type))),
-      total ? el(doc, 'dl', { class: 'facts' }, fact(doc, 'Всего в месяц', formatMoney(total), 'per-month')) : null,
-      linkButton(doc, 'Добавить платёж', link('payment', 'new'), 'plain'),
+        .map((p) => paymentLine(doc, data, p, p.archived ? 'приостановлен' : `${PERIODS[p.every]} · ${dayLabel(p.next)}`))),
+      data.payments.some((p) => !p.archived) ? aheadFacts(doc, data, today) : null,
+      total ? el(doc, 'dl', { class: 'facts' }, fact(doc, 'Регулярные, в месяц', formatMoney(total), 'per-month')) : null,
+      data.payments.some((p) => !p.archived) ? linkButton(doc, 'Сколько останется', '#ahead') : null,
+      linkButton(doc, 'Запланировать трату', link('payment', 'new-once'), 'plain'),
+      linkButton(doc, 'Добавить регулярный платёж', link('payment', 'new'), 'plain'),
       offers.length ? el(doc, 'div', { id: 'offers' }, el(doc, 'h2', {}, 'Похоже на регулярные'),
         el(doc, 'ul', { class: 'list' }, offers.flatMap((x) => [
           el(doc, 'li', {}, el(doc, 'div', { class: 'op' }, sign(doc, data, x.payment),
@@ -149,7 +155,8 @@ export function goalForm(doc, state, actions, page) {
 export function paymentForm(doc, state, actions, page) {
   const { data, draft } = state;
   const payment = data.payments.find((p) => p.id === state.item);
-  if (!payment && state.item !== 'new') return missing(doc);
+  if (!payment && !['new', 'new-once'].includes(state.item)) return missing(doc);
+  const once = draft.every === 'once';
   return [
     form(doc, draft, actions.onSavePayment, page.back,
       chips(doc, draft, 'type', 'Вид', [['expense', 'Расход'], ['income', 'Доход']], actions.onDraftType, 'segments'),
@@ -158,10 +165,10 @@ export function paymentForm(doc, state, actions, page) {
       currencyChips(doc, data, draft, actions, accountOf(data, draft.accountId)),
       chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, categoryChoices(data, draft.type, payment?.categoryId))),
       select(doc, draft, 'accountId', 'Счёт', pairs(accountChoices(data, payment?.accountId)), () => actions.onDraftAccount()),
-      select(doc, draft, 'every', 'Как часто', Object.entries(PERIODS)),
-      dateField(doc, draft, 'next', 'Следующий срок', state.today)),
+      select(doc, draft, 'every', 'Как часто', Object.entries(PERIODS), () => actions.onDraftChange('every')),
+      dateField(doc, draft, 'next', once ? 'Когда' : 'Следующий срок', state.today)),
     payment ? card(doc, null,
-      button(doc, payment.archived ? 'Включить снова' : 'Приостановить', () => actions.onPause(payment), 'plain'),
+      once && !payment.archived ? null : button(doc, payment.archived ? 'Включить снова' : 'Приостановить', () => actions.onPause(payment), 'plain'),
       button(doc, 'Удалить', () => actions.onRemovePlan('payments', payment), 'plain'),
       text(doc, 'Уже записанные операции останутся.')) : null,
   ];

@@ -1,9 +1,9 @@
 // Что и когда напомнить. Считается заранее на два месяца: столько напоминания
 // будут приходить, даже если приложение не открывать.
 import { NEAR } from './budget.js';
-import { MONTHS, addDays, monthOf, nextDate, previousMonth, toDate } from './dates.js';
+import { MONTHS, addDays, monthOf, previousMonth, toDate } from './dates.js';
 import { formatMoney } from './money.js';
-import { debtLeft } from './plans.js';
+import { debtLeft, terms } from './plans.js';
 import { savingReminders } from './saving.js';
 import { inMonth, totals } from './stats.js';
 
@@ -34,7 +34,7 @@ function deadlines(data, today, last) {
     if (date >= today && date <= last) days.set(date, [...(days.get(date) ?? []), { kind, name }]);
   };
   for (const p of data.payments.filter((x) => !x.archived)) {
-    for (let date = p.next; date <= last; date = nextDate(date, p.every, p.day)) {
+    for (const date of terms(p, last)) {
       add(date, p.type === 'income' ? 'поступление' : 'платёж', p.name);
     }
   }
