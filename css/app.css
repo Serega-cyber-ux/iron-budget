@@ -316,6 +316,7 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 /* Две кнопки рядом */
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-bottom: 12px; }
 .pair .button { margin-top: 0; padding: 0 8px; }
+#pause .pair { margin-top: 12px; padding-bottom: 0; }
 .back-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
 .back-row .button { width: auto; min-height: 44px; margin: 0; }
 .quiet-days { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 6px; max-width: 360px; margin: 4px 0 12px; }
@@ -323,6 +324,7 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 .quiet-days .quiet { border-color: transparent; background: var(--mark); }
 .quiet-days .now { border: 2px solid var(--mark); }
 .quiet-days .spent { background: var(--soft); }
+.quiet-days .unknown { border-style: dashed; }
 .quiet-days .none { opacity: .45; }
 .back-row.ask { flex-wrap: wrap; }
 .back-ask { flex: 1 1 100%; }

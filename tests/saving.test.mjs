@@ -96,9 +96,9 @@ test('желания: пауза, порядок, правка не сбивае
 });
 
 test('дни без трат: без дней до первой записи и без будущего', () => {
-  const s = quietState(sample(), '2026-12-05');
-  assert.deepEqual([s.count, s.streak, s.today, s.before], [3, 3, true, 1]);
-  assert.deepEqual(s.days.slice(0, 6), ['spent', 'quiet', 'quiet', 'quiet', 'now', 'none']);
+  const s = quietState(sample(), '2026-12-03');
+  assert.deepEqual([s.count, s.streak, s.today, s.before], [1, 1, true, 1]);
+  assert.deepEqual(s.days.slice(0, 4), ['spent', 'quiet', 'now', 'none']);
   assert.equal(quietState({ ...sample(), operations: [] }, TODAY), null);
 });
 

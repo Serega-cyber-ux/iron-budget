@@ -8,6 +8,7 @@ import { isOn } from './features.js';
 import { MARK, SAVE, WISH, putSetting } from './settings.js';
 import { baseOf } from './plans.js';
 import { investedIn } from './invest.js';
+import { unknownDays } from './pause.js';
 
 const raw = (data, id) => data.settings.find((s) => s.id === id)?.value ?? null;
 const records = (data, prefix) => data.settings.filter((s) => s.id.startsWith(prefix)).map(({ id, value }) => ({ id, ...value }));
@@ -241,14 +242,16 @@ export function quietState(data, today) {
   if (!first) return null;
   // Дни до первой записи не считаем: про них ничего не известно
   const days = (month, last) => Array.from({ length: last }, (_, i) => `${month}-${pad(i + 1)}`);
-  const quiet = (d) => d >= first && !dates.has(d);
+  const lost = unknownDays(data, today);
+  const quiet = (d) => d >= first && !dates.has(d) && !lost(d);
   const month = monthOf(today);
   const past = previousMonth(month);
   const yesterday = addDays(today, -1);
   let streak = 0;
   for (let d = yesterday; quiet(d); d = addDays(d, -1)) streak += 1;
   return {
-    days: days(month, daysIn(month)).map((d) => (d > today || d < first ? 'none' : dates.has(d) ? 'spent' : d === today ? 'now' : 'quiet')),
+    days: days(month, daysIn(month)).map((d) => (d > today || d < first ? 'none' : dates.has(d) ? 'spent' : d === today ? 'now' : lost(d) ? 'unknown' : 'quiet')),
+    unknown: days(month, dayOf(today) - 1).filter(lost).length,
     count: days(month, dayOf(today) - 1).filter(quiet).length,
     today: !dates.has(today),
     streak,

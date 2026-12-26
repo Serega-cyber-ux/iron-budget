@@ -203,6 +203,7 @@ export function checkForm(doc, state, actions, page) {
   const { data, draft } = state;
   const account = data.accounts.find((a) => a.id === state.item);
   if (!account || isInvest(account)) return missing(doc);
+  const others = accountChoices(data).filter((a) => !isInvest(a) && a !== account);
   const only = ['', 'Не записывать, только поправить остаток'];
   const where = (type) => [only, ...pairs(checkCategories(data, type))];
   return [form(doc, draft, actions.onSaveCheck, page.back,
@@ -210,6 +211,7 @@ export function checkForm(doc, state, actions, page) {
     field(doc, draft, 'have', `Сколько на самом деле, ${CURRENCIES[account.currency]}`, { inputmode: 'decimal', placeholder: '0' }),
     select(doc, draft, 'less', 'Если денег меньше, записать в расход', where('expense')),
     select(doc, draft, 'more', 'Если больше, записать в доход', where('income'))),
+  others.length ? card(doc, 'Другой счёт', el(doc, 'div', { class: 'pair' }, others.map((a) => linkButton(doc, a.name, link('check', a.id), 'plain')))) : null,
   card(doc, null, text(doc, 'Посчитайте наличные или посмотрите остаток в банке. Приложение само найдёт разницу, прежние записи не изменятся.'))];
 }
 

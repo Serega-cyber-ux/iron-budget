@@ -30,6 +30,8 @@ export const DEFAULTS = {
   nav: { order: [], hidden: [] },
   features: { off: [] }, // выключенные функции
   regular: { no: [] }, // повторяющиеся траты, которые просили не предлагать
+  pause: { seen: null }, // перерывы, начавшиеся до этого дня включительно, уже обсудили
+  week: { closed: null }, // понедельник, в который закрыли итог недели
   order: { accounts: [], expense: [], income: [], templates: [], plans: [] },
 };
 
@@ -51,6 +53,7 @@ const isIds = (list) => Array.isArray(list) && list.every((x) => typeof x === 's
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const isSum = (n) => Number.isSafeInteger(n) && n > 0;
 const isId = (v) => typeof v === 'string' || v === null;
+const isDay = (v) => v === null || (typeof v === 'string' && isDate(v));
 const RULES = {
   rates: (v) => isRate(v.USD) && isRate(v.EUR) && (v.at === null || typeof v.at === 'string') && (v.auto === undefined || typeof v.auto === 'boolean'),
   // Неизвестные и недопустимые значения темы отсеются при чтении
@@ -58,6 +61,8 @@ const RULES = {
   overview: (v) => isIds(v.order) && isIds(v.hidden),
   features: (v) => isIds(v.off),
   regular: (v) => isIds(v.no),
+  pause: (v) => isDay(v.seen),
+  week: (v) => isDay(v.closed),
   nav: (v) => isIds(v.order) && isIds(v.hidden),
   order: (v) => isIds(v.accounts) && isIds(v.expense) && isIds(v.income) && isIds(v.templates) && isIds(v.plans),
   save: (v) => isSum(v.amount) && Number.isInteger(v.day) && v.day >= 1 && v.day <= 31 && isId(v.accountId) && isId(v.toAccountId) && isId(v.goalId)
@@ -82,12 +87,17 @@ const isMark = (v) => isDate(v.date) && isSum(v.amount) && Object.hasOwn(CURRENC
 const isWish = (v) => typeof v.name === 'string' && Boolean(v.name) && isSum(v.amount) && isDate(v.added) && Number.isInteger(v.wait) && v.wait >= 0 && v.wait <= 3650
   && (v.state === 'open' || (['bought', 'no'].includes(v.state) && isDate(v.at)));
 
+// Дни перерыва, про которые сказали «трат не было» (см. pause.js)
+export const CALM = 'calm:';
+const isCalm = (v) => typeof v.from === 'string' && typeof v.to === 'string' && isDate(v.from) && isDate(v.to) && v.from <= v.to;
+
 export const isSetting = ({ id, value }) => {
   if (!value || typeof value !== 'object') return false;
   if (id.startsWith(THEME)) return typeof value.name === 'string' && Boolean(value.name) && isSetting({ id: 'look', value: value.look });
   if (id.startsWith(TEMPLATE)) return isTemplate(value);
   if (id.startsWith(MARK)) return isMark(value);
   if (id.startsWith(WISH)) return isWish(value);
+  if (id.startsWith(CALM)) return isCalm(value);
   return !Object.hasOwn(RULES, id) || RULES[id](id === 'look' ? value : { ...DEFAULTS[id], ...value });
 };
 
