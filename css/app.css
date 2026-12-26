@@ -433,6 +433,17 @@ progress:not([value])::-webkit-progress-bar { background: none; }
   box-shadow: var(--shadow);
   animation: rise var(--dur) var(--ease) both;
 }
+/* Две кнопки не помещаются рядом с длинным текстом: переходят под него */
+.message { flex-wrap: wrap; }
+.message > span { flex: 1 1 190px; }
+.message > div { display: flex; flex: none; gap: 6px; margin-left: auto; }
+.save-bar { flex: none; padding: 8px calc(16px + var(--safe-right)) 8px 16px; border-top: 1px solid var(--line); }
+.save-bar .button { display: block; max-width: 760px; margin: 0 auto; }
+[data-keyboard] .shell:has(.save-bar .button) { inset: var(--seen-top) 0 auto; height: var(--seen-height); }
+[data-keyboard] .shell:has(.save-bar .button) .nav { display: none; }
+/* Ссылка в тексте: зона касания больше самой строки */
+.card a.inline { display: inline-block; margin: -11px 0; padding: 11px 0; color: var(--accent-text); }
+.error.at, .hint.at { margin: -8px 0 14px; }
 .message span { min-width: 0; overflow-wrap: anywhere; }
 .message button {
   flex: none;
@@ -586,6 +597,7 @@ label.switch { display: flex; align-items: center; gap: 12px; min-height: 44px; 
   .nav a { flex: none; min-height: 52px; }
   .content { padding-left: 24px; padding-bottom: calc(24px + var(--safe-bottom)); }
   .message { margin-left: 24px; }
+  .save-bar { padding-left: 24px; padding-bottom: calc(8px + var(--safe-bottom)); }
 }
 
 /* Компьютер: подписи рядом со значками */

@@ -30,7 +30,7 @@ test('раздел пропадает вместе с функцией, «Цел
   assert.ok(!ids(sectionsOf(without('budget'))).includes('budget'));
   assert.deepEqual([title(), title('debts'), title('goals'), title('goals', 'debts'), title('goals', 'payments'), title('goals', 'payments', 'debts')],
     ['Цели', 'Цели', 'Планы', 'Платежи', 'Долги', undefined]);
-  assert.deepEqual(ids(blocksOf(sample())).filter((x) => !ids(blocksOf(without('budget', 'payments', 'goals'))).includes(x)), ['due', 'daily', 'warnings', 'goals']);
+  assert.deepEqual(ids(blocksOf(sample())).filter((x) => !ids(blocksOf(without('budget', 'payments', 'goals'))).includes(x)), ['daily', 'due', 'warnings', 'goals']);
   const nav = node();
   renderNav(doc, nav, 'overview', sectionsOf(sample()));
   renderNav(doc, nav, 'overview', sectionsOf(without('goals')));

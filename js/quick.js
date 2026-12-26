@@ -1,6 +1,7 @@
-// Быстрый ввод: «такси 240 вчера» → черновик операции. Ничего не записывает,
-// человек всегда проверяет форму. Чего не понял, то остаётся в комментарии.
+// Быстрый ввод: «такси 240 вчера» → черновик операции. Сам ничего не записывает.
+// sure — поняли однозначно, форму можно не показывать. Чего не понял, остаётся в комментарии.
 import { addDays, isDate } from './dates.js';
+import { isInvest } from './stats.js';
 import { fits } from './data.js';
 import { accountChoices, categoryChoices, operationDraft } from './edit.js';
 import { moneyInput, parseMoney } from './money.js';
@@ -75,12 +76,17 @@ function takeAmount(words) {
     if (!m) continue;
     let [, plus, before, digits, after = ''] = m;
     let count = 1;
+    let grouped = false;
     if (/^\d{1,3}([.,]\d{3})+$/.test(digits)) digits = digits.replace(/[.,]/g, '');
     // «30 000»: пробел внутри числа
     else if (/^\d{1,3}$/.test(digits) && !after) {
-      for (let next; (next = /^(\d{3})(\p{L}+\.?|[$€₴])?$/u.exec(words[i + count]?.low ?? '')) && !after; count++) {
-        digits += next[1];
-        after = next[2] ?? '';
+      // «1 240,50»: копейки бывают только в конце
+      for (let next, end = false; !end && (next = /^(\d{3})([.,]\d{1,2})?(\p{L}+\.?|[$€₴])?$/u.exec(words[i + count]?.low ?? '')); count++) {
+        digits += next[1] + (next[2] ?? '');
+        after = next[3] ?? '';
+        end = Boolean(next[2] || after);
+        // «айфон 15 300» — это 15 300 или 300? «30 000» прочитать иначе нельзя
+        if (next[1] !== '000') grouped = true;
       }
     }
     // Знаки могут стоять слитно и отдельно: «1,5к», «30 тыс грн», «20$»
@@ -96,14 +102,14 @@ function takeAmount(words) {
     const value = parseMoney(digits);
     const minor = value === null ? null : value * (thousand ? 1000 : 1);
     if (minor === null || parseMoney(moneyInput(minor)) === null) continue;
-    found.push({ at: i, count, minor, currency, plus: plus === '+' });
+    found.push({ at: i, count, minor, currency, grouped, plus: plus === '+' });
     i += count - 1;
   }
   // Чисел несколько («айфон 15 30000»): сумма — где названа валюта, иначе последнее
   const best = found.findLast((x) => x.currency) ?? found.at(-1);
   if (!best) return null;
   words.splice(best.at, best.count);
-  return { ...best, several: found.length > 1 && !best.currency };
+  return { ...best, several: found.length > 1 && !best.currency, only: found.length === 1 && !best.grouped };
 }
 
 // --- Счёт ---
@@ -120,11 +126,11 @@ function accountAt(accounts, words, at) {
     return { account, count };
   });
   const best = scored.reduce((a, b) => (b.count > a.count ? b : a), { count: 0 });
-  return best.count ? best : null;
+  return best.count ? { ...best, tie: scored.filter((x) => x.count === best.count).length > 1 } : null;
 }
 
 function takeAccounts(accounts, words, amountAt, transfer) {
-  const result = { from: null, to: null };
+  const result = { from: null, to: null, vague: false };
   const bare = [];
   for (let i = 0; i < words.length; i++) {
     const { low } = words[i];
@@ -136,6 +142,7 @@ function takeAccounts(accounts, words, amountAt, transfer) {
     // Без перевода «на карту» — это куда пришли деньги, а «подарочная карта 500» — вовсе не счёт
     const instrumental = /(ой|ою|ей|ею|ом|ем|ами|ями|ими|ыми)$/.test(low);
     if (!transfer && !out && !into && !instrumental && i < amountAt) continue;
+    if (hit.tie) result.vague = true;
     words.splice(i, size);
     if (i < amountAt) amountAt -= size;
     i--;
@@ -147,7 +154,10 @@ function takeAccounts(accounts, words, amountAt, transfer) {
   if (transfer) {
     if (bare.length > 1) result.from ??= bare.shift();
     if (bare.length) { if (result.to) result.from ??= bare[0]; else result.to = bare[0]; }
-  } else result.from ??= result.to ?? bare[0] ?? null;
+  } else {
+    if (new Set([result.from, result.to, ...bare].filter(Boolean)).size > 1) result.vague = true;
+    result.from ??= result.to ?? bare[0] ?? null;
+  }
   return result;
 }
 
@@ -208,6 +218,28 @@ function guess(data, words, type) {
   return null;
 }
 
+// Точно ли поняли. Любое сомнение — и человек увидит форму
+function isSure(data, { draft, rest, sum, found, account, named: byHand, vague, dotted }) {
+  const { category } = found ?? {};
+  if (!sum?.only || dotted || vague || !category || category.intoId || !account || isInvest(account)) return false;
+  if (sum.currency && sum.currency !== draft.currency) return false;
+  if (draft.currency !== 'UAH' && draft.currency !== account.currency) return false;
+  if (rest.some((w) => /^[\d.,]+$/.test(w.low) || DAYS.has(w.low))) return false;
+  const lows = rest.flatMap((w) => wordsOf(w.low));
+  // Раньше писали слово в слово так же
+  const past = data.operations.filter((o) => o.type !== 'transfer' && (draft.note ? wordsOf(o.note).join(' ') === lows.join(' ') : !o.note && o.categoryId === category.id));
+  const habit = past.length && past.every((o) => o.categoryId === category.id);
+  if (!habit) {
+    if (draft.note && past.length) return false;
+    const names = data.categories.filter((c) => !c.archived && wordsOf(c.name).some((w) => lows.some((x) => same(w, x))));
+    if (names.length !== 1 || names[0] !== category || !wordsOf(category.name).some((w) => lows.includes(w))) return false;
+    if (lows.some((w) => { const other = guess(data, [{ low: w }], ''); return other && other.category !== category; })) return false;
+  }
+  if (byHand) return true;
+  const usable = accountChoices(data).filter((a) => !isInvest(a));
+  return usable.length === 1 ? usable[0] === account : Boolean(habit) && past.every((o) => o.accountId === account.id);
+}
+
 // Для выписки: категория по описанию операции
 export const guessCategory = (data, text, type) => guess(data, split(text), type)?.category ?? null;
 
@@ -220,14 +252,17 @@ const split = (text) => text.trim().split(/\s+/).map((raw) => raw.replace(/^[«"
 export function parseQuick(data, text, today) {
   const words = split(text);
   if (!words.length) return null;
+  const all = words.map((w) => w.low);
   const date = takeDate(words, today);
+  // «900 10.12»: дата числом без года может оказаться и суммой
+  const dotted = all.some((w) => /^\d{1,2}\.\d{2}$/.test(w) && !words.some((x) => x.low === w));
   const sum = takeAmount(words);
   // Где стояла сумма: слова до и после неё читаются по-разному
   const amountAt = sum ? sum.at : words.length;
   let transfer = !sum?.plus && words.some((w) => TRANSFER.test(w.low));
   const accounts = accountChoices(data);
   const rest = words.filter((w) => !transfer || !TRANSFER.test(w.low));
-  let { from, to } = takeAccounts(accounts, rest, transfer ? 0 : amountAt, transfer);
+  let { from, to, vague } = takeAccounts(accounts, rest, transfer ? 0 : amountAt, transfer);
   // «перевод маме 500» — это трата, а не перевод между своими счетами
   if (transfer && !to && rest.length) {
     transfer = false;
@@ -236,6 +271,7 @@ export function parseQuick(data, text, today) {
   while (/^(за|на|в|во|от|для)$/.test(rest[0]?.low ?? '')) rest.shift();
   while (/^(за|на|в|во|с|со|из|от|для)$/.test(rest.at(-1)?.low ?? '')) rest.pop();
 
+  const byHand = Boolean(from);
   const draft = operationDraft(data, null, today);
   const last = accounts.find((a) => a.id === draft.accountId);
   const { currency } = sum ?? {};
@@ -262,6 +298,7 @@ export function parseQuick(data, text, today) {
     several: sum?.several ? moneyInput(sum.minor) : '',
     how: found?.category ? `Категория «${found.category.name}» — ${found.how}.` : '',
   });
+  draft.sure = !transfer && isSure(data, { draft, rest, sum, found, account: from, named: byHand, vague, dotted });
   return draft;
 }
 
@@ -269,6 +306,7 @@ export function parseQuick(data, text, today) {
 export function quickHint(draft) {
   const missing = [
     !draft.amount && 'сумму',
+    draft.currency !== 'UAH' && draft.amount && !draft.base && 'сумму в гривне',
     draft.type !== 'transfer' && !draft.categoryId && 'категорию',
     draft.type === 'transfer' && !draft.toAccountId && 'счёт, на который переводите',
   ].filter(Boolean);

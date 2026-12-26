@@ -7,18 +7,21 @@ import { SAVE, TEMPLATE, putSetting, setting } from './settings.js';
 import { isOn } from './features.js';
 import { intoInvest } from './invest.js';
 
-export class FormError extends Error {}
+// at — поле, возле которого показать ошибку
+export class FormError extends Error {
+  constructor(message, at = '') { super(message); this.at = at; }
+}
 
-export const need = (ok, message) => {
-  if (!ok) throw new FormError(message);
+export const need = (ok, message, at) => {
+  if (!ok) throw new FormError(message, at);
 };
 const usable = (list, keep) => list.filter((x) => !x.archived || x.id === keep);
 
 // Сумма больше нуля
-export function positive(text, what = 'сумму') {
+export function positive(text, what = 'сумму', at = '') {
   const value = parseMoney(text);
-  need(value !== undefined, `Укажите ${what}.`);
-  need(value !== null && value > 0, 'Сумма должна быть больше нуля, например 125 или 125,50.');
+  need(value !== undefined, `Укажите ${what}.`, at);
+  need(value !== null && value > 0, 'Сумма должна быть больше нуля, например 125 или 125,50.', at);
   return value;
 }
 
@@ -80,23 +83,26 @@ export function autofill(data, draft, original) {
   }
 }
 
+export const noRate = (currency) => `Курс ${CURRENCIES[currency]} не задан, поэтому впишите сумму в гривне сами.`;
+
 export function buildOperation(data, draft, original, id) {
   // У записи «без суммы» сумму можно пока не указывать
-  const amountOf = (text, was, what) => (original && was === 0 && !text.trim() ? 0 : positive(text, what));
-  const amount = amountOf(draft.amount, original?.amount, 'сумму');
-  const base = draft.currency === 'UAH' ? amount : amountOf(draft.base, original?.base, 'сумму в гривне');
-  need(isDate(draft.date), 'Укажите дату.');
-  need(accountChoices(data, original?.accountId).some((a) => a.id === draft.accountId), 'Выберите счёт.');
-  need(fits(accountOf(data, draft.accountId), draft.currency), 'Валюта операции не совпадает с валютой счёта.');
+  const amountOf = (text, was, what, at) => (original && was === 0 && !text.trim() ? 0 : positive(text, what, at));
+  const amount = amountOf(draft.amount, original?.amount, 'сумму', 'amount');
+  need(draft.currency === 'UAH' || draft.base.trim() || original?.base === 0 || rateOf(data, draft.currency), noRate(draft.currency), 'base');
+  const base = draft.currency === 'UAH' ? amount : amountOf(draft.base, original?.base, 'сумму в гривне', 'base');
+  need(isDate(draft.date), 'Укажите дату.', 'date');
+  need(accountChoices(data, original?.accountId).some((a) => a.id === draft.accountId), 'Выберите счёт.', 'accountId');
+  need(fits(accountOf(data, draft.accountId), draft.currency), 'Валюта операции не совпадает с валютой счёта.', 'accountId');
   const transfer = draft.type === 'transfer';
   if (transfer) {
-    need(data.accounts.some((a) => a.id === draft.toAccountId), 'Выберите, на какой счёт перевести.');
-    need(draft.toAccountId !== draft.accountId, 'Выберите два разных счёта.');
+    need(data.accounts.some((a) => a.id === draft.toAccountId), 'Выберите, на какой счёт перевести.', 'toAccountId');
+    need(draft.toAccountId !== draft.accountId, 'Выберите два разных счёта.', 'toAccountId');
   } else {
-    need(data.categories.some((c) => c.id === draft.categoryId && c.type === draft.type), 'Выберите категорию.');
+    need(data.categories.some((c) => c.id === draft.categoryId && c.type === draft.type), 'Выберите категорию.', 'categoryId');
   }
   const { toAmount: was, ...rest } = original ?? {};
-  const arrived = arrivesIn(data, draft) ? { toAmount: amountOf(draft.toAmount, was, 'сколько пришло на счёт') } : {};
+  const arrived = arrivesIn(data, draft) ? { toAmount: amountOf(draft.toAmount, was, 'сколько пришло на счёт', 'toAmount') } : {};
   return intoInvest(data, {
     ...rest,
     ...arrived,

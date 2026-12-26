@@ -15,6 +15,28 @@ export function startViewportGuard(win) {
   win.visualViewport?.addEventListener('resize', later);
 }
 
+// Клавиатура iPhone закрывает низ, а размер страницы не меняет. Сообщаем видимую часть стилям:
+// по ней страница с закреплённой кнопкой встаёт над клавиатурой
+export function startKeyboardWatch(win) {
+  const seen = win.visualViewport;
+  if (!seen) return;
+  const root = win.document.documentElement;
+  const update = () => {
+    const field = win.document.activeElement;
+    const open = field?.matches?.(EDITABLE) && seen.scale < 1.05 && win.innerHeight - seen.height > 120;
+    if (!open) { delete root.dataset.keyboard; return; }
+    const first = !('keyboard' in root.dataset);
+    root.style.setProperty('--seen-top', `${Math.max(0, seen.offsetTop)}px`);
+    root.style.setProperty('--seen-height', `${seen.height}px`);
+    root.dataset.keyboard = '';
+    if (first && win.document.getElementById('save-bar').childElementCount) field.scrollIntoView({ block: 'nearest' });
+  };
+  seen.addEventListener('resize', update);
+  seen.addEventListener('scroll', update);
+  win.document.addEventListener('focusin', update);
+  win.document.addEventListener('focusout', () => win.setTimeout(update, 50));
+}
+
 // Размеры экрана и отступы: по снимку видно, почему что-то стоит не на месте. Никуда не отправляется
 export function screenInfo(win) {
   const doc = win.document;

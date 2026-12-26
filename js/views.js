@@ -51,10 +51,12 @@ const nothing = (doc, state, section) => (state.data.operations.length || balanc
   linkButton(doc, 'Добавить операцию', '#add'),
   linkButton(doc, 'Загрузить из файла', '#more', 'plain')));
 
-function accounts(doc, data) {
+const SEEN = 3; // столько счетов видно сразу
+function accounts(doc, data, from = 0, to = Infinity) {
   const left = accountBalances(data);
   const shown = data.accounts.filter((a) => !isInvest(a) && (!a.archived || left.get(a.id)));
-  return shown.length < 2 ? null : el(doc, 'dl', { class: 'facts accounts' }, shown.map((a) => el(doc, 'div', {},
+  const part = shown.slice(from, to);
+  return shown.length < 2 || !part.length ? null : el(doc, 'dl', { class: 'facts accounts' }, part.map((a) => el(doc, 'div', {},
     el(doc, 'dt', {}, tile(doc, a), a.name), el(doc, 'dd', {}, formatMoney(left.get(a.id), a.currency)))));
 }
 
@@ -71,7 +73,7 @@ function rateNote(doc, data) {
 // Наличных меньше нуля не бывает: что-то забыли записать
 function cashBelow(doc, data, today) {
   const cash = data.accounts.find((a) => !a.archived && !isInvest(a) && /налич|кошел|готів|cash/i.test(a.name) && leftNow(data, a.id, today) < 0);
-  return cash ? [text(doc, `⚠ «${cash.name}» меньше нуля: похоже, какие-то записи пропущены.`), linkButton(doc, 'Сверить остаток', link('check', cash.id), 'plain')] : null;
+  return cash ? el(doc, 'p', {}, `⚠ «${cash.name}» меньше нуля: что-то не записано. `, el(doc, 'a', { class: 'inline', href: link('check', cash.id) }, 'Сверить остаток')) : null;
 }
 
 const lower = (s) => s.toLowerCase();
@@ -88,7 +90,17 @@ function change(doc, now, before, id) {
 function balanceNow(doc, data, today) {
   const past = data.operations.filter((o) => o.date <= today);
   if (past.length === data.operations.length) return null;
-  return el(doc, 'p', { class: 'hint', id: 'balance-now' }, `Сейчас ${formatMoney(balance({ ...data, operations: past }))}. Выше — вместе с записями на будущее.`);
+  return el(doc, 'p', { class: 'hint', id: 'balance-now' }, `С записями на будущее. Сейчас — ${formatMoney(balance({ ...data, operations: past }))}.`);
+}
+
+// Подробности под остатком: главное над ними должно помещаться на экран без прокрутки
+function moneyMore(doc, data, rest) {
+  const invested = investLine(doc, data);
+  const rate = rateNote(doc, data);
+  const warning = missingRates(data).length > 0;
+  const inside = [rest, invested, warning ? null : rate].filter(Boolean);
+  return [warning ? rate : null, inside.length ? el(doc, 'details', { class: 'filters' },
+    el(doc, 'summary', {}, [rest && 'Ещё счета', invested && 'Вложения', !warning && rate && 'Курс'].filter(Boolean).join(', ').replace(/, (.)/g, (_, c) => `, ${c.toLowerCase()}`)), inside) : null];
 }
 
 function overview(doc, state, actions, section) {
@@ -104,21 +116,24 @@ function overview(doc, state, actions, section) {
   const [thisTime, lastTime] = [totals(versus.now), totals(versus.before)];
   const facts = monthFacts(data, month, today);
   const days = spentByDay(data, month);
-  const list = (title, type, total) => {
+  const list = (title, type, total, top = Infinity) => {
     const rows = byCategory(data, ops, type);
     const before = new Map(byCategory(data, versus.before, type).map((x) => [x.category.id, x.total]));
-    return rows.length ? card(doc, title, el(doc, 'ul', { class: 'list' }, rows.map((r) => {
+    const line = (r) => {
       const percent = Math.round((r.total / total) * 100);
       return el(doc, 'li', {}, el(doc, 'a', { class: 'row', href: '#operations', click: () => actions.onFilter({ type, categoryId: r.category.id }) },
         beside(doc, tile(doc, r.category), scale(doc, r.category.name, formatMoney(r.total), r.total / total,
           `${percent || '< 1'}% · было ${formatMoney(before.get(r.category.id) ?? 0)}`))));
-    }))) : null;
+    };
+    return rows.length ? card(doc, title, el(doc, 'ul', { class: 'list', id: `top-${type}s` }, rows.slice(0, top).map(line)),
+      rows.length > top ? el(doc, 'details', { class: 'filters' }, el(doc, 'summary', {}, `Ещё категорий: ${rows.length - top}`),
+        el(doc, 'ul', { class: 'list' }, rows.slice(top).map(line))) : null) : null;
   };
   const period = versus.full
     ? lower(monthLabel(versus.previous))
     : `1–${versus.last} ${shortDay(`${versus.previous}-01`).split(' ')[1]}`;
   const blocks = {
-    balance: () => el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), balanceNow(doc, data, today), accounts(doc, data), cashBelow(doc, data, today), investLine(doc, data), rateNote(doc, data)),
+    balance: () => el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), balanceNow(doc, data, today), accounts(doc, data, 0, SEEN), cashBelow(doc, data, today), moneyMore(doc, data, accounts(doc, data, SEEN))),
     quick: () => quickBar(doc, state, actions),
     templates: () => templatesCard(doc, state, actions),
     due: () => dueCard(doc, state, actions),
@@ -131,14 +146,14 @@ function overview(doc, state, actions, section) {
       restFacts(doc, data, month),
       isOn(data, 'year') ? linkButton(doc, 'Статистика за год', '#year', 'plain') : null,
     ],
-    daily: () => (month === monthOf(today) ? daily(doc, data, today) : null),
+    daily: () => (month === monthOf(today) ? daily(doc, data, today) ?? noLimits(doc) : null),
     forecast: () => (month === monthOf(today) ? forecastCard(doc, data, today) : null),
     warnings: () => warnings(doc, data, month),
     save: () => saveCard(doc, state, actions, false),
     goals: () => goalsCard(doc, data, today),
     chart: () => (now.expense ? card(doc, 'Расходы по дням', dayChart(doc, days, month,
       month === monthOf(today) ? dayOf(today) - 1 : days.indexOf(Math.max(...days)))) : null),
-    expenses: () => list('Расходы по категориям', 'expense', now.expense),
+    expenses: () => list('Расходы по категориям', 'expense', now.expense, 3),
     incomes: () => list('Доходы по источникам', 'income', now.income),
     top: () => (facts.top.length ? card(doc, 'Крупные траты', el(doc, 'ul', { class: 'list' }, facts.top.map(operationRow(doc, data, true)))) : null),
     facts: () => card(doc, 'Итоги месяца', el(doc, 'dl', { class: 'facts' },
@@ -148,13 +163,16 @@ function overview(doc, state, actions, section) {
       facts.average === null ? null : fact(doc, 'Средний расход в день', formatMoney(facts.average), 'average'),
       fact(doc, 'Операций', String(ops.length)))),
   };
-  return [
+  const notices = [
     state.mono?.ask.length && isOn(data, 'bank') ? card(doc, 'Операции из monobank', text(doc, `Похожи на ваши записи: ${state.mono.ask.length}. Это те же траты?`), linkButton(doc, 'Проверить', '#bank', 'plain')) : null,
     state.backupDue ? card(doc, 'Пора сохранить копию',
       text(doc, 'Прошло больше недели, а новые записи есть только на этом устройстве.'),
       button(doc, 'Сохранить в файл', actions.onExport)) : null,
-    ...shown.flatMap((b) => blocks[b.id]()),
   ];
+  // Главное — первым; кто расставил блоки сам, видит напоминания сверху, как раньше
+  const first = setting(data, 'overview').order.length ? 0 : 3;
+  const at = (list) => list.flatMap((b) => blocks[b.id]());
+  return [...at(shown.slice(0, first)), ...notices, ...at(shown.slice(first))];
 }
 
 function amountLabel(o) {
@@ -251,6 +269,8 @@ const STATES = {
 const limitRow = (doc, x) => el(doc, 'li', { class: 'row' }, beside(doc, x.category.id ? tile(doc, x.category) : uiTile(doc, 'accounts'),
   scale(doc, x.category.name, `${formatMoney(x.spent)} из ${formatMoney(x.category.limit)}`, x.spent / x.category.limit, STATES[limitState(x)](x), limitState(x))));
 
+const noLimits = (doc) => card(doc, 'Сколько можно в день', text(doc, 'Задайте лимит, и здесь будет сумма на сегодня.'), linkButton(doc, 'Задать лимит', '#limits', 'plain'));
+
 function daily(doc, data, today) {
   const a = allowance(data, today);
   if (!a) return null;
@@ -260,8 +280,8 @@ function daily(doc, data, today) {
       el(doc, 'div', {}, el(doc, 'h2', {}, over ? 'Сегодня сверх нормы' : 'Сегодня ещё можно'),
         el(doc, 'p', { class: 'big', id: 'allowance' }, formatMoney(Math.abs(a.today)))),
       ring(doc, over ? 1 : a.norm ? a.today / a.norm : 0, 'accounts', over ? 'over' : '')),
-    text(doc, `Норма на день ${formatMoney(a.norm)}, сегодня потрачено ${formatMoney(a.spentToday)}.`),
-    a.next === null ? null : text(doc, `Если сегодня больше не тратить, дальше — по ${formatMoney(a.next)} в день, дней: ${a.days - 1}.`),
+    text(doc, `Норма на день ${formatMoney(a.norm)}, потрачено ${formatMoney(a.spentToday)}.`),
+    a.next === null ? null : text(doc, `Дальше — по ${formatMoney(a.next)} в день, дней: ${a.days - 1}.`),
     a.byMoney ? text(doc, `Денег на счетах${a.saved ? ' без отложенного' : ''} меньше, чем осталось по лимитам, поэтому считаем от остатка.`) : null);
 }
 
