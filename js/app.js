@@ -12,7 +12,7 @@ import { DEFAULTS, TEMPLATE, THEME, WISH, arrange, arranged, putSetting, setting
 import { analyzeStyle, applyLook, cleanOverrides, contrast, derivePalette, readThemeCode, systemDark, themeCode, tokens } from './look.js';
 import { PALETTES, PRESETS } from './themes.js';
 import { VERSION } from './version.js';
-import { active, isOn, sectionsOf, switched } from './features.js';
+import { active, isOn, newcomer, sectionsOf, switched } from './features.js';
 import { parseQuick } from './quick.js';
 import { buildTemplate, draftLike, templateDraft, templatesOf, useTemplate } from './templates.js';
 import { arrangeItems } from './personal-view.js';
@@ -46,6 +46,7 @@ import {
 } from './edit.js';
 
 const UPDATED_KEY = 'iron-budget:updated';
+const FOLD_KEY = 'iron-budget:folded'; // «Итоги месяца» свёрнуты на этом устройстве
 const content = document.getElementById('content');
 const messageBox = document.getElementById('message');
 const nav = document.getElementById('nav');
@@ -82,7 +83,12 @@ const today = () => toDate(new Date());
 function noCloud() {
   return { open: false, url: '', how: 'create', code: '', error: '', shown: false, wipe: false, check: null };
 }
+function isFolded() {
+  try { return Boolean(local.getItem(FOLD_KEY)); } catch { return false; }
+}
+
 const view = {
+  folded: isFolded(),
   offline: { supported: true, version: null },
   month: monthOf(today()),
   pending: null,
@@ -215,6 +221,7 @@ function render() {
     lock,
     push,
     fresh: store.fresh,
+    folded: view.folded,
     mono,
     live,
     cloud,
@@ -485,6 +492,10 @@ const actions = {
     Object.assign(view.year, patch);
     render();
   },
+  onFold(folded) {
+    view.folded = folded;
+    try { if (folded) local.setItem(FOLD_KEY, '1'); else local.removeItem(FOLD_KEY); } catch { /* до перезапуска запомнится и так */ }
+  },
   onYearMonth: (month) => { view.year.month = month; },
   onMonth(month) {
     view.month = month;
@@ -556,7 +567,11 @@ const actions = {
   },
   onStartSkip() {
     try { local.setItem(START_KEY, 'skip'); } catch { /* спросим ещё раз при следующем запуске */ }
-    location.hash = 'overview';
+    run(async () => {
+      if (store.fresh) await store.quiet(newcomer);
+      location.hash = 'overview';
+      return null;
+    });
   },
   onRepeat(operation) {
     openAdd({ ...draftLike(shown(), operation, today()), hint: 'Копия записи с сегодняшней датой. Проверьте и сохраните.' });

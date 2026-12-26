@@ -24,17 +24,31 @@ test('первый запуск: пройти до конца, всё запис
   assert.ok(await page.evaluate(() => { const c = document.getElementById('content'); return c.scrollWidth <= c.clientWidth; }));
   await click(page, 'Дальше');
   await page.getByText('Шаг 2 из 3').waitFor();
+  // Сразу видны только четыре выбора
+  assert.deepEqual(await page.locator('.features .body:visible').evaluateAll((list) => list.map((x) => x.firstChild.textContent)), ['Лимиты', 'Регулярные платежи', 'Накопления', 'Импорт из monobank']);
+  await page.getByText('Показать все функции').click();
+  for (const name of ['Инвестиции', 'Подушка безопасности', 'Хочу купить', 'Дни без трат']) assert.ok(!(await page.getByRole('checkbox', { name }).isChecked()), name);
+  await page.getByRole('checkbox', { name: 'Накопления' }).uncheck();
   await page.getByRole('checkbox', { name: 'Долги' }).uncheck();
   await click(page, 'Дальше');
   await click(page, 'Назад');
   assert.ok(!(await page.getByRole('checkbox', { name: 'Долги' }).isChecked()), 'выбор помнится');
   await click(page, 'Дальше');
+  assert.deepEqual(await page.locator('form .field:visible').evaluateAll((list) => list.map((x) => x.textContent)), ['Еда, ₴', 'Транспорт, ₴', 'Развлечения, ₴']);
+  await page.getByText('Ещё категории').click();
+  await page.locator('#limit-e3').fill('много');
+  await click(page, 'Готово');
+  await page.getByRole('alert').getByText('Дом').waitFor();
+  assert.ok(await page.locator('#limit-e3').isVisible(), 'ошибка не прячется вместе с полем');
+  await page.locator('#limit-e3').fill('');
   await page.locator('#limit-e1').fill('6000');
   await click(page, 'Готово');
   await page.locator('#message', { hasText: 'Начальная настройка' }).waitFor();
   assert.match(await page.locator('#balance').textContent(), /1\s500/);
   await page.reload();
   await title(page, 'Обзор');
+  const off = await page.evaluate(() => JSON.parse(localStorage.getItem('iron-budget:data')).data.settings.find((s) => s.id === 'features').value.off);
+  assert.deepEqual(off.sort(), ['cushion', 'debts', 'goals', 'invest', 'quiet', 'save', 'wishes']);
   await tab(page, 'budget');
   await page.getByText('Лимиты на месяц').waitFor();
   assert.deepEqual(errors, []);
@@ -44,6 +58,9 @@ test('пропустить: сразу главный экран, при сле�
   const { page, url } = await first(t);
   await click(page, 'Пропустить');
   await title(page, 'Обзор');
+  await tab(page, 'goals');
+  await page.getByRole('heading', { name: 'Регулярные платежи' }).waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Хочу купить' }).count(), 0);
   await page.goto('about:blank');
   await page.goto(url);
   await title(page, 'Обзор');
@@ -57,4 +74,38 @@ test('у кого есть данные, знакомства не видит, �
   await title(page, 'Обзор');
   await page.evaluate(() => { location.hash = 'start'; });
   await page.getByText('Приложение уже настроено').waitFor();
+});
+
+test('без прошлого периода нет «было 0» и сравнения; «Итоги месяца» сворачиваются и помнят это', async (t) => {
+  const { page, errors } = await open(t);
+  const data = sample();
+  data.operations = data.operations.filter((o) => o.date > '2026-12');
+  await load(page, data);
+  await tab(page, 'overview');
+  const text = () => page.locator('#content').textContent();
+  await page.locator('#top-expenses').waitFor();
+  assert.doesNotMatch(await text(), /было\s\d|«Было»/);
+  await page.getByRole('link', { name: 'Статистика за год' }).click();
+  await page.locator('#year-expense').waitFor();
+  assert.doesNotMatch(await text(), /было\s\d/);
+
+  await tab(page, 'overview');
+  await page.locator('#average').waitFor();
+  await page.locator('summary', { hasText: 'Итоги месяца' }).click();
+  await page.locator('#average').waitFor({ state: 'hidden' });
+  await page.reload();
+  await page.locator('summary', { hasText: 'Итоги месяца' }).waitFor();
+  assert.ok(!(await page.locator('#average').isVisible()), 'после перезапуска свёрнуто');
+  await page.locator('summary', { hasText: 'Итоги месяца' }).click();
+  await page.locator('#average').waitFor();
+
+  // Прошлый месяц есть, но этой категории в нём не было
+  data.operations.push({ ...data.operations[0], id: 'nov', categoryId: 'fun', date: '2026-11-10' });
+  await tab(page, 'more');
+  await load(page, data);
+  await tab(page, 'overview');
+  await page.locator('#versus').waitFor();
+  assert.match(await text(), /было\s123,45/);
+  assert.doesNotMatch(await text(), /было\s0/);
+  assert.deepEqual(errors, []);
 });

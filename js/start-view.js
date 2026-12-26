@@ -3,10 +3,10 @@
 import { el } from './shell.js';
 import { button, card, linkButton, text, uiTile } from './ui.js';
 import { field } from './forms.js';
-import { FEATURES } from './features.js';
+import { FEATURES, NEWCOMER, newcomer } from './features.js';
 import { buildLimits, limitsDraft, need, putLimits, usedBy } from './edit.js';
 import { parseMoney } from './money.js';
-import { putSetting, setting } from './settings.js';
+import { setting } from './settings.js';
 
 export const START_KEY = 'iron-budget:start'; // «пропущено» на этом устройстве
 
@@ -14,7 +14,8 @@ const NAMES = { a2: 'Карта monobank' };
 export const startDraft = (data) => ({
   step: 0,
   accounts: data.accounts.map((a, i) => ({ id: a.id, on: i < 2, name: NAMES[a.id] ?? a.name, start: '' })),
-  off: [...setting(data, 'features').off],
+  off: data.settings.some((s) => s.id === 'features') ? [...setting(data, 'features').off] : [...NEWCOMER],
+  more: false, // раскрыты ли все функции
   limits: limitsDraft(data),
 });
 
@@ -46,11 +47,11 @@ export function buildStart(data, draft) {
   checkAccounts(draft);
   const chosen = new Map(draft.accounts.map((a) => [a.id, a]));
   const limits = draft.off.includes('budget') ? new Map() : buildLimits(data, draft.limits);
-  return (current) => putSetting('features', { off: draft.off })(putLimits(limits)({
+  return (current) => newcomer(putLimits(limits)({
     ...current,
     accounts: current.accounts.filter((a) => chosen.get(a.id)?.on !== false || usedBy(current, a.id))
       .map((a) => (chosen.get(a.id)?.on ? { ...a, name: chosen.get(a.id).name.trim(), start: parseMoney(chosen.get(a.id).start) ?? 0 } : a)),
-  }));
+  }), draft.off);
 }
 
 const toggle = (doc, id, title, on, change) => {
@@ -58,6 +59,17 @@ const toggle = (doc, id, title, on, change) => {
   if (on) box.setAttribute('checked', '');
   return box;
 };
+
+// С чего начать: одним выбором может включаться несколько функций
+const MAIN = [
+  { ids: ['budget'], title: 'Лимиты', about: 'Сколько можно тратить в месяц и сколько ещё можно сегодня.' },
+  { ids: ['payments'] },
+  { ids: ['save', 'goals'], title: 'Накопления', about: 'Откладывать каждый месяц и копить на цели.' },
+  { ids: ['bank'] },
+].map((x) => ({ ...FEATURES.find((f) => f.id === x.ids[0]), ...x }));
+const REST = FEATURES.filter((f) => !MAIN.some((x) => x.ids.includes(f.id))).map((f) => ({ ...f, ids: [f.id] }));
+
+const FIRST = ['Еда', 'Транспорт', 'Развлечения'];
 
 const BODY = {
   accounts: (doc, { draft }, actions) => [
@@ -69,19 +81,33 @@ const BODY = {
         field(doc, a, 'name', 'Название', { id: `name-${a.id}` }),
         field(doc, a, 'start', 'Сейчас, ₴', { id: `start-${a.id}`, inputmode: 'decimal', placeholder: '0' })) : null)),
   ],
-  features: (doc, { draft }) => [
-    el(doc, 'h2', {}, 'Что вам нужно'),
-    text(doc, 'Лишнее можно выключить. Вернуть его легко в «Ещё» → «Функции приложения».'),
-    el(doc, 'ul', { class: 'list features' }, FEATURES.map((f) => el(doc, 'li', {}, el(doc, 'label', { class: 'switch feature' },
+  features: (doc, { draft }) => {
+    const list = (items) => el(doc, 'ul', { class: 'list features' }, items.map((f) => el(doc, 'li', {}, el(doc, 'label', { class: 'switch feature' },
       uiTile(doc, f.sign),
       el(doc, 'span', { class: 'body' }, f.title, el(doc, 'small', {}, f.about)),
-      toggle(doc, `feature-${f.id}`, f.title, !draft.off.includes(f.id), (on) => { draft.off = on ? draft.off.filter((x) => x !== f.id) : [...draft.off, f.id]; }))))),
-  ],
-  limits: (doc, { data, draft }) => [
-    el(doc, 'h2', {}, 'Сколько тратить в месяц'),
-    text(doc, 'Задайте лимит там, где хотите себя ограничить, остальное оставьте пустым. Приложение посчитает, сколько можно потратить сегодня.'),
-    data.categories.filter((c) => c.id in draft.limits.values).map((c) => field(doc, draft.limits.values, c.id, `${c.name}, ₴`, { id: `limit-${c.id}`, inputmode: 'decimal', placeholder: 'Без лимита' })),
-  ],
+      toggle(doc, `feature-${f.id}`, f.title, f.ids.some((id) => !draft.off.includes(id)), (on) => { draft.off = [...draft.off.filter((x) => !f.ids.includes(x)), ...(on ? [] : f.ids)]; })))));
+    return [
+      el(doc, 'h2', {}, 'Что вам нужно'),
+      text(doc, 'Выберите, с чего начать. Поменять можно в любой момент: «Ещё» → «Функции приложения».'),
+      list(MAIN),
+      el(doc, 'details', { class: 'filters', ...(draft.more ? { open: '' } : {}), toggle: (e) => { draft.more = e.target.open; } },
+        el(doc, 'summary', {}, 'Показать все функции'), list(REST)),
+    ];
+  },
+  limits: (doc, { data, draft }) => {
+    const all = data.categories.filter((c) => c.id in draft.limits.values);
+    const first = FIRST.map((name) => all.find((c) => c.name === name)).filter(Boolean);
+    const rest = all.filter((c) => !first.includes(c));
+    const fields = (list) => list.map((c) => field(doc, draft.limits.values, c.id, `${c.name}, ₴`, { id: `limit-${c.id}`, inputmode: 'decimal', placeholder: 'Без лимита' }));
+    // Вписанное, а с ним и ошибка, не должно оказаться спрятанным
+    const open = !first.length || rest.some((c) => draft.limits.values[c.id]);
+    return [
+      el(doc, 'h2', {}, 'Сколько тратить в месяц'),
+      text(doc, 'Задайте лимит там, где хотите себя ограничить, остальное оставьте пустым. Приложение посчитает, сколько можно потратить сегодня.'),
+      ...fields(first),
+      rest.length ? el(doc, 'details', { class: 'filters', ...(open ? { open: '' } : {}) }, el(doc, 'summary', {}, 'Ещё категории'), fields(rest)) : null,
+    ];
+  },
 };
 
 export function startPage(doc, state, actions) {

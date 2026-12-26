@@ -8,8 +8,8 @@ import { formatMoney } from './money.js';
 import { monthly, yearFacts, years } from './stats.js';
 
 function compare(doc, now, before) {
-  if (!now && !before) return null;
-  const percent = before ? Math.round((now / before - 1) * 100) : 0;
+  if (!before) return null;
+  const percent = Math.round((now / before - 1) * 100);
   return el(doc, 'small', {}, `${percent ? `${percent > 0 ? '↑' : '↓'} ${Math.abs(percent)}% · ` : ''}было ${formatMoney(before)}`);
 }
 
@@ -52,7 +52,7 @@ export function yearPage(doc, state, actions) {
     facts.expenses.length ? card(doc, 'Куда уходят деньги', el(doc, 'ul', { class: 'list', id: 'year-expenses' }, facts.expenses.map((r) => {
       const percent = Math.round((r.total / whole.expense) * 100);
       return el(doc, 'li', {}, el(doc, 'div', { class: 'row' }, beside(doc, tile(doc, r.category), scale(doc, r.category.name, formatMoney(r.total), r.total / whole.expense,
-        `${percent || '< 1'}%${facts.hasPast ? ` · было ${formatMoney(facts.had.get(r.category.id) ?? 0)}` : ''}`))));
+        `${percent || '< 1'}%${facts.had.has(r.category.id) ? ` · было ${formatMoney(facts.had.get(r.category.id))}` : ''}`))));
     }))) : null,
     facts.hasPast && facts.more.length ? card(doc, 'Стали тратить больше', el(doc, 'ul', { class: 'list', id: 'year-more' }, facts.more.map(shift))) : null,
     facts.hasPast && facts.less.length ? card(doc, 'Стали тратить меньше', el(doc, 'ul', { class: 'list', id: 'year-less' }, facts.less.map(shift))) : null,

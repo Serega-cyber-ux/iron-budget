@@ -310,6 +310,7 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 .filters summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: -8px; cursor: pointer; list-style: none; }
 .filters summary::-webkit-details-marker { display: none; }
 .filters summary::after { content: '+'; color: var(--muted); font-size: calc(20px * var(--size)); }
+.filters summary h2 { margin: 0; }
 .filters[open] summary { margin-bottom: 0; }
 .filters[open] summary::after { content: '−'; }
 

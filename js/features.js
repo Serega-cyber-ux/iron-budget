@@ -1,7 +1,7 @@
 // Функции приложения, которые можно выключить. Выключенная пропадает из разделов,
 // форм, главного экрана и напоминаний, но её записи остаются и возвращаются вместе с ней.
 import { PLANS, SECTIONS } from './sections.js';
-import { BLOCKS, MARK, SAVE, TEMPLATE, WISH, setting } from './settings.js';
+import { BLOCKS, MARK, SAVE, TEMPLATE, WISH, putSetting, setting } from './settings.js';
 
 const count = (n) => (n ? `Сохранено записей: ${n}` : '');
 export const FEATURES = [
@@ -27,6 +27,10 @@ export const FEATURES = [
 ];
 
 export const isOn = (data, id) => !setting(data, 'features').off.includes(id);
+// Новичку сразу показываем меньше. start — выбор стартовый: при первой встрече с устройством,
+// где уже есть данные, он уступает (см. meet.js). После правки в «Функциях» отметка пропадает
+export const NEWCOMER = ['invest', 'cushion', 'wishes', 'quiet'];
+export const newcomer = (data, off = NEWCOMER) => putSetting('features', { off, start: true })(data);
 export const switched = (data, id, on) => {
   const off = setting(data, 'features').off.filter((x) => x !== id);
   return { off: on ? off : [...off, id] };
