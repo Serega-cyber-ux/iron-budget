@@ -191,7 +191,7 @@ test('текст читается при любом цвете и фоне', () 
 test('порядок и скрытые блоки; новое не теряется', () => {
   const ids = (value) => visible(BLOCKS, value).map((b) => b.id);
   assert.ok(!ids(DEFAULTS.overview).includes('goals'));
-  assert.equal(ids(DEFAULTS.overview)[0], 'balance');
+  assert.equal(ids(DEFAULTS.overview)[0], 'daily');
   assert.deepEqual(ids({ order: ['top', 'balance'], hidden: ['due', 'нет такого'] }).slice(0, 3), ['top', 'balance', 'quick']);
   assert.ok(visible(SECTIONS, { order: [], hidden: SECTIONS.map((s) => s.id) }).some((s) => s.id === 'more'), '«Ещё» скрыть нельзя');
   const data = putSetting('order', { accounts: [], expense: ['other', 'food'], income: [] })(sample());

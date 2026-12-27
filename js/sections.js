@@ -47,7 +47,8 @@ export const SECTIONS = [
 const PAGES = [
   { id: 'edit', title: 'Операция', parent: 'operations', back: 'operations' },
   { id: 'start', title: 'Добро пожаловать', parent: 'overview' },
-  { id: 'year', title: 'Статистика за год', parent: 'overview', back: 'overview', needs: ['year'] },
+  { id: 'reports', title: 'Отчёты', parent: 'overview', back: 'overview', empty: 'Здесь будет, куда уходят деньги за месяц.' },
+  { id: 'year', title: 'Статистика за год', parent: 'overview', back: 'reports', needs: ['year'] },
   { id: 'limits', title: 'Лимиты на месяц', parent: 'budget', back: 'budget', needs: ['budget'] },
   { id: 'goal', title: 'Цель', parent: 'goals', back: 'goals', needs: ['goals'] },
   { id: 'payment', title: 'Платёж', parent: 'goals', back: 'goals', needs: ['payments'] },

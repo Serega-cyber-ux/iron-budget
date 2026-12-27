@@ -90,7 +90,7 @@ test('разделы показывают данные, комментарий �
   };
   assert.match(show('overview'), /4 126,55 ₴/);
   const list = show('operations');
-  assert.match(list, /обед <b>дома<\/b>/);
+  assert.match(list, /Обед <b>дома<\/b>/);
   assert.match(list, /−10 €в отчётах 500 ₴/);
   assert.match(list, /без суммы/);
   assert.match(show('budget'), /⚠ Превышен на 150 ₴/);
@@ -156,8 +156,8 @@ test('поиск и фильтры', () => {
   assert.deepEqual(find({ text: '123,45' }), ['2', 't']);
   assert.deepEqual(find({ text: '123.45' }), ['2', 't']);
   assert.deepEqual(find({ text: 'счет' }), ['t']);
-  assert.deepEqual(find({ text: 'зарплата' }), []);
-  assert.deepEqual(find({ text: 'зарплата', period: 'all' }), ['1']);
+  assert.deepEqual(find({ text: 'зарплата', period: 'month' }), []);
+  assert.deepEqual(find({ text: 'зарплата' }), ['1']);
   assert.deepEqual(find({ categoryId: 'food' }), ['2', '5']);
   assert.deepEqual(find({ type: 'transfer' }), ['t']);
   assert.deepEqual(find({ accountId: 'a2' }), ['t']);

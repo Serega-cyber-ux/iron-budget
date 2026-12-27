@@ -39,12 +39,11 @@ test('наличные в минусе: сверка из «Обзора» по�
   const { page, errors } = await open(t, { viewport: { width: 430, height: 932 } });
   await load(page, data());
   await tab(page, 'overview');
-  const year = await page.getByRole('link', { name: 'Статистика за год' }).boundingBox();
-  const next = await page.locator('a:has-text("Статистика за год") + .card').boundingBox();
-  assert.ok(next.y - year.y - year.height >= 8, 'кнопка не касается карточки');
   await page.locator('#forecast', { hasText: 'Прогноз на 31 декабря' }).waitFor();
+  await page.getByRole('link', { name: 'Отчёты за месяц и год' }).click();
   await page.getByText('Не поместилось целиком').waitFor();
   assert.ok(await page.locator('#days span:first-child i').evaluate((x) => x.offsetHeight) > 20);
+  await tab(page, 'overview');
   await page.getByText('«Наличные» меньше нуля').waitFor();
   await page.getByRole('link', { name: 'Сверить остаток' }).click();
   assert.equal(await plain(page.locator('#check-left')), '−300 ₴');

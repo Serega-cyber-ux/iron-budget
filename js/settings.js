@@ -6,9 +6,10 @@ import { fromOldLook, isOldLook } from './old-look.js';
 // Настройки хранятся в данных списком записей { id, value }: так они
 // отменяются, попадают в копию и объединяются наравне с остальным.
 export const BLOCKS = [
-  { id: 'balance', title: 'Остаток и счета' },
   { id: 'daily', title: 'Сколько можно сегодня', needs: ['budget'] },
+  { id: 'balance', title: 'Остаток и счета' },
   { id: 'quick', title: 'Быстрый ввод', needs: ['quick'], after: 'balance' },
+  { id: 'last', title: 'Последние операции' },
   { id: 'month', title: 'Доход и расход за месяц' },
   { id: 'expenses', title: 'Расходы по категориям' },
   { id: 'templates', title: 'Шаблоны', needs: ['templates'], after: 'quick' },
@@ -23,15 +24,19 @@ export const BLOCKS = [
   { id: 'facts', title: 'Итоги месяца' },
 ];
 
+// Подробности месяца живут в «Отчётах»; на «Обзор» их можно вернуть
+export const REPORTS = ['chart', 'incomes', 'top', 'facts'];
+
 export const DEFAULTS = {
   rates: { USD: null, EUR: null, at: null }, // десятитысячные гривны за единицу; at — когда введены; auto: false — не обновлять каждый день
   look: cleanLook(),
-  overview: { order: [], hidden: ['goals'] },
+  overview: { order: [], hidden: ['goals', ...REPORTS] },
   nav: { order: [], hidden: [] },
   features: { off: [] }, // выключенные функции
   regular: { no: [] }, // повторяющиеся траты, которые просили не предлагать
   pause: { seen: null }, // перерывы, начавшиеся до этого дня включительно, уже обсудили
   main: { accountId: null }, // чем платят чаще; пусто — как в последней записи
+  monthEnd: { closed: null }, // месяц, итог которого закрыли
   week: { closed: null }, // понедельник, в который закрыли итог недели
   order: { accounts: [], expense: [], income: [], templates: [], plans: [] },
 };
@@ -41,7 +46,10 @@ const lookOf = (value) => (value && !('preset' in value) ? fromOldLook(value) : 
 
 export const setting = (data, id) => {
   const value = data.settings.find((s) => s.id === id)?.value;
-  return id === 'look' ? lookOf(value) : { ...DEFAULTS[id], ...value };
+  // Кто настраивал «Обзор» сам, включает новую карточку тоже сам
+  if (id === 'look') return lookOf(value);
+  const all = { ...DEFAULTS[id], ...value };
+  return id === 'overview' && value && !all.order.includes('last') ? { ...all, hidden: [...all.hidden, 'last'] } : all;
 };
 
 export const putSetting = (id, value) => (data) => ({
@@ -68,6 +76,7 @@ const RULES = {
   pause: (v) => isDay(v.seen),
   main: (v) => isId(v.accountId),
   week: (v) => isDay(v.closed),
+  monthEnd: (v) => v.closed === null || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.closed),
   nav: (v) => isIds(v.order) && isIds(v.hidden),
   order: (v) => isIds(v.accounts) && isIds(v.expense) && isIds(v.income) && isIds(v.templates) && isIds(v.plans),
   save: (v) => isSum(v.amount) && Number.isInteger(v.day) && v.day >= 1 && v.day <= 31 && isId(v.accountId) && isId(v.toAccountId) && isId(v.goalId)

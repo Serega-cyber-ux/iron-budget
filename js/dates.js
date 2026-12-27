@@ -42,6 +42,12 @@ export function addDays(date, days) {
   return d.toISOString().slice(0, 10);
 }
 
+// Заголовок дня в списке: «Сегодня», «Вчера», «19 декабря, суббота»
+export function dayHead(date, today) {
+  const near = { [today]: 'Сегодня', [addDays(today, -1)]: 'Вчера', [addDays(today, 1)]: 'Завтра' };
+  return near[date] ?? `${date.slice(0, 4) === today.slice(0, 4) ? shortDay(date) : dayLabel(date)}, ${weekday(date)}`;
+}
+
 // Для поля формы: «21 декабря, сегодня»; чужой год пишем
 export function dateWords(date, today) {
   if (!date) return 'Не указана';

@@ -39,9 +39,19 @@ export function allowance(data, today) {
   // Неистраченные за месяц лимиты — не повод потратить всё в последний день
   const month = daysIn(monthOf(today));
   const usual = perDay(list.reduce((s, x) => s + x.category.limit, 0), month);
+  // Почему сегодня ноль: человек должен понять, что с этим делать
+  function whyZero() {
+    if (available + spentToday > 0) return { id: 'little' };
+    if (money < left) return money + held > 0 ? { id: 'payments', planned: held } : { id: 'money' };
+    const byLimit = list.reduce((s, x) => s + x.left, 0);
+    if (byLimit > 0) return { id: 'payments', planned: held };
+    const worst = [...list].sort((a, b) => a.left - b.left)[0];
+    return { id: 'limits', spent: list.reduce((s, x) => s + x.spent, 0), limit: list.reduce((s, x) => s + x.category.limit, 0), worst: worst.left < 0 ? worst : null };
+  }
   const calm = (sum, n) => Math.min(perDay(sum, n), Math.floor(usual * Math.max(1, n / CALM_DAYS) / HRYVNIA) * HRYVNIA);
   const norm = calm(available + spentToday, days);
   return {
+    ...(norm ? {} : { why: whyZero() }),
     days,
     ...(saved ? { saved } : {}),
     ...(held ? { planned: held } : {}),

@@ -12,9 +12,9 @@ import { VERSION } from './version.js';
 import { el, icon } from './shell.js';
 import { offlineHint, offlineLabel, hasUpdate } from './offline.js';
 import { CURRENCIES, formatMoney, rateInput } from './money.js';
-import { dayLabel, dayOf, greeting, weekday, monthLabel, monthOf, shortDay, toDate } from './dates.js';
+import { dayHead, dayLabel, dayOf, greeting, weekday, monthLabel, monthOf, shortDay, toDate } from './dates.js';
 import {
-  accountBalances, balance, byCategory, byDay, comparison, daily as spentByDay, inMonth, isFiltered, limits,
+  accountBalances, balance, byCategory, byDay, comparison, daily as spentByDay, inMonth, isEverywhere, isFiltered, limits,
   isInvest, missingRates, monthFacts, months, rateOf, search, summary, totals,
 } from './stats.js';
 import { bankCard, firstCard, homeCard } from './home-view.js';
@@ -24,17 +24,20 @@ import { forecast } from './forecast.js';
 import { link } from './sections.js';
 import { daysWord, pauseDates, pauseNow } from './pause.js';
 import { weekReport } from './week.js';
-import { setting, visible } from './settings.js';
+import { REPORTS, setting, visible } from './settings.js';
+import { monthReport } from './month-end.js';
+import { swipeable } from './swipe.js';
 import { arrangeForm, ratesForm } from './personal-view.js';
 import { lockPage } from './lock-view.js';
 import { syncPage } from './sync-view.js';
-import { beside, button, card, fact, linkButton, ring, scale, text, tile, tileSum, uiTile } from './ui.js';
+import { beside, bigMoney, button, card, fact, linkButton, ring, scale, text, tile, tileSum, uiTile } from './ui.js';
 import { investLine, investPage } from './invest-view.js';
 import { investedIn } from './invest.js';
 import { savedMarks } from './saving.js';
 import { cushionPage, markPage, putPage, restFacts, saveCard, savePage, wishPage } from './saving-view.js';
 import { debtForm, dueCard, goalForm, goalsCard, paymentForm, plans } from './plans-view.js';
 import { leftNow } from './check.js';
+import { categoryChoices } from './edit.js';
 import { accountForm, accountList, checkForm, categoryForm, categoryList, limitsForm, operationForm, quickBar, select, TYPES } from './forms.js';
 
 function monthSwitch(doc, { data, month, today }, { onMonth }) {
@@ -130,7 +133,7 @@ function firstDay(doc, state, actions) {
   const quick = quickBar(doc, state, actions);
   const empty = data.accounts.every((a) => !a.start);
   return [
-    el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), accounts(doc, data),
+    el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, bigMoney(doc, balance(data))), accounts(doc, data),
       empty ? linkButton(doc, 'Указать, сколько денег сейчас', '#accounts', 'plain') : null),
     isOn(data, 'budget') ? daily(doc, data, today) : null,
     quick,
@@ -141,58 +144,46 @@ function firstDay(doc, state, actions) {
   ];
 }
 
-function overview(doc, state, actions, section) {
-  if (!state.data.operations.length) return firstDay(doc, state, actions);
+// Всё про один месяц: и для «Обзора», и для «Отчётов»
+function monthBlocks(doc, state, actions, month, top) {
   const { data, today } = state;
-  const shown = visible(blocksOf(data), setting(data, 'overview'));
-  // Без переключателя месяца показываем текущий
-  const month = shown.some((b) => b.id === 'month') ? state.month : monthOf(today);
   const ops = inMonth(data, month);
   const now = totals(ops);
   const versus = comparison(data, month, today);
-  const [thisTime, lastTime] = [totals(versus.now), totals(versus.before)];
+  const past = versus.early ? [] : versus.before;
+  const [thisTime, lastTime] = [totals(versus.now), totals(past)];
   const facts = monthFacts(data, month, today);
   const days = spentByDay(data, month);
-  const list = (title, type, total, top = Infinity) => {
+  const list = (title, type, total, limit = Infinity) => {
     const rows = byCategory(data, ops, type);
-    const before = new Map(byCategory(data, versus.before, type).map((x) => [x.category.id, x.total]));
+    const before = new Map(byCategory(data, past, type).map((x) => [x.category.id, x.total]));
     const line = (r) => {
       const percent = Math.round((r.total / total) * 100);
       return el(doc, 'li', {}, el(doc, 'a', { class: 'row', href: '#operations', click: () => actions.onFilter({ type, categoryId: r.category.id }) },
         beside(doc, tile(doc, r.category), scale(doc, r.category.name, formatMoney(r.total), r.total / total,
           [`${percent || '< 1'}%`, before.has(r.category.id) && `было ${formatMoney(before.get(r.category.id))}`].filter(Boolean).join(' · ')))));
     };
-    return rows.length ? card(doc, title, el(doc, 'ul', { class: 'list', id: `top-${type}s` }, rows.slice(0, top).map(line)),
-      rows.length > top ? el(doc, 'details', { class: 'filters' }, el(doc, 'summary', {}, `Ещё категорий: ${rows.length - top}`),
-        el(doc, 'ul', { class: 'list' }, rows.slice(top).map(line))) : null) : null;
+    return rows.length ? card(doc, title, el(doc, 'ul', { class: 'list', id: `top-${type}s` }, rows.slice(0, limit).map(line)),
+      rows.length > limit ? el(doc, 'details', { class: 'filters' }, el(doc, 'summary', {}, `Ещё категорий: ${rows.length - limit}`),
+        el(doc, 'ul', { class: 'list' }, rows.slice(limit).map(line))) : null) : null;
   };
   const period = versus.full
     ? lower(monthLabel(versus.previous))
     : `1–${versus.last} ${shortDay(`${versus.previous}-01`).split(' ')[1]}`;
-  const blocks = {
-    balance: () => el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), balanceNow(doc, data, today), accounts(doc, data, 0, SEEN), cashBelow(doc, data, today), moneyMore(doc, data, accounts(doc, data, SEEN))),
-    quick: () => quickBar(doc, state, actions),
-    templates: () => templatesCard(doc, state, actions),
-    due: () => dueCard(doc, state, actions),
+  return {
     month: () => [
       monthSwitch(doc, state, actions),
       el(doc, 'div', { class: 'tiles' },
         el(doc, 'section', { class: 'card' }, uiTile(doc, 'down'), el(doc, 'h2', {}, 'Доход'), tileSum(doc, 'income', now.income), change(doc, thisTime.income, lastTime.income, 'income-change')),
         el(doc, 'section', { class: 'card' }, uiTile(doc, 'up'), el(doc, 'h2', {}, 'Расход'), tileSum(doc, 'expense', now.expense), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
-      lastTime.income || lastTime.expense ? el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`) : null,
+      lastTime.income || lastTime.expense ? el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`) : versus.early && versus.before.length ? el(doc, 'p', { class: 'hint', id: 'early' }, 'Сравнение с прошлым месяцем появится 4-го числа.') : null,
       restFacts(doc, data, month),
-      isOn(data, 'year') ? linkButton(doc, 'Статистика за год', '#year', 'plain') : null,
     ],
-    daily: () => (month === monthOf(today) ? daily(doc, data, today) ?? noLimits(doc) : null),
-    forecast: () => (month === monthOf(today) ? forecastCard(doc, data, today) : null),
-    warnings: () => warnings(doc, data, month),
-    save: () => saveCard(doc, state, actions, false),
-    goals: () => goalsCard(doc, data, today),
     chart: () => (now.expense ? card(doc, 'Расходы по дням', dayChart(doc, days, month,
       month === monthOf(today) ? dayOf(today) - 1 : days.indexOf(Math.max(...days)))) : null),
-    expenses: () => list('Расходы по категориям', 'expense', now.expense, 3),
+    expenses: () => list('Расходы по категориям', 'expense', now.expense, top),
     incomes: () => list('Доходы по источникам', 'income', now.income),
-    top: () => (facts.top.length ? card(doc, 'Крупные траты', el(doc, 'ul', { class: 'list' }, facts.top.map(operationRow(doc, data, true)))) : null),
+    top: () => (facts.top.length ? card(doc, 'Крупные траты', el(doc, 'ul', { class: 'list' }, facts.top.map(operationRow(doc, data, shortDay)))) : null),
     facts: () => foldable(doc, state, actions, 'Итоги месяца', el(doc, 'dl', { class: 'facts' },
       fact(doc, 'Остаток на начало', formatMoney(facts.start)),
       fact(doc, 'Остаток на конец', formatMoney(facts.end)),
@@ -200,8 +191,52 @@ function overview(doc, state, actions, section) {
       facts.average === null ? null : fact(doc, 'Средний расход в день', formatMoney(facts.average), 'average'),
       fact(doc, 'Операций', String(ops.length)))),
   };
+}
+
+const RECENT = 3;
+function lastCard(doc, { data, today }, actions) {
+  const ops = data.operations.map((o, i) => [o, i]).filter(([o]) => o.date <= today)
+    .sort(([a, i], [b, j]) => (a.date === b.date ? j - i : a.date < b.date ? 1 : -1)).slice(0, RECENT).map(([o]) => o);
+  return ops.length ? el(doc, 'section', { class: 'card', id: 'last' },
+    el(doc, 'div', { class: 'head' }, el(doc, 'h2', {}, 'Последние операции'), el(doc, 'a', { class: 'tune', href: '#operations', click: () => actions.onFilter({}) }, 'Все')),
+    el(doc, 'ul', { class: 'list' }, ops.map(operationRow(doc, data, (date) => dayHead(date, today).split(',')[0])))) : null;
+}
+
+function reports(doc, state, actions, section) {
+  const { data, month } = state;
+  if (!data.operations.length) return [nothing(doc, state, section) ?? card(doc, null, text(doc, section.empty), linkButton(doc, 'Добавить операцию', '#add'))];
+  const blocks = monthBlocks(doc, state, actions, month);
+  const parts = ['month', 'expenses', ...REPORTS].map((id) => [blocks[id]()].flat());
+  parts.push([isOn(data, 'year') ? linkButton(doc, 'Статистика за год', '#year', 'plain') : null]);
+  return state.wide ? columns(doc, parts) : parts.flat();
+}
+
+function overview(doc, state, actions) {
+  if (!state.data.operations.length) return firstDay(doc, state, actions);
+  const { data, today } = state;
+  const own = setting(data, 'overview').order.length > 0;
+  let shown = visible(blocksOf(data), setting(data, 'overview'));
+  // Без переключателя месяца показываем текущий
+  const month = shown.some((b) => b.id === 'month') ? state.month : monthOf(today);
+  // Главное число — сколько можно сегодня. Пока лимитов нет, главное — остаток
+  const main = month === monthOf(today) && shown.some((b) => b.id === 'daily') && Boolean(allowance(data, today));
+  if (!main && !own) shown = [...shown].sort((a, b) => (b.id === 'balance') - (a.id === 'balance'));
+  const blocks = {
+    ...monthBlocks(doc, state, actions, month, 3),
+    balance: () => el(doc, 'section', { class: `card ${main ? '' : 'hero'}`.trim() }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, bigMoney(doc, balance(data))), balanceNow(doc, data, today), accounts(doc, data, 0, SEEN), cashBelow(doc, data, today), moneyMore(doc, data, accounts(doc, data, SEEN))),
+    quick: () => quickBar(doc, state, actions),
+    templates: () => templatesCard(doc, state, actions),
+    due: () => dueCard(doc, state, actions),
+    last: () => lastCard(doc, state, actions),
+    daily: () => (month === monthOf(today) ? daily(doc, data, today) ?? noLimits(doc) : null),
+    forecast: () => (month === monthOf(today) ? forecastCard(doc, data, today) : null),
+    warnings: () => warnings(doc, data, month, actions),
+    save: () => saveCard(doc, state, actions, false),
+    goals: () => goalsCard(doc, data, today),
+  };
   const notices = [
     pauseCard(doc, state, actions),
+    monthCard(doc, state, actions),
     weekCard(doc, state, actions),
     homeCard(doc, state, actions),
     bankCard(doc, state, actions),
@@ -211,9 +246,9 @@ function overview(doc, state, actions, section) {
       button(doc, 'Сохранить в файл', actions.onExport)) : null,
   ];
   // Главное — первым; кто расставил блоки сам, видит напоминания сверху, как раньше
-  const first = setting(data, 'overview').order.length ? 0 : 3;
+  const first = own ? 0 : 3;
   const at = (list) => list.map((b) => [blocks[b.id]()].flat());
-  const parts = [...at(shown.slice(0, first)), ...notices.map((x) => [x]), ...at(shown.slice(first))];
+  const parts = [...at(shown.slice(0, first)), ...notices.map((x) => [x]), ...at(shown.slice(first)), [linkButton(doc, isOn(data, 'year') ? 'Отчёты за месяц и год' : 'Отчёты за месяц', '#reports', 'plain')]];
   return state.wide ? columns(doc, parts) : parts.flat();
 }
 
@@ -223,12 +258,18 @@ function amountLabel(o) {
   return formatMoney(o.type === 'expense' ? -o.amount : o.amount, o.currency, { plus: true });
 }
 
-function operationRow(doc, data, dated) {
+const upper = (s) => s[0].toUpperCase() + s.slice(1);
+
+// dated — чем подписать дату; pick — выбор нескольких записей
+function operationRow(doc, data, dated, pick) {
   const items = new Map([...data.categories, ...data.accounts].map((x) => [x.id, x]));
   const names = new Map([...items].map(([id, x]) => [id, x.name]));
   const several = data.accounts.length > 1;
-  const title = (o) => (o.mark ? 'В копилку' : o.debt ? 'Долг' : o.type === 'transfer' ? `${names.get(o.accountId)} → ${names.get(o.toAccountId)}` : names.get(o.categoryId));
-  const details = (o) => [dated ? shortDay(o.date) : '', several && o.type !== 'transfer' ? names.get(o.accountId) : '', o.note].filter(Boolean).join(' · ');
+  const kind = (o) => (o.mark ? 'В копилку' : o.debt ? 'Долг' : o.type === 'transfer' ? `${names.get(o.accountId)} → ${names.get(o.toAccountId)}` : names.get(o.categoryId));
+  // Своё слово узнаётся быстрее категории: крупно «Кофе», мелко «Еда»
+  const byNote = (o) => Boolean(o.note.trim()) && !o.mark && o.type !== 'transfer';
+  const title = (o) => (byNote(o) ? upper(o.note.trim()) : kind(o));
+  const details = (o) => [dated ? dated(o.date) : '', byNote(o) ? kind(o) : '', several && o.type !== 'transfer' ? names.get(o.accountId) : '', byNote(o) ? '' : o.note].filter(Boolean).join(' · ');
   const currency = new Map(data.accounts.map((a) => [a.id, a.currency]));
   // Перевод между валютами: сколько пришло; трата в валюте: сколько это в гривне
   const second = (o) => {
@@ -238,12 +279,18 @@ function operationRow(doc, data, dated) {
     if (target === o.currency) return null;
     return `пришло ${target === 'UAH' ? formatMoney(o.base) : formatMoney(o.toAmount, target)}`;
   };
-  return (o) => el(doc, 'li', {}, el(doc, 'a', { class: 'op', href: link(o.mark ? 'mark' : 'edit', o.id), 'data-op': o.id },
+  const row = (o, inside) => {
+    if (!pick) return el(doc, 'a', { class: 'op', href: link(o.mark ? 'mark' : 'edit', o.id), 'data-op': o.id, ...(o.mark || dated ? {} : { 'data-swipe': o.id }) }, ...inside);
+    const box = el(doc, 'input', { type: 'checkbox', 'data-pick': o.id, change: (e) => pick.toggle(o.id, e.target.checked) });
+    if (pick.ids.has(o.id)) box.setAttribute('checked', '');
+    return el(doc, 'label', { class: 'op pick' }, box, ...inside);
+  };
+  return (o) => el(doc, 'li', {}, row(o, [
     o.mark ? uiTile(doc, 'save') : o.type === 'transfer' ? uiTile(doc, 'transfer') : o.debt ? uiTile(doc, 'debt') : tile(doc, items.get(o.categoryId)),
     el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, title(o)), details(o) ? el(doc, 'small', {}, details(o)) : null),
     el(doc, 'div', { class: 'amount' },
       el(doc, 'b', { class: o.type }, amountLabel(o)),
-      second(o) ? el(doc, 'small', {}, second(o)) : null)));
+      second(o) ? el(doc, 'small', {}, second(o)) : null)]));
 }
 
 function daySum(doc, list) {
@@ -258,17 +305,43 @@ function operations(doc, state, actions, section) {
   if (none) return [none];
   const { filter } = state;
   const data = { ...state.data, operations: [...state.data.operations, ...savedMarks(state.data)] };
-  const line = operationRow(doc, data);
+  const pick = state.pick ? { ids: state.pick, toggle: (id, on) => { if (on) state.pick.add(id); else state.pick.delete(id); drawBar(); } } : null;
+  const line = operationRow(doc, data, null, pick);
   const results = el(doc, 'div', { id: 'results' });
+  if (!pick) swipeable(results, actions.onSwipe);
+  const bar = pick ? el(doc, 'section', { class: 'card picked', role: 'group', 'aria-label': 'Выбранные записи' }) : null;
+  let seen = [];
+  function drawBar() {
+    const chosen = seen.filter((o) => pick.ids.has(o.id));
+    const { expense, income } = totals(chosen);
+    const types = new Set(chosen.map((o) => (o.debt ? 'debt' : o.type)));
+    const type = types.size === 1 && !types.has('transfer') && !types.has('debt') ? [...types][0] : null;
+    const to = { categoryId: '' };
+    bar.replaceChildren(...[
+      el(doc, 'p', { id: 'picked', role: 'status' }, chosen.length ? [`Выбрано: ${chosen.length}`, expense ? `расход ${formatMoney(expense)}` : '', income ? `доход ${formatMoney(income)}` : ''].filter(Boolean).join(' · ') : 'Отметьте записи в списке.'),
+      type ? select(doc, to, 'categoryId', 'Сменить категорию', [['', 'Выберите'], ...categoryChoices(data, type).filter((c) => !c.intoId).map((c) => [c.id, c.name])], () => to.categoryId && actions.onPickCategory(chosen, to.categoryId)) : null,
+      el(doc, 'div', { class: 'pair' },
+        chosen.length ? button(doc, 'Удалить', () => actions.onPickDelete(chosen), 'plain') : button(doc, 'Отметить все', () => { for (const o of seen) pick.ids.add(o.id); fill(); }, 'plain'),
+        button(doc, 'Готово', () => actions.onPick(false), 'plain')),
+    ].filter(Boolean));
+  }
   const months = monthSwitch(doc, { ...state, data }, actions);
   const reset = button(doc, 'Сбросить поиск и фильтры', () => actions.onFilter({}), 'plain');
   let limit = PAGE;
+  const tools = el(doc, 'div', { class: 'tools' },
+    state.swipeHint ? el(doc, 'p', { class: 'hint', id: 'swipe-hint' }, 'Смахните запись влево, чтобы удалить, вправо — чтобы повторить.') : el(doc, 'span'),
+    button(doc, 'Выбрать', () => actions.onPick(true), 'quiet'));
 
   // Обновляется только список: поле поиска не теряет ввод и клавиатуру
   function fill() {
-    const found = search(data, state.month, filter);
+    const found = search(data, state.month, filter).filter((o) => !pick || !o.mark);
     const active = isFiltered(filter);
-    const all = filter.period === 'all';
+    const all = isEverywhere(filter);
+    const here = all && filter.period === 'auto' ? found.filter((o) => monthOf(o.date) === state.month).length : 0;
+    seen = found;
+    // Что пропало из списка, то и не выбрано: невидимое не удаляем
+    if (pick) for (const id of [...pick.ids]) if (!found.some((o) => o.id === id)) pick.ids.delete(id);
+    if (pick) drawBar();
     const sums = totals(found);
     months.hidden = all;
     reset.hidden = !active;
@@ -278,27 +351,30 @@ function operations(doc, state, actions, section) {
     const days = new Map();
     for (const [date, o] of shown) days.set(date, [...(days.get(date) ?? []), o]);
     results.replaceChildren(...[
+      bar,
       active && found.length ? el(doc, 'p', { class: 'hint', id: 'found', role: 'status' },
         [`Найдено: ${found.length}`, sums.expense ? `расход ${formatMoney(sums.expense)}` : '', sums.income ? `доход ${formatMoney(sums.income)}` : ''].filter(Boolean).join(' · ')) : null,
+      here && here < found.length ? button(doc, `Только ${lower(monthLabel(state.month))}: ${here}`, () => actions.onFilter({ ...filter, period: 'month' }), 'plain small') : null,
+      !pick && found.some((o) => !o.mark) ? tools : null,
       found.length ? null : card(doc, null,
         text(doc, !active ? 'В этом месяце операций нет.' : all ? 'Ничего не найдено.' : 'В этом месяце ничего не найдено.'),
         everywhere ? button(doc, `Показать за всё время: ${everywhere}`, () => actions.onFilter({ ...filter, period: 'all' }), 'plain') : null),
-      ...[...days].map(([date, list]) => card(doc, null, el(doc, 'div', { class: 'head' }, el(doc, 'h2', {}, dayLabel(date)), daySum(doc, whole.get(date))), el(doc, 'ul', { class: 'list' }, list.map(line)))),
+      ...[...days].map(([date, list]) => card(doc, null, el(doc, 'div', { class: 'head' }, el(doc, 'h2', {}, dayHead(date, state.today)), daySum(doc, whole.get(date))), el(doc, 'ul', { class: 'list' }, list.map(line)))),
       found.length > limit ? button(doc, 'Показать ещё', () => { limit += PAGE; fill(); }, 'plain') : null,
     ].filter(Boolean));
   }
   const refill = () => { limit = PAGE; fill(); };
 
-  const query = el(doc, 'input', { id: 'search', type: 'search', enterkeyhint: 'search', autocomplete: 'off', placeholder: 'Поиск', 'aria-label': 'Поиск операций',
+  const query = el(doc, 'input', { id: 'search', type: 'search', enterkeyhint: 'search', autocomplete: 'off', placeholder: 'Поиск по всем записям', 'aria-label': 'Поиск операций',
     input: (e) => { filter.text = e.target.value; refill(); } });
   query.value = filter.text;
   const group = (type) => data.categories.filter((c) => c.type === type).map((c) => [c.id, c.name]);
   const filters = el(doc, 'details', { class: 'filters' }, el(doc, 'summary', {}, 'Фильтры'),
-    select(doc, filter, 'period', 'Период', [['month', 'Выбранный месяц'], ['all', 'Всё время']], refill),
+    select(doc, filter, 'period', 'Период', [['auto', 'Месяц, а поиск — везде'], ['month', 'Только выбранный месяц'], ['all', 'Всё время']], refill),
     select(doc, filter, 'type', 'Вид', [['', 'Все'], ...TYPES], refill),
     select(doc, filter, 'categoryId', 'Категория', [['', 'Все'], [group('expense'), 'Расходы'], [group('income'), 'Доходы']], refill),
     data.accounts.length > 1 ? select(doc, filter, 'accountId', 'Счёт', [['', 'Все'], ...data.accounts.map((a) => [a.id, a.name])], refill) : null);
-  if (filter.type || filter.categoryId || filter.accountId || filter.period === 'all') filters.setAttribute('open', '');
+  if (filter.type || filter.categoryId || filter.accountId || filter.period !== 'auto') filters.setAttribute('open', '');
   fill();
   return [el(doc, 'section', { class: 'card search' }, query, filters, reset), months, results];
 }
@@ -308,24 +384,35 @@ const STATES = {
   near: (x) => `⚠ Почти исчерпан, осталось ${formatMoney(x.left)}`,
   ok: (x) => `Осталось ${formatMoney(x.left)}`,
 };
-const limitRow = (doc, x) => el(doc, 'li', { class: 'row' }, beside(doc, x.category.id ? tile(doc, x.category) : uiTile(doc, 'accounts'),
-  scale(doc, x.category.name, `${formatMoney(x.spent)} из ${formatMoney(x.category.limit)}`, x.spent / x.category.limit, STATES[limitState(x)](x), limitState(x))));
+const limitRow = (doc, x, actions) => el(doc, 'li', {}, el(doc, ...(x.category.id ? ['a', { class: 'row', href: '#operations', click: () => actions.onFilter({ type: 'expense', categoryId: x.category.id }) }] : ['div', { class: 'row' }]), beside(doc, x.category.id ? tile(doc, x.category) : uiTile(doc, 'accounts'),
+  scale(doc, x.category.name, `${formatMoney(x.spent)} из ${formatMoney(x.category.limit)}`, x.spent / x.category.limit, STATES[limitState(x)](x), limitState(x)))));
 
 const noLimits = (doc) => card(doc, 'Сколько можно в день', text(doc, 'Задайте лимит, и здесь будет сумма на сегодня.'), linkButton(doc, 'Задать лимит', '#limits', 'plain'));
+
+// Ноль без объяснения выглядит поломкой: называем причину и что делать
+const ZERO = {
+  limits: (w) => [`Лимиты на месяц израсходованы: ${formatMoney(w.spent)} из ${formatMoney(w.limit)}.${w.worst ? ` Больше всего сверх лимита «${w.worst.category.name}» — на ${formatMoney(-w.worst.left)}.` : ''}`, 'Изменить лимиты', '#limits'],
+  payments: (w) => [`Всё, что осталось, уйдёт на платежи до конца месяца: ${formatMoney(w.planned)}.`, 'Посмотреть платежи', '#ahead'],
+  money: () => ['На счетах не осталось денег, которые можно тратить.', 'Проверить счета', '#accounts'],
+  little: () => ['До конца месяца осталось меньше гривны в день.', 'Изменить лимиты', '#limits'],
+};
 
 function daily(doc, data, today) {
   const a = allowance(data, today);
   if (!a) return null;
   const over = a.today < 0;
-  return card(doc, null,
+  const [reason, label, href] = a.why ? ZERO[a.why.id](a.why) : [];
+  return el(doc, 'section', { class: 'card hero' },
     el(doc, 'div', { class: 'gauge' },
       el(doc, 'div', {}, el(doc, 'h2', {}, over ? 'Сегодня сверх нормы' : 'Сегодня ещё можно'),
-        el(doc, 'p', { class: 'big', id: 'allowance' }, formatMoney(Math.abs(a.today)))),
+        el(doc, 'p', { class: 'big', id: 'allowance' }, bigMoney(doc, Math.abs(a.today)))),
       ring(doc, over ? 1 : a.norm ? a.today / a.norm : 0, 'accounts', over ? 'over' : '')),
-    text(doc, `Норма на день ${formatMoney(a.norm)}, потрачено ${formatMoney(a.spentToday)}.${a.planned ? ` Платежи до конца месяца уже вычтены: ${formatMoney(a.planned)}.` : ''}`),
-    a.next === null ? null : text(doc, `Дальше — по ${formatMoney(a.next)} в день, дней: ${a.days - 1}.`),
+    a.why ? el(doc, 'p', { id: 'zero' }, `${reason}${a.spentToday ? ` Сегодня потрачено ${formatMoney(a.spentToday)}.` : ''}`) : null,
+    a.why && (href !== '#ahead' || isOn(data, 'payments')) ? linkButton(doc, label, href, 'plain') : null,
+    a.why ? null : text(doc, `Норма на день ${formatMoney(a.norm)}, потрачено ${formatMoney(a.spentToday)}.${a.planned ? ` Платежи до конца месяца уже вычтены: ${formatMoney(a.planned)}.` : ''}`),
+    a.next === null || a.why ? null : text(doc, `Дальше — по ${formatMoney(a.next)} в день, дней: ${a.days - 1}.`),
     a.spare ? text(doc, `До конца месяца в запасе ещё ${formatMoney(a.spare)}. Норму держим обычной: лишнее лучше отложить, чем потратить за день.`) : null,
-    a.byMoney ? text(doc, `Денег на счетах${a.saved ? ' без отложенного' : ''} меньше, чем осталось по лимитам, поэтому считаем от остатка.`) : null);
+    a.byMoney && !a.why ? text(doc, `Денег на счетах${a.saved ? ' без отложенного' : ''} меньше, чем осталось по лимитам, поэтому считаем от остатка.`) : null);
 }
 
 function pauseCard(doc, { data, today }, actions) {
@@ -337,6 +424,22 @@ function pauseCard(doc, { data, today }, actions) {
       button(doc, 'Сверить остаток', () => actions.onPauseCheck(), 'plain'),
       button(doc, 'Трат не было', () => actions.onPauseCalm(p), 'plain'),
       button(doc, 'Скрыть', () => actions.onPauseHide(), 'plain')));
+}
+
+function monthCard(doc, { data, today }, actions) {
+  const m = isOn(data, 'week') && monthReport(data, today);
+  if (!m) return null;
+  const by = m.before === null ? null : m.spent - m.before;
+  const left = m.income - m.spent;
+  return el(doc, 'section', { class: 'card', id: 'month-end' }, el(doc, 'h2', {}, `Итог месяца: ${lower(monthLabel(m.month))}`),
+    el(doc, 'p', { class: 'sum' }, `Потрачено ${formatMoney(m.spent)}`),
+    by === null ? null : text(doc, by ? `На ${formatMoney(Math.abs(by))} ${by < 0 ? 'меньше' : 'больше'}, чем месяцем раньше.` : 'Столько же, сколько месяцем раньше.'),
+    m.unknown ? text(doc, `Дней без записей: ${m.unknown}, поэтому сумма может быть неполной.`) : null,
+    el(doc, 'dl', { class: 'facts' }, m.top.map((x) => fact(doc, x.category.name, formatMoney(x.total))),
+      m.income ? fact(doc, left < 0 ? 'Потрачено сверх дохода' : 'Осталось от дохода', formatMoney(Math.abs(left)), 'month-left') : null),
+    el(doc, 'div', { class: 'pair' },
+      button(doc, 'Подробнее', () => actions.onMonthOpen(m.month)),
+      button(doc, 'Закрыть итог', actions.onMonthClose, 'plain')));
 }
 
 function weekCard(doc, { data, today }, actions) {
@@ -385,16 +488,16 @@ function budget(doc, state, actions, section) {
     month === monthOf(today) ? daily(doc, data, today) : null,
     card(doc, 'Лимиты на месяц', el(doc, 'ul', { class: 'list' },
       limitRow(doc, { category: { name: 'Всего', limit }, spent, left: limit - spent }),
-      list.map((x) => limitRow(doc, x))),
+      list.map((x) => limitRow(doc, x, actions))),
     text(doc, 'Категории без лимита сюда не входят.'),
     linkButton(doc, 'Изменить лимиты', '#limits', 'plain')),
   ];
 }
 
 // В «Обзоре» — только то, что требует внимания
-function warnings(doc, data, month) {
+function warnings(doc, data, month, actions) {
   const list = limits(data, inMonth(data, month)).filter((x) => limitState(x) !== 'ok');
-  return list.length ? card(doc, 'Следите за лимитами', el(doc, 'ul', { class: 'list', id: 'warnings' }, list.map((x) => limitRow(doc, x)))) : null;
+  return list.length ? card(doc, 'Следите за лимитами', el(doc, 'ul', { class: 'list', id: 'warnings' }, list.map((x) => limitRow(doc, x, actions)))) : null;
 }
 
 function describe(doc, data) {
@@ -444,6 +547,7 @@ function more(doc, state, actions) {
     card(doc, 'Настройка', menu([
       ['accounts', 'Счета', 'accounts'],
       ['categories', 'Категории', 'categories'],
+      ['reports', 'Отчёты', 'chart'],
       isOn(data, 'year') ? ['year', 'Статистика за год', 'chart'] : null,
       isOn(data, 'templates') ? ['templates', 'Шаблоны', 'repeat'] : null,
       isOn(data, 'bank') ? ['bank', 'monobank', 'bank', state.mono?.on ? (state.mono.ask.length ? 'нужен ответ' : state.mono.error ? 'ошибка' : 'включён') : null] : null,
@@ -474,6 +578,7 @@ function more(doc, state, actions) {
 
 const VIEWS = {
   start: startPage,
+  reports,
   year: yearPage,
   bank: bankPage,
   push: pushPage,

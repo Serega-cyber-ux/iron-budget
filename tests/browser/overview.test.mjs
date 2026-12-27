@@ -14,9 +14,10 @@ test('обзор: сравнение, график, переход к опера
   // 1–21 декабря: 373,45; 1–21 ноября: 500
   assert.equal(await read(page, 'expense-change'), '↓ 25% · было 500 ₴');
   assert.equal(await read(page, 'versus'), '«Было» — это 1–21 ноября.');
-  assert.equal(await read(page, 'day'), '21 декабря: 0 ₴');
 
+  await page.getByRole('link', { name: 'Отчёты за месяц и год' }).click();
   await page.locator('#days').scrollIntoViewIfNeeded();
+  assert.equal(await read(page, 'day'), '21 декабря: 0 ₴');
   const box = await page.locator('#days').boundingBox();
   await page.touchscreen.tap(box.x + 2, box.y + 60);
   assert.equal(await read(page, 'day'), '1 декабря: 373,45 ₴');
@@ -37,7 +38,6 @@ test('поиск: ввод не сбивается, поиск за всё вр�
   await page.locator('#search').pressSequentially('зарпл');
   assert.equal(await page.locator('#search').inputValue(), 'зарпл');
   assert.ok(await page.locator('#search').evaluate((n) => n === document.activeElement));
-  await page.getByRole('button', { name: 'Показать за всё время: 1' }).click();
   assert.equal(await read(page, 'found'), 'Найдено: 1 · доход 5 000 ₴');
   assert.ok(await page.locator('.month').isHidden());
 

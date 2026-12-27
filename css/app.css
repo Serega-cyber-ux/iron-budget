@@ -242,6 +242,8 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 .hero { position: relative; background: linear-gradient(135deg, var(--soft), transparent 62%), var(--card-fill); }
 .hero h2 { color: var(--muted); font-size: calc(14px * var(--size)); font-weight: 500; }
 .hero p.big { font-size: calc(42px * var(--size)); }
+/* Копейки не мешают читать крупную сумму */
+.cents { color: var(--muted); font-size: .55em; font-weight: 500; }
 .facts.accounts { margin-top: 10px; }
 .facts.accounts div { align-items: center; }
 .facts.accounts dt { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--text); }
@@ -336,6 +338,25 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 li + li > .op { border-top: 1px solid var(--line); }
 .amount { flex: none; max-width: 52%; text-align: right; overflow-wrap: anywhere; }
 .amount .income { color: var(--income); }
+
+a.row::after { content: '›'; color: var(--muted); font-size: calc(20px * var(--size)); }
+
+/* Смахивание: под записью видно, что произойдёт */
+#results .list li { position: relative; overflow: hidden; }
+[data-swipe] { position: relative; z-index: 1; touch-action: pan-y; }
+li[data-side]::before { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 4px; color: var(--muted); font-weight: 600; }
+li[data-side="delete"]::before { content: 'Удалить'; justify-content: flex-end; }
+li[data-side="repeat"]::before { content: 'Повторить'; }
+li[data-side="delete"][data-ready]::before { color: var(--error); }
+li[data-side="repeat"][data-ready]::before { color: var(--income); }
+
+/* Выбор нескольких записей */
+.tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
+.tools .hint, .tools .button { margin: 0; }
+.tools .button { flex: none; }
+.picked { position: sticky; top: 0; z-index: 3; }
+.op.pick { cursor: pointer; }
+.op.pick input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
 
 .menu .op { min-height: 48px; }
 .menu .op::after { content: '›'; color: var(--muted); font-size: calc(20px * var(--size)); }
