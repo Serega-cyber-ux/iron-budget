@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { balance, load, open, tab } from './helpers.mjs';
+import { putSetting } from '../../js/settings.js';
+import { sample } from '../sample.mjs';
+
+const message = (page, text) => page.locator('#message', { hasText: text }).waitFor();
+const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
+const go = (page, name) => page.locator('#content').getByRole('link', { name }).first().click();
+const undo = async (page) => { await page.locator('#message button').click(); await message(page, 'Отменено'); };
+
+test('откладывать из остатка: отметкой, потом переводом на счёт; удаление возвращает сумму', async (t) => {
+  const { page, errors } = await open(t);
+  const data = sample();
+  data.accounts.push({ id: 'a3', name: 'Копилка', currency: 'UAH', start: 0, archived: false });
+  data.operations.push({ ...data.operations[0], id: 'dec', date: '2026-12-02', amount: 1000000, base: 1000000 });
+  await load(page, data);
+  await tab(page, 'goals');
+  await go(page, 'Задать сумму');
+  await click(page, 'Сохранить');
+  await page.getByText('Укажите сколько откладывать.').waitFor();
+  await page.locator('#amount').fill('3000');
+  await page.locator('#day').selectOption('25');
+  await click(page, 'Сохранить');
+  await message(page, 'сохранён');
+  await page.locator('#save-rest', { hasText: 'Остаток в этом месяце: 9 126,55 ₴' }).waitFor();
+  await page.locator('#saving-card', { hasText: 'До 31 декабря, осталось 3 000 ₴' }).waitFor();
+  await go(page, 'Отложить из остатка');
+  assert.equal(await page.locator('#put-amount').inputValue(), '3000');
+  await page.locator('label', { hasText: 'Весь остаток' }).click();
+  assert.equal(await page.locator('#put-amount').inputValue(), '9126,55');
+  await page.locator('#put-amount').fill('10000');
+  assert.ok(await page.locator('#how-own').isChecked());
+  await click(page, 'Отложить');
+  await page.getByText('В остатке только 9 126,55 ₴').waitFor();
+  await page.getByRole('button', { name: 'Всё равно отложить' }).waitFor();
+  await page.locator('#put-amount').fill('1000');
+  await click(page, 'Отложить');
+  await message(page, 'Отложено 1');
+  await page.locator('#saving-card', { hasText: 'До 31 декабря, осталось 2 000 ₴' }).waitFor();
+  await page.locator('#save-rest', { hasText: '8 126,55 ₴' }).waitFor();
+  assert.equal(await page.locator('#save-streak').textContent(), '1');
+  assert.equal(await balance(page), '14 126,55 ₴');
+  await page.locator('#saving-card').waitFor(); // и на главном экране
+  await page.locator('#month-rest', { hasText: '8 126,55 ₴' }).waitFor();
+  await tab(page, 'budget');
+  await page.locator('#month-rest', { hasText: '8 126,55 ₴' }).waitFor();
+
+  // Отметку видно в «Операциях», удаление возвращает сумму
+  await tab(page, 'operations');
+  await page.locator('a.op', { hasText: 'В копилку' }).click();
+  await click(page, 'Удалить');
+  await message(page, 'Удалена отметка');
+  assert.equal(await page.locator('a.op', { hasText: 'В копилку' }).count(), 0);
+  await tab(page, 'goals');
+  await page.locator('#save-rest', { hasText: '9 126,55 ₴' }).waitFor();
+
+  await go(page, 'Настроить план');
+  await page.locator('#to').selectOption({ label: 'Копилка' });
+  await page.locator('#accountId').selectOption({ label: 'Общий' });
+  await page.locator('#amount').fill('5000');
+  await click(page, 'Сохранить');
+  await message(page, 'сохранён');
+  await go(page, 'Отложить из остатка');
+  await click(page, 'Отложить');
+  await page.locator('#saving-card', { hasText: 'В этом месяце отложено' }).waitFor();
+  await tab(page, 'operations');
+  await page.locator('a.op', { hasText: 'Откладываю каждый месяц' }).click();
+  await click(page, 'Удалить операцию');
+  await message(page, 'Удалено');
+  await tab(page, 'goals');
+  await page.locator('#saving-card', { hasText: 'осталось 5 000 ₴' }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test('перерасход показан, отложить можно только осознанно', async (t) => {
+  const { page, errors } = await open(t);
+  await load(page, putSetting('save', { amount: 500000, day: 1, accountId: null, toAccountId: null, goalId: null })(sample()));
+  await tab(page, 'goals');
+  await page.locator('#save-rest.over', { hasText: 'Перерасход: 873,45 ₴' }).waitFor();
+  assert.ok(!(await page.locator('#saving-card').textContent()).includes('Срок был'));
+  await go(page, 'Отложить из остатка');
+  assert.equal(await page.locator('#put-amount').inputValue(), '');
+  await page.locator('#put-amount').fill('100');
+  await click(page, 'Отложить');
+  await page.getByText('В остатке только 0 ₴').waitFor();
+  await page.locator('#put-date').fill('2026-11-30');
+  await page.locator('#put-rest', { hasText: 'Ноябрь 2026: остаток 5 000 ₴' }).waitFor();
+  await page.locator('#put-date').fill('2026-12-21');
+  await click(page, 'Отложить');
+  await click(page, 'Всё равно отложить');
+  await message(page, 'Отложено 100');
+  await page.locator('#save-rest', { hasText: 'Перерасход: 973,45 ₴' }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test('подушка и желания: рассчитать, купить, передумать, копить', async (t) => {
+  const { page, errors } = await open(t);
+  await load(page, sample());
+  await tab(page, 'goals');
+  await go(page, 'Рассчитать');
+  await page.getByRole('checkbox', { name: 'Общий' }).check();
+  await page.locator('#spend').fill('2000');
+  await click(page, 'Сохранить');
+  await page.locator('#cushion-card', { hasText: 'Хватит на 2,3 мес.' }).waitFor();
+  for (const [name, sum] of [['Наушники', '3400'], ['Лампа', '500'], ['Велосипед', '9000']]) {
+    await go(page, 'Добавить желание');
+    await page.locator('#name').fill(name);
+    await page.locator('#amount').fill(sum);
+    await click(page, 'Сохранить');
+    await message(page, name);
+  }
+  await go(page, /Наушники/);
+  await click(page, 'Передумать');
+  await page.getByText('Передумали и не потратили: 3 400 ₴').waitFor();
+  await go(page, /Велосипед/);
+  await click(page, 'Копить на это');
+  await page.getByText('0 ₴ из 9 000 ₴').waitFor();
+  await go(page, /Лампа/);
+  await click(page, 'Купить');
+  await page.locator('#quick-hint').waitFor();
+  assert.deepEqual([await page.locator('#amount').inputValue(), await page.locator('#note').inputValue()], ['500', 'Лампа']);
+  await page.getByRole('radio', { name: 'Другое' }).check();
+  await click(page, 'Сохранить');
+  await message(page, 'Добавлено');
+  await tab(page, 'goals');
+  await page.getByText('куплено').first().waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test('карточки раздела: убрать, переставить, вернуть', async (t) => {
+  const { page } = await open(t);
+  await load(page, sample());
+  await tab(page, 'goals');
+  const titles = () => page.locator('#content h2').allTextContents();
+  const all = await titles();
+  assert.equal(all.length, 9);
+  await go(page, 'Добавить или убрать карточки');
+  await page.getByRole('checkbox', { name: 'Дни без трат' }).uncheck();
+  await page.getByRole('button', { name: 'Выше: Накопления' }).click();
+  await click(page, 'Сохранить');
+  await message(page, 'Карточки сохранены');
+  assert.deepEqual((await titles()).slice(0, 2), ['Накопления', 'Откладывать каждый месяц']);
+  assert.ok(!(await titles()).includes('Дни без трат'));
+  await undo(page);
+  assert.deepEqual(await titles(), all);
+});

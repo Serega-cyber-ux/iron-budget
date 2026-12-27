@@ -112,6 +112,7 @@ export function operationForm(doc, state, actions, page) {
   const accounts = pairs(accountChoices(data, original?.accountId));
   const targets = pairs(accountChoices(data, original?.toAccountId));
   const transfer = draft.type === 'transfer';
+  const debt = Boolean(original?.debt);
   const invested = draft.type === 'expense' ? data.categories.filter((c) => c.intoId && !c.archived && accountOf(data, c.intoId)) : [];
   const foreign = draft.currency !== 'UAH';
   const account = accountOf(data, draft.accountId);
@@ -134,21 +135,28 @@ export function operationForm(doc, state, actions, page) {
     original ? null : quickBar(doc, state, actions),
     pinnedForm(doc, draft, actions.onSaveOperation, page.back ?? 'operations',
       draft.hint || draft.from ? el(doc, 'p', { class: 'hint', id: 'quick-hint', role: 'status' }, draft.hint ?? quickHint(draft)) : null,
-      chips(doc, draft, 'type', 'Вид', TYPES, actions.onDraftType, 'segments'),
+      draft.resumed ? el(doc, 'div', { class: 'warn', id: 'resumed' },
+        el(doc, 'p', { role: 'status' }, 'Вы начали эту запись раньше и не сохранили.'),
+        button(doc, 'Начать заново', actions.onFreshStart, 'plain')) : null,
+      debt ? el(doc, 'p', { class: 'hint' }, 'Это деньги по долгу: остаток меняется, а расходом или доходом запись не считается. Сам долг — в «Целях».')
+        : chips(doc, draft, 'type', 'Вид', TYPES, actions.onDraftType, 'segments'),
       at('amount', field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money, recount)),
       transfer && !original ? null : currencyChips(doc, data, draft, actions, account),
       at('base', foreign && field(doc, draft, 'base', transfer && !toForeign ? 'Придёт на счёт, ₴' : 'Сумма в гривне для отчётов, ₴', { inputmode: 'decimal', placeholder: '0' }, byHand('base', 'baseAuto'))),
       rateless ? el(doc, 'p', { class: 'hint at', id: 'base-note' }, noRate(draft.currency)) : null,
       at('toAmount', arrives && field(doc, draft, 'toAmount', `Придёт на счёт, ${CURRENCIES[arrives]}`, { inputmode: 'decimal', placeholder: '0' }, byHand('toAmount', 'toAuto'))),
-      at('categoryId', !transfer && chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, categoryChoices(data, draft.type, original?.categoryId)))),
+      at('categoryId', !transfer && !debt && chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, categoryChoices(data, draft.type, original?.categoryId)))),
       transfer ? null : invested.map((c) => el(doc, 'p', { class: 'hint' }, `«${c.name}» запишется переводом на «${accountOf(data, c.intoId).name}», а не тратой.`)),
       at('accountId', select(doc, draft, 'accountId', transfer ? 'Со счёта' : 'Счёт', accounts, () => actions.onDraftAccount())),
       at('toAccountId', transfer && select(doc, draft, 'toAccountId', 'На счёт', [['', 'Выберите'], ...targets], () => actions.onDraftChange('toAccountId'))),
       at('date', dateField(doc, draft, 'date', 'Дата', state.today)),
-      field(doc, draft, 'note', 'Комментарий', { enterkeyhint: 'done' })),
+      field(doc, draft, 'note', 'Комментарий', { enterkeyhint: 'done' }),
+      draft.doubt ? el(doc, 'div', { class: 'warn', id: 'doubt', role: 'alert' },
+        el(doc, 'p', {}, `⚠ Проверьте. ${draft.doubt.list.join(' ')}`),
+        button(doc, 'Всё верно, сохранить', () => actions.onSaveOperation(true), 'plain')) : null),
     original ? card(doc, null,
-      button(doc, 'Повторить сегодня', () => actions.onRepeat(original), 'plain'),
-      isOn(data, 'templates') ? linkButton(doc, 'Сделать шаблоном', link('template', `from-${original.id}`), 'plain') : null,
+      debt ? null : button(doc, 'Повторить сегодня', () => actions.onRepeat(original), 'plain'),
+      !debt && isOn(data, 'templates') ? linkButton(doc, 'Сделать шаблоном', link('template', `from-${original.id}`), 'plain') : null,
       button(doc, 'Удалить операцию', actions.onDeleteOperation, 'plain')) : null,
   ];
 }

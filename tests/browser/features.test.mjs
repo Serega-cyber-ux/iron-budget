@@ -51,6 +51,7 @@ test('выключил — пропало отовсюду, включил — �
   await page.locator('#amount').fill('5000');
   await page.getByRole('radio', { name: 'Еда' }).check();
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await page.getByRole('button', { name: 'Всё верно, сохранить', exact: true }).click(); // больше, чем на счёте
   await message(page, 'Добавлено');
   assert.ok(!(await page.locator('#message').textContent()).includes('имит'));
   await tab(page, 'more');

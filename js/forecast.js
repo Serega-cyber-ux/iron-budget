@@ -1,6 +1,6 @@
 // Прогноз: сколько останется к концу идущего месяца, если жить как обычно.
 import { addDays, dayOf, daysIn, monthOf } from './dates.js';
-import { balance } from './stats.js';
+import { balance, isKind } from './stats.js';
 import { currencyOf } from './edit.js';
 import { planned } from './plans.js';
 import { unknownDays } from './pause.js';
@@ -14,7 +14,7 @@ const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length 
 // Дни, по которым судим о тратах: последние 30, но не раньше первой траты и без перерывов в записях
 function window(data, today) {
   const from = addDays(today, 1 - WINDOW);
-  const first = data.operations.filter((o) => o.type === 'expense' && o.base && o.date <= today).map((o) => o.date).sort()[0];
+  const first = data.operations.filter((o) => isKind(o, 'expense') && o.base && o.date <= today).map((o) => o.date).sort()[0];
   if (!first) return { start: today, known: 0, unknown: 0 };
   const start = first > from ? first : from;
   const lost = unknownDays(data, today);
@@ -25,7 +25,7 @@ function window(data, today) {
 
 // Обычные траты в день: без платежей по плану и без крупных разовых
 export function usualPerDay(data, today) {
-  const spent = data.operations.filter((o) => o.type === 'expense' && o.base && o.date <= today);
+  const spent = data.operations.filter((o) => isKind(o, 'expense') && o.base && o.date <= today);
   const { start, known: days } = window(data, today);
   if (days < ENOUGH) return null;
   const regular = (o) => o.plan || data.payments.some((p) => p.every !== 'once' && p.categoryId === o.categoryId && (p.name === o.note || (p.amount === o.amount && currencyOf(p) === o.currency)));

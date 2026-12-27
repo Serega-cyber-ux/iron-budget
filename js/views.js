@@ -208,7 +208,7 @@ function operationRow(doc, data, dated) {
   const items = new Map([...data.categories, ...data.accounts].map((x) => [x.id, x]));
   const names = new Map([...items].map(([id, x]) => [id, x.name]));
   const several = data.accounts.length > 1;
-  const title = (o) => (o.mark ? 'В копилку' : o.type === 'transfer' ? `${names.get(o.accountId)} → ${names.get(o.toAccountId)}` : names.get(o.categoryId));
+  const title = (o) => (o.mark ? 'В копилку' : o.debt ? 'Долг' : o.type === 'transfer' ? `${names.get(o.accountId)} → ${names.get(o.toAccountId)}` : names.get(o.categoryId));
   const details = (o) => [dated ? shortDay(o.date) : '', several && o.type !== 'transfer' ? names.get(o.accountId) : '', o.note].filter(Boolean).join(' · ');
   const currency = new Map(data.accounts.map((a) => [a.id, a.currency]));
   // Перевод между валютами: сколько пришло; трата в валюте: сколько это в гривне
@@ -220,7 +220,7 @@ function operationRow(doc, data, dated) {
     return `пришло ${target === 'UAH' ? formatMoney(o.base) : formatMoney(o.toAmount, target)}`;
   };
   return (o) => el(doc, 'li', {}, el(doc, 'a', { class: 'op', href: link(o.mark ? 'mark' : 'edit', o.id), 'data-op': o.id },
-    o.mark ? uiTile(doc, 'save') : o.type === 'transfer' ? uiTile(doc, 'transfer') : tile(doc, items.get(o.categoryId)),
+    o.mark ? uiTile(doc, 'save') : o.type === 'transfer' ? uiTile(doc, 'transfer') : o.debt ? uiTile(doc, 'debt') : tile(doc, items.get(o.categoryId)),
     el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, title(o)), details(o) ? el(doc, 'small', {}, details(o)) : null),
     el(doc, 'div', { class: 'amount' },
       el(doc, 'b', { class: o.type }, amountLabel(o)),
@@ -305,6 +305,7 @@ function daily(doc, data, today) {
       ring(doc, over ? 1 : a.norm ? a.today / a.norm : 0, 'accounts', over ? 'over' : '')),
     text(doc, `Норма на день ${formatMoney(a.norm)}, потрачено ${formatMoney(a.spentToday)}.${a.planned ? ` Платежи до конца месяца уже вычтены: ${formatMoney(a.planned)}.` : ''}`),
     a.next === null ? null : text(doc, `Дальше — по ${formatMoney(a.next)} в день, дней: ${a.days - 1}.`),
+    a.spare ? text(doc, `До конца месяца в запасе ещё ${formatMoney(a.spare)}. Норму держим обычной: лишнее лучше отложить, чем потратить за день.`) : null,
     a.byMoney ? text(doc, `Денег на счетах${a.saved ? ' без отложенного' : ''} меньше, чем осталось по лимитам, поэтому считаем от остатка.`) : null);
 }
 

@@ -1,4 +1,5 @@
-import { calm, pauseDates, sawPause } from './pause.js';
+import { calm, pauseDates, pauseNow, sawPause } from './pause.js';
+import { doubtKey, doubts } from './doubt.js';
 import { closeWeek } from './week.js';
 import { routeFromHash } from './sections.js';
 import { PINNED, renderSaveBar, renderMessage, renderNav } from './shell.js';
@@ -37,7 +38,7 @@ import { dayLabel, monthOf, toDate } from './dates.js';
 import { formatMoney, moneyInput } from './money.js';
 import { isInvest, balance, inMonth, limits, noFilter } from './stats.js';
 import {
-  addToGoal, buildDebt, buildGoal, buildPayment, buildRepay, debtDraft, goalDraft, repayOperation, paymentDraft, recordPayment, skipPayment,
+  addToGoal, buildDebt, buildGoal, buildLoan, buildPayment, buildRepay, removeDebt, debtDraft, goalDraft, repayOperation, paymentDraft, recordPayment, skipPayment,
 } from './plans.js';
 import { buildCheck, checkDraft } from './check.js';
 import { averages, limitState, suggestLimit } from './budget.js';
@@ -94,6 +95,7 @@ const view = {
   folded: isFolded(),
   offline: { supported: true, version: null },
   month: monthOf(today()),
+  chosen: null, // прошлый месяц, который человек сам открыл
   pending: null,
   message: null, // { text, action, run }
   filter: noFilter(), // поиск и фильтры в «Операциях»
@@ -132,7 +134,7 @@ const DRAFTS = {
   limits: () => limitsDraft(store.data),
   goal: (id) => goalDraft(find('goals', id)),
   payment: (id) => paymentDraft(shown(), find('payments', id), today(), id === 'new-once' ? 'once' : undefined),
-  debt: (id) => debtDraft(find('debts', id), today()),
+  debt: (id) => debtDraft(find('debts', id), today(), shown()),
   account: (id) => ({ ...accountDraft(store.data.accounts.find((a) => a.id === id)), ...(id === 'new-invest' ? { kind: 'invest' } : {}) }),
   check: () => checkDraft(shown()),
   category: (id) => categoryDraft(store.data.categories.find((c) => c.id === id), id === 'new-income' ? 'income' : 'expense'),
@@ -258,6 +260,7 @@ function toTop() {
 // Ошибка могла остаться за краем экрана: показываем её вместе с полем
 function showProblem() {
   const r = route();
+  document.getElementById('doubt')?.scrollIntoView({ block: 'center' });
   const at = document.getElementById(PINNED) && draftOf(r)?.error && draftOf(r).errorAt;
   if (!at) return;
   const field = document.getElementById(at);
@@ -362,7 +365,7 @@ function save(build, commit, part) {
 
 function describe(o) {
   const name = store.data.categories.find((c) => c.id === o.categoryId)?.name;
-  return `${name ?? 'перевод'}, ${o.amount ? formatMoney(o.amount, o.currency) : 'без суммы'}, ${dayLabel(o.date)}`;
+  return `${o.debt ? 'долг' : name ?? 'перевод'}, ${o.amount ? formatMoney(o.amount, o.currency) : 'без суммы'}, ${dayLabel(o.date)}`;
 }
 
 // Правка из карточки платежей: остаёмся на той же странице
@@ -454,6 +457,7 @@ function showBank(items, currency, accountId = bankAccount(store.data, currency)
 function openAdd(draft) {
   view.drafts['add/'] = draft;
   if (route().page.id !== 'add') {
+    draft.fresh = true;
     location.hash = 'add'; // дальше — как при обычном переходе
     return;
   }
@@ -477,6 +481,12 @@ async function saveQuick(draft) {
     ...undoable(`Записано: ${formatMoney(o.amount, o.currency)}, ${name('categories', o.categoryId)}, ${name('accounts', o.accountId)}, ${dayLabel(o.date)}${limitNews(o)}`),
     ...editButton(o),
   };
+}
+
+// Новая запись должна быть видна в «Операциях». «Обзор» остаётся на месяце, который выбрал человек
+function showMonth(operation) {
+  view.chosen = null;
+  if (route().page.id !== 'overview') view.month = monthOf(operation.date);
 }
 
 const newId = () => crypto.randomUUID();
@@ -505,17 +515,16 @@ const actions = {
   onYearMonth: (month) => { view.year.month = month; },
   onMonth(month) {
     view.month = month;
+    view.chosen = month === monthOf(today()) ? null : month;
     render();
   },
 
-  // Перерыв в записях: после любого ответа карточка больше не появляется
+  // Перерыв в записях: карточка исчезает, когда вопрос решён, а не когда на неё нажали
   onPauseAdd: (pause) => run(async () => {
-    await store.quiet(sawPause(today()));
-    openAdd({ ...operationDraft(shown(), null, today()), date: pause.from, hint: `Дни без записей: ${pauseDates(pause)}. Проверьте дату.` });
+    openAdd({ ...operationDraft(shown(), null, today()), pause: true, date: pause.from, hint: `Дни без записей: ${pauseDates(pause)}. Проверьте дату.` });
     return null;
   }),
   onPauseCheck: () => run(async () => {
-    await store.quiet(sawPause(today()));
     const list = accountChoices(shown()).filter((a) => !isInvest(a));
     const used = list.find((a) => a.id === store.data.operations.at(-1)?.accountId) ?? list[0];
     location.hash = used ? `check/${encodeURIComponent(used.id)}` : 'accounts';
@@ -535,7 +544,8 @@ const actions = {
       return;
     }
     autofill(store.data, draft);
-    if (draft.sure && (draft.currency === 'UAH' || draft.base)) run(() => saveQuick(draft));
+    const ready = draft.sure && (draft.currency === 'UAH' || draft.base) && !doubts(store.data, buildOperation(store.data, draft, null, newId()), null, today()).length;
+    if (ready) run(() => saveQuick(draft));
     else openAdd(draft);
   },
   onStartDraw(focusId) {
@@ -587,7 +597,7 @@ const actions = {
     if (draft) return openAdd(draft);
     return run(async () => {
       const started = view.drafts['add/'];
-      view.month = monthOf(operation.date);
+      showMonth(operation);
       view.filter = noFilter();
       lastSaved = operation.id;
       const message = await change(`Добавлено: ${template.name}, ${describe(operation)}`, put('operations', operation), route().page.id, () => limitNews(operation));
@@ -621,16 +631,33 @@ const actions = {
     recount(draftOf(route()), true);
     actions.onDraftChange(focusId);
   },
-  onSaveOperation: () => save(
-    (draft, id) => buildOperation(store.data, draft, find('operations', id), newId()),
+  onFreshStart() {
+    delete view.drafts['add/'];
+    view.quick = { text: '', error: '' };
+    render();
+    toTop();
+  },
+  // yes — «Всё верно» в ответ на вопрос о странной сумме или дате
+  onSaveOperation: (yes = false) => save(
+    (draft, id) => {
+      const original = find('operations', id);
+      const o = buildOperation(store.data, draft, original, newId());
+      const asked = yes && draft.doubt?.key === doubtKey(o);
+      const list = asked ? [] : doubts(store.data, o, original, today());
+      draft.doubt = list.length ? { key: doubtKey(o), list } : null;
+      if (list.length) throw new FormError('', 'doubt');
+      return o;
+    },
     (o, r) => {
-      view.month = monthOf(o.date);
+      showMonth(o);
       lastSaved = o.id;
       if (r.page.id === 'add') {
         view.filter = noFilter(); // новая запись должна быть видна
         view.quick = { text: '', error: '' };
       }
-      return change(`${r.page.id === 'add' ? 'Добавлено' : 'Изменено'}: ${describe(o)}`, put('operations', o), 'operations', () => limitNews(o));
+      // Дописал траты после перерыва — вопрос о нём решён
+      const settle = r.page.id === 'add' && view.drafts['add/']?.pause ? sawPause(today()) : (data) => data;
+      return change(`${r.page.id === 'add' ? 'Добавлено' : 'Изменено'}: ${describe(o)}`, (data) => settle(put('operations', o)(data)), 'operations', () => limitNews(o));
     }),
   onDeleteOperation: () => run(() => {
     const o = find('operations', route().item);
@@ -680,8 +707,9 @@ const actions = {
   }),
   onSkipPayment: (p) => run(() => planChange(`Пропущено: ${p.name}, ${dayLabel(p.next)}`, skipPayment(p))),
   onSaveDebt: () => save(
-    (draft, id) => buildDebt(draft, find('debts', id), newId()),
-    (d) => change(`Долг «${d.name}» сохранён`, put('debts', d), 'goals')),
+    (draft, id) => buildLoan(store.data, draft, buildDebt(draft, find('debts', id), newId()), newId(), today()),
+    ({ debt, edit }) => change(`Долг «${debt.name}» сохранён`, edit, 'goals')),
+  onRemoveDebt: (debt, whole) => run(() => change(`Удалено: «${debt.name}»`, removeDebt(debt, whole), 'goals')),
   onRepay: () => save(
     (draft, id) => buildRepay(store.data, draft, find('debts', id), newId(), newId()),
     ({ sum, debt, edit }) => change(`Возврат: ${debt.name}, ${formatMoney(sum, debt.currency)}`, edit, 'goals'), 'repay'),
@@ -699,7 +727,14 @@ const actions = {
   onNotRegular: (x) => run(() => planChange(`«${x.payment.name}» больше не предлагаем`, putSetting('regular', { no: [...setting(store.data, 'regular').no, x.key] }))),
   onSaveCheck: () => save(
     (draft, id) => buildCheck(store.data, draft, find('accounts', id), newId(), today()),
-    ({ label, edit }) => (edit ? change(label, edit, 'accounts') : (view.drafts = {}, go('accounts'), { text: label }))),
+    async ({ label, edit }) => {
+      const paused = pauseNow(store.data, today());
+      if (edit) return change(label, paused ? (data) => sawPause(today())(edit(data)) : edit, 'accounts');
+      if (paused) await store.quiet(sawPause(today()));
+      view.drafts = {};
+      go('accounts');
+      return { text: label };
+    }),
   onPause: (p) => run(() => change(`Платёж «${p.name}» ${p.archived ? 'снова включён' : 'приостановлен'}`,
     put('payments', { ...p, archived: !p.archived }), 'goals')),
   onSaveSaving: () => save(
@@ -1101,7 +1136,7 @@ const actions = {
     if (view.bank.asked) mono.keepAsking(mono.ask.filter((x) => x.to !== view.bank.asked));
     view.bank = noBank();
     if (count) {
-      view.month = monthOf(plan.rows.findLast((r) => r.take).operation.date);
+      showMonth(plan.rows.findLast((r) => r.take).operation);
       view.filter = noFilter();
     }
     return message;
@@ -1191,7 +1226,12 @@ window.addEventListener('hashchange', async () => {
   view.sync.visible = false;
   // Начатая новая операция остаётся, остальной незаконченный ввод сбрасывается
   const started = view.drafts['add/'];
-  view.drafts = started && (started.amount || started.note || started.from || started.hint) ? { 'add/': started } : {};
+  view.drafts = started && (started.fresh || started.amount || started.note || started.from) ? { 'add/': started } : {};
+  if (started && route().page.id === 'add') {
+    started.resumed = !started.fresh; // вернулись к брошенной записи: об этом нужно сказать
+    delete started.fresh;
+  }
+  if (route().page.id === 'overview') view.month = view.chosen ?? monthOf(today());
   render();
   toTop();
 });

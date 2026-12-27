@@ -7,6 +7,7 @@ import { planned } from './plans.js';
 export const NEAR = 0.8; // с какой доли лимит «почти исчерпан»
 const STEP = 5000; // подсказка лимита — вверх до 50 ₴
 const HRYVNIA = 100;
+const CALM_DAYS = 2; // к концу месяца норма не больше обычной
 
 export function limitState({ category, spent, left }) {
   if (left < 0) return 'over';
@@ -35,7 +36,11 @@ export function allowance(data, today) {
   const days = daysIn(monthOf(today)) - dayOf(today) + 1;
   // Вниз до целой гривны, чтобы сумма по дням не превысила остаток
   const perDay = (sum, n) => Math.floor(Math.max(0, sum) / n / HRYVNIA) * HRYVNIA;
-  const norm = perDay(available + spentToday, days);
+  // Неистраченные за месяц лимиты — не повод потратить всё в последний день
+  const month = daysIn(monthOf(today));
+  const usual = perDay(list.reduce((s, x) => s + x.category.limit, 0), month);
+  const calm = (sum, n) => Math.min(perDay(sum, n), Math.floor(usual * Math.max(1, n / CALM_DAYS) / HRYVNIA) * HRYVNIA);
+  const norm = calm(available + spentToday, days);
   return {
     days,
     ...(saved ? { saved } : {}),
@@ -43,7 +48,8 @@ export function allowance(data, today) {
     norm,
     spentToday,
     today: norm - spentToday,
-    next: days > 1 ? perDay(available, days - 1) : null,
+    next: days > 1 ? calm(available, days - 1) : null,
+    ...(norm < perDay(available + spentToday, days) && available > 0 ? { spare: available } : {}),
     byMoney: money < left,
   };
 }

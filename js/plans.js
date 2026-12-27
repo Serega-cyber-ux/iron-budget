@@ -170,14 +170,22 @@ export function debtTotals(data, currency = 'UAH') {
   return { owe: sum('owe'), owed: sum('owed') };
 }
 
-export const debtDraft = (debt, today) => ({
+// Возврат предлагаем туда же, откуда деньги ушли; если это не записано — спрашиваем
+function backTo(data, debt) {
+  if (!data) return '';
+  const id = loanOf(data, debt)?.accountId;
+  return accountChoices(data).some((a) => a.id === id) ? id : CHOOSE;
+}
+
+export const debtDraft = (debt, today, data = null) => ({
+  accountId: data && !debt ? CHOOSE : '',
   direction: debt?.direction ?? 'owe',
   name: debt?.name ?? '',
   amount: debt ? moneyInput(debt.amount) : '',
   date: debt?.date ?? '',
   note: debt?.note ?? '',
   currency: currencyOf(debt),
-  repay: { amount: debt ? moneyInput(debtLeft(debt)) : '', date: today, accountId: '', categoryId: '' },
+  repay: { amount: debt ? moneyInput(debtLeft(debt)) : '', date: today, accountId: backTo(data, debt), categoryId: '' },
 });
 
 export function buildDebt(draft, original, id) {
@@ -207,19 +215,68 @@ export function repayOperation(data, debt, part) {
 }
 
 // Возврат; если выбран счёт — ещё и операция: свой возврат — расход, чужой — доход
+// Деньги по долгу. Остаток меняется, доходы и расходы — нет
+const loanType = (debt) => (debt.direction === 'owe' ? 'income' : 'expense');
+const back = { income: 'expense', expense: 'income' };
+const loanNote = (debt) => `${debt.direction === 'owe' ? 'Взято в долг' : 'В долг'}: ${debt.name}`;
+function debtOperation(data, debt, type, { id, date, amount, accountId, note }) {
+  const currency = currencyOf(debt);
+  need(accountChoices(data).some((a) => a.id === accountId && fits(a, currency)), 'Выберите счёт.');
+  // Категорию требует формат данных, в отчёты такая запись не входит
+  const list = data.categories.filter((c) => c.type === type);
+  const category = list.find((c) => /^(друг|проч|разн|інш)/i.test(c.name)) ?? list[0];
+  need(category, `Сначала добавьте ${type === 'expense' ? 'категорию расхода' : 'источник дохода'}.`);
+  return { id, type, date, amount, currency, base: baseOf(data, amount, currency), accountId, toAccountId: null, categoryId: category.id, note, debt: debt.id };
+}
+
+export const loanOf = (data, debt) => (debt?.operationId && data.operations.find((o) => o.id === debt.operationId && o.debt)) || null;
+// Записано ли, как деньги ушли со счёта или пришли
+export const isLent = (data, debt) => Boolean(loanOf(data, debt));
+export const debtOperations = (data, debt) => data.operations.filter((o) => o.debt === debt.id);
+
+export const CHOOSE = '?'; // счёт ещё не выбран
+export const askAccount = { owe: 'На какой счёт пришли деньги', owed: 'С какого счёта дали' };
+export const askBack = { owe: 'С какого счёта вернули', owed: 'На какой счёт вернули' };
+const chosen = (draft, words) => need(draft.accountId !== CHOOSE, `Выберите, ${words[0].toLowerCase()}${words.slice(1)}, или «Не записывать».`);
+
+// Сохранение долга вместе с деньгами. debt — готовая запись из buildDebt
+export function buildLoan(data, draft, debt, operationId, today) {
+  const old = data.debts.find((d) => d.id === debt.id);
+  const was = loanOf(data, old);
+  if (was) {
+    // Сумму операции могли поправить отдельно, тогда её не трогаем
+    const amount = was.amount === old.amount ? debt.amount : was.amount;
+    const base = amount === was.amount ? was.base : baseOf(data, amount, was.currency);
+    const note = was.note === loanNote(old) ? loanNote(debt) : was.note;
+    return { debt, edit: (current) => put('debts', debt)(put('operations', { ...was, amount, base, note })(current)) };
+  }
+  if (old || !draft.accountId) return { debt, edit: put('debts', debt) };
+  chosen(draft, askAccount[debt.direction]);
+  const operation = debtOperation(data, debt, loanType(debt), { id: operationId, date: today, amount: debt.amount, accountId: draft.accountId, note: loanNote(debt) });
+  return { debt, edit: (current) => put('debts', { ...debt, operationId })(put('operations', operation)(current)) };
+}
+
+export const removeDebt = (debt, whole) => (data) => remove('debts', debt.id)(whole ? { ...data, operations: data.operations.filter((o) => o.debt !== debt.id) } : data);
+
 export function buildRepay(data, draft, debt, id, operationId) {
   const sum = positive(draft.amount);
   need(sum <= debtLeft(debt), 'Это больше, чем осталось вернуть.');
   need(isDate(draft.date), 'Укажите дату.');
+  chosen(draft, askBack[debt.direction]);
   const next = { ...debt, repaid: [...debt.repaid, { id, date: draft.date, amount: sum, ...(draft.accountId ? { operationId } : {}) }] };
   if (!draft.accountId) return { sum, debt, edit: put('debts', next) };
-  const type = debt.direction === 'owe' ? 'expense' : 'income';
+  const { accountId, date } = draft;
+  const type = back[loanType(debt)];
+  if (isLent(data, debt)) {
+    const operation = debtOperation(data, debt, type, { id: operationId, date, amount: sum, accountId, note: repayNote(debt) });
+    return { sum, debt, edit: (current) => put('debts', next)(put('operations', operation)(current)) };
+  }
   const currency = currencyOf(debt);
-  need(accountChoices(data).some((a) => a.id === draft.accountId && fits(a, currency)), 'Выберите счёт.');
+  need(accountChoices(data).some((a) => a.id === accountId && fits(a, currency)), 'Выберите счёт.');
   need(data.categories.some((c) => c.id === draft.categoryId && c.type === type), 'Выберите категорию.');
   const operation = {
-    id: operationId, type, date: draft.date, amount: sum, currency, base: baseOf(data, sum, currency),
-    accountId: draft.accountId, toAccountId: null, categoryId: draft.categoryId, note: repayNote(debt),
+    id: operationId, type, date, amount: sum, currency, base: baseOf(data, sum, currency),
+    accountId, toAccountId: null, categoryId: draft.categoryId, note: repayNote(debt),
   };
   return { sum, debt, edit: (current) => put('debts', next)(put('operations', operation)(current)) };
 }

@@ -60,7 +60,7 @@ function words(items, before, named) {
 // поэтому об одном и том же не напоминаем каждый раз заново
 function limitDays(data, month) {
   const days = new Map();
-  const ops = inMonth(data, month).filter((o) => o.type === 'expense').sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const ops = inMonth(data, month).filter((o) => o.type === 'expense' && !o.debt).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   for (const c of data.categories.filter((x) => x.type === 'expense' && x.limit && !x.archived)) {
     let spent = 0;
     let near;
