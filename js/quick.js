@@ -5,6 +5,7 @@ import { isInvest } from './stats.js';
 import { fits } from './data.js';
 import { accountChoices, categoryChoices, operationDraft } from './edit.js';
 import { moneyInput, parseMoney } from './money.js';
+import { mainAccount } from './settings.js';
 
 const plain = (s) => s.toLowerCase().replaceAll('ё', 'е');
 const ENDINGS = /(ами|ями|ого|его|ому|ему|ыми|ими|ой|ей|ою|ею|ам|ям|ах|ях|ом|ем|ым|им|ых|их|ые|ие|ий|ый|ая|яя|ую|юю|ов|ев|ия|ии|ию|[аяоеыиуюьйії])$/;
@@ -251,6 +252,7 @@ function guess(data, words, type) {
 // Точно ли поняли. Любое сомнение — и человек увидит форму
 function isSure(data, { draft, rest, sum, found, account, named: byHand, vague, dotted }) {
   const { category } = found ?? {};
+  const main = mainAccount(data);
   if (!sum?.only || dotted || vague || !category || category.intoId || !account || isInvest(account)) return false;
   if (sum.currency && sum.currency !== draft.currency) return false;
   if (draft.currency !== 'UAH' && draft.currency !== account.currency) return false;
@@ -262,10 +264,12 @@ function isSure(data, { draft, rest, sum, found, account, named: byHand, vague, 
   if (!habit) {
     if (draft.note && past.length) return false;
     const names = data.categories.filter((c) => !c.archived && wordsOf(c.name).some((w) => lows.some((x) => same(w, x))));
-    if (names.length !== 1 || names[0] !== category || !wordsOf(category.name).some((w) => lows.includes(w))) return false;
+    // С основным счётом хватает и знакомого слова: «кофе» — это «Еда»
+    const byWord = main && !names.length && found.how === 'по слову';
+    if (!byWord && (names.length !== 1 || names[0] !== category || !wordsOf(category.name).some((w) => lows.includes(w)))) return false;
     if (lows.some((w) => { const other = guess(data, [{ low: w }], ''); return other && other.category !== category; })) return false;
   }
-  if (byHand) return true;
+  if (byHand || account === main) return true;
   const usable = accountChoices(data).filter((a) => !isInvest(a));
   return usable.length === 1 ? usable[0] === account : Boolean(habit) && past.every((o) => o.accountId === account.id);
 }

@@ -6,10 +6,12 @@ import { button, card, fact, linkButton, text, tile } from './ui.js';
 import { COLORS, ICONS } from './icons.js';
 import {
   noRate,
-  accountChoices, accountOf, arrivesIn, autofill, categoryChoices, currencyFixed, limitCategories, plansWith, usedBy, usesCurrency,
+  accountChoices, accountOf, arrivesIn, autofill, categoryChoices, currencyFixed, frequentFirst, limitCategories, plansWith, usedBy, usesCurrency,
 } from './edit.js';
-import { dateWords } from './dates.js';
-import { CURRENCIES, formatMoney } from './money.js';
+import { addDays, dateWords } from './dates.js';
+import { CURRENCIES, calc, formatMoney, isSumText, moneyInput } from './money.js';
+import { canSplit, splitRest } from './split.js';
+import { mainAccount, setting } from './settings.js';
 import { accountBalances, isInvest, rateOf } from './stats.js';
 import { averages } from './budget.js';
 import { isOn } from './features.js';
@@ -105,6 +107,82 @@ export function quickBar(doc, { data, quick = { text: '', error: '' } }, actions
     quick.error ? el(doc, 'p', { class: 'error', role: 'alert' }, quick.error) : null);
 }
 
+// На «Добавить» главное — форма, строка свёрнута. Кто убрал её с «Обзора», видит её здесь открытой
+function quickFold(doc, state, actions) {
+  const bar = quickBar(doc, state, actions);
+  if (!bar) return null;
+  const { data, draft, quick = {} } = state;
+  const open = draft.quickOpen ?? Boolean(quick.error || (quick.text && !draft.from) || setting(data, 'overview').hidden.includes('quick'));
+  return el(doc, 'details', { class: 'filters quick-fold', ...(open ? { open: '' } : {}), toggle: (e) => { draft.quickOpen = e.target.open; } },
+    el(doc, 'summary', {}, 'Записать одной строкой'), bar);
+}
+
+// Посчитать прямо в поле: на цифровой клавиатуре iPhone знаков нет
+const KEYS = [['+', 'Плюс'], ['−', 'Минус'], ['×', 'Умножить'], ['÷', 'Разделить'], ['=', 'Посчитать']];
+function calcKeys(doc, draft, recount) {
+  const result = el(doc, 'p', { class: 'hint at', id: 'sum-result', role: 'status' });
+  const show = () => {
+    const sum = isSumText(draft.amount) ? calc(draft.amount) : null;
+    result.replaceChildren(sum > 0 ? `= ${formatMoney(sum, draft.currency)}` : '');
+    if (sum > 0) result.removeAttribute('hidden');
+    else result.setAttribute('hidden', '');
+  };
+  const press = (key) => {
+    const input = doc.getElementById('amount');
+    if (key === '=') {
+      const sum = calc(draft.amount);
+      if (!(sum > 0)) return;
+      draft.amount = moneyInput(sum);
+    } else if (/\d\s*$/.test(draft.amount)) draft.amount += key;
+    else draft.amount = draft.amount.replace(/[+−×÷]\s*$/, key); // передумал: последний знак меняется
+    input.value = draft.amount;
+    input.focus({ preventScroll: true });
+    recount();
+    show();
+  };
+  show();
+  // Клавиатура не должна прятаться от нажатия на знак
+  const hold = (e) => e.preventDefault();
+  return { show, nodes: [el(doc, 'div', { class: 'keys', role: 'group', 'aria-label': 'Калькулятор' }, KEYS.map(([key, name]) => el(doc, 'button', { type: 'button', 'aria-label': name, mousedown: hold, click: () => press(key) }, key))), result] };
+}
+
+function splitFields(doc, data, draft, actions, choices) {
+  if (!canSplit(draft)) return null;
+  const parts = draft.parts ?? [];
+  if (!parts.length) return button(doc, 'Разделить чек по категориям', actions.onSplitAdd, 'plain small');
+  const rest = el(doc, 'p', { class: 'hint', id: 'split-rest', role: 'status' });
+  const show = () => {
+    const left = splitRest(draft);
+    const name = choices.find((c) => c.id === draft.categoryId)?.name ?? 'первую категорию';
+    rest.replaceChildren(left === null ? 'Укажите всю сумму чека и сумму каждой части.' : left > 0 ? `Остаётся на «${name}»: ${formatMoney(left)}.` : `⚠ Части больше чека на ${formatMoney(-left)}.`);
+  };
+  show();
+  draft.showRest = show;
+  return el(doc, 'div', { class: 'warn', id: 'split' }, el(doc, 'h3', {}, 'Из них на другое'),
+    parts.map((p, i) => el(doc, 'div', { class: 'split' },
+      field(doc, p, 'amount', 'Сумма, ₴', { id: `part-${i}`, inputmode: 'decimal', placeholder: '0' }, show),
+      select(doc, p, 'categoryId', 'Категория', [['', 'Выберите'], ...pairs(choices)], () => actions.onDraftChange(`part-category-${i}`)),
+      button(doc, 'Убрать', () => actions.onSplitRemove(i), 'quiet'))).map((row, i) => { row.children[1].children[1].setAttribute('id', `part-category-${i}`); return row; }),
+    rest, button(doc, 'Ещё часть', actions.onSplitAdd, 'plain small'));
+}
+
+// Частые дни — одним касанием, остальные — в календаре
+function dayChips(doc, draft, today) {
+  const days = [[today, 'Сегодня'], [addDays(today, -1), 'Вчера'], [addDays(today, -2), 'Позавчера']];
+  const box = dateField(doc, draft, 'date', 'Дата', today);
+  const row = el(doc, 'div', { class: 'day-chips', role: 'group', 'aria-label': 'Когда' }, days.map(([date, name]) => el(doc, 'button', { type: 'button', 'data-day': date, click: () => {
+    const input = doc.getElementById('date');
+    input.value = date;
+    draft.date = date;
+    doc.querySelector('.date .when').replaceChildren(dateWords(date, today));
+    mark();
+  } }, name)));
+  const mark = () => { for (const b of row.children) b.setAttribute('aria-pressed', String(b.getAttribute('data-day') === draft.date)); };
+  mark();
+  box.addEventListener('input', () => mark());
+  return [box, row];
+}
+
 export function operationForm(doc, state, actions, page) {
   const { data, draft } = state;
   const original = page.id === 'edit' ? data.operations.find((o) => o.id === state.item) : null;
@@ -119,7 +197,10 @@ export function operationForm(doc, state, actions, page) {
   const arrives = arrivesIn(data, draft);
   const toForeign = foreign && transfer && accountOf(data, draft.toAccountId)?.currency !== 'UAH';
   // Пересчитанные суммы сразу видны в своих полях
+  let keys = null;
   const recount = () => {
+    keys?.show();
+    draft.showRest?.();
     autofill(data, draft, original);
     for (const name of ['base', 'toAmount']) {
       const input = doc.getElementById(name);
@@ -128,11 +209,14 @@ export function operationForm(doc, state, actions, page) {
   };
   const byHand = (name, flag) => () => { draft[flag] = !draft[name].trim(); recount(); };
   const money = { inputmode: 'decimal', placeholder: '0', class: 'money' };
+  delete draft.showRest;
+  keys = calcKeys(doc, draft, recount);
+  const choices = frequentFirst(data, categoryChoices(data, draft.type, original?.categoryId), draft.type, state.today);
   // Ошибка — сразу под своим полем
   const at = (name, box) => (box && draft.error && draft.errorAt === name ? [box, el(doc, 'p', { class: 'error at', id: `${name}-error`, role: 'alert' }, draft.error)] : box || null);
   const rateless = foreign && !draft.base && !rateOf(data, draft.currency) && draft.errorAt !== 'base';
   return [
-    original ? null : quickBar(doc, state, actions),
+    original ? null : quickFold(doc, state, actions),
     pinnedForm(doc, draft, actions.onSaveOperation, page.back ?? 'operations',
       draft.hint || draft.from ? el(doc, 'p', { class: 'hint', id: 'quick-hint', role: 'status' }, draft.hint ?? quickHint(draft)) : null,
       draft.resumed ? el(doc, 'div', { class: 'warn', id: 'resumed' },
@@ -141,19 +225,22 @@ export function operationForm(doc, state, actions, page) {
       debt ? el(doc, 'p', { class: 'hint' }, 'Это деньги по долгу: остаток меняется, а расходом или доходом запись не считается. Сам долг — в «Целях».')
         : chips(doc, draft, 'type', 'Вид', TYPES, actions.onDraftType, 'segments'),
       at('amount', field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money, recount)),
+      keys.nodes,
       transfer && !original ? null : currencyChips(doc, data, draft, actions, account),
       at('base', foreign && field(doc, draft, 'base', transfer && !toForeign ? 'Придёт на счёт, ₴' : 'Сумма в гривне для отчётов, ₴', { inputmode: 'decimal', placeholder: '0' }, byHand('base', 'baseAuto'))),
       rateless ? el(doc, 'p', { class: 'hint at', id: 'base-note' }, noRate(draft.currency)) : null,
       at('toAmount', arrives && field(doc, draft, 'toAmount', `Придёт на счёт, ${CURRENCIES[arrives]}`, { inputmode: 'decimal', placeholder: '0' }, byHand('toAmount', 'toAuto'))),
-      at('categoryId', !transfer && !debt && chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, categoryChoices(data, draft.type, original?.categoryId)))),
+      at('categoryId', !transfer && !debt && chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, choices), draft.parts?.length ? () => draft.showRest?.() : undefined)),
+      original ? null : splitFields(doc, data, draft, actions, choices),
       transfer ? null : invested.map((c) => el(doc, 'p', { class: 'hint' }, `«${c.name}» запишется переводом на «${accountOf(data, c.intoId).name}», а не тратой.`)),
       at('accountId', select(doc, draft, 'accountId', transfer ? 'Со счёта' : 'Счёт', accounts, () => actions.onDraftAccount())),
       at('toAccountId', transfer && select(doc, draft, 'toAccountId', 'На счёт', [['', 'Выберите'], ...targets], () => actions.onDraftChange('toAccountId'))),
-      at('date', dateField(doc, draft, 'date', 'Дата', state.today)),
+      at('date', dayChips(doc, draft, state.today)),
       field(doc, draft, 'note', 'Комментарий', { enterkeyhint: 'done' }),
       draft.doubt ? el(doc, 'div', { class: 'warn', id: 'doubt', role: 'alert' },
         el(doc, 'p', {}, `⚠ Проверьте. ${draft.doubt.list.join(' ')}`),
-        button(doc, 'Всё верно, сохранить', () => actions.onSaveOperation(true), 'plain')) : null),
+        button(doc, 'Всё верно, сохранить', () => actions.onSaveOperation(true), 'plain')) : null,
+      original || draft.doubt ? null : button(doc, 'Сохранить и записать ещё', () => actions.onSaveOperation(false, true), 'plain')),
     original ? card(doc, null,
       debt ? null : button(doc, 'Повторить сегодня', () => actions.onRepeat(original), 'plain'),
       !debt && isOn(data, 'templates') ? linkButton(doc, 'Сделать шаблоном', link('template', `from-${original.id}`), 'plain') : null,
@@ -242,9 +329,13 @@ const choice = (doc, page, item, value) => el(doc, 'li', {}, el(doc, 'a', { clas
   el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, item.name), item.archived ? el(doc, 'small', {}, 'Скрыто из выбора') : null),
   value ? el(doc, 'div', { class: 'amount' }, value) : null));
 
-export function accountList(doc, { data }) {
+export function accountList(doc, { data }, actions) {
   const left = accountBalances(data);
-  return [card(doc, null,
+  const usable = accountChoices(data).filter((a) => !isInvest(a));
+  const chosen = { main: mainAccount(data)?.id ?? '' };
+  return [usable.length > 1 ? card(doc, 'Основной счёт',
+    text(doc, 'Чем платите чаще. Он уже выбран в новой записи, а быстрый ввод записывает на него сразу, без формы.'),
+    select(doc, chosen, 'main', 'Счёт', [['', 'Как в последней записи'], ...pairs(usable)], () => actions.onMain(chosen.main))) : null, card(doc, null,
     el(doc, 'ul', { class: 'list' }, data.accounts.map((a) => choice(doc, 'account', a, formatMoney(left.get(a.id) + (a.gain ?? 0), a.currency)))),
     linkButton(doc, 'Добавить счёт', link('account', 'new')),
     data.accounts.length > 1 ? linkButton(doc, 'Изменить порядок', '#order-accounts', 'plain') : null)];

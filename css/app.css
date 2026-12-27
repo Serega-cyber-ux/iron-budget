@@ -446,6 +446,26 @@ progress:not([value])::-webkit-progress-bar { background: none; }
 [data-keyboard] .shell:has(.save-bar .button) .nav { display: none; }
 /* Ссылка в тексте: зона касания больше самой строки */
 .card a.inline { display: inline-block; margin: -11px 0; padding: 11px 0; color: var(--accent-text); }
+/* Второстепенное действие: не спорит с главной кнопкой */
+.button.quiet { width: auto; min-height: 44px; padding: 0 14px; border-color: transparent; background: none; box-shadow: none; color: var(--muted); font-weight: 500; }
+.button.small { min-height: 44px; margin: 0 0 14px; }
+.small-links { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.examples .button { width: auto; flex: 1 1 auto; margin: 0; padding: 0 14px; }
+.steps { display: grid; gap: 10px; margin: 14px 0; padding: 0; list-style: none; }
+.steps li { display: flex; align-items: center; gap: 12px; }
+.steps svg { flex: none; width: 24px; height: 24px; color: var(--accent-text); }
+.steps li:last-child { padding-left: 36px; }
+.keys, .day-chips { display: flex; gap: 6px; margin: -6px 0 14px; }
+.keys button, .day-chips button { flex: 1; min-width: 0; min-height: 44px; padding: 0 4px; border: var(--border) solid var(--line); border-radius: var(--radius-small); background: var(--raised); color: var(--text); font: inherit; }
+.keys button { font-size: calc(20px * var(--size)); }
+.day-chips [aria-pressed="true"] { border-color: var(--accent-text); background: var(--soft); font-weight: 600; }
+#sum-result { text-align: center; }
+#split h3 { margin: 0 0 12px; font-size: calc(16px * var(--size)); }
+.split .button { margin: 0; }
+.card p + .pair { margin-top: 14px; }
+.split { margin-bottom: 12px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.quick-fold { margin: 0 0 var(--gap); }
 .warn { margin: 0 0 16px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-small); }
 .warn p { margin: 0 0 12px; }
 .error.at, .hint.at { margin: -8px 0 14px; }

@@ -143,9 +143,15 @@ export function review(data, changes, items, accountId) {
   const cash = data.accounts.find((a) => a.id !== accountId && !a.archived && a.currency === account.currency && /налич|кеш|готівк|cash/.test(plain(a.name)));
   const known = new Set(data.operations.flatMap((o) => [o.id, o.bank]).filter(Boolean));
   const manual = new Map();
+  // Чек, разделённый по категориям, в банке — одна покупка
+  const receipts = new Map();
+  for (const o of data.operations) if (o.split) receipts.set(o.split, [...(receipts.get(o.split) ?? []), o]);
   for (const o of data.operations) {
+    const receipt = o.split ? receipts.get(o.split) : null;
+    if (receipt && (receipt[0] !== o || receipt.some((x) => x.bank))) continue;
     if (o.id.startsWith('mono:') || o.bank || o.currency !== account.currency) continue;
-    const signed = o.accountId === accountId ? (o.type === 'income' ? o.amount : -o.amount) : o.toAccountId === accountId ? o.amount : 0;
+    const amount = receipt ? receipt.reduce((s, x) => s + x.amount, 0) : o.amount;
+    const signed = o.accountId === accountId ? (o.type === 'income' ? amount : -amount) : o.toAccountId === accountId ? o.amount : 0;
     const key = `${o.date}/${signed}`;
     if (signed) manual.set(key, [...(manual.get(key) ?? []), o]);
   }

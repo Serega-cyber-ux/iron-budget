@@ -1,5 +1,7 @@
 import { calm, pauseDates, pauseNow, sawPause } from './pause.js';
 import { doubtKey, doubts } from './doubt.js';
+import { BANK_KEY, HOME_KEY, homeHint, wantsBank } from './home.js';
+import { buildSplit, emptyPart, isSplit } from './split.js';
 import { closeWeek } from './week.js';
 import { routeFromHash } from './sections.js';
 import { PINNED, renderSaveBar, renderMessage, renderNav } from './shell.js';
@@ -41,7 +43,7 @@ import {
   addToGoal, buildDebt, buildGoal, buildLoan, buildPayment, buildRepay, removeDebt, debtDraft, goalDraft, repayOperation, paymentDraft, recordPayment, skipPayment,
 } from './plans.js';
 import { buildCheck, checkDraft } from './check.js';
-import { averages, limitState, suggestLimit } from './budget.js';
+import { allowance, averages, limitState, suggestLimit } from './budget.js';
 import {
   FormError, accountChoices, accountDraft, accountOf, autofill, buildAccount, buildAccountRate, buildCategory, buildLimits, buildOperation,
   buildRates, categoryDraft, limitsDraft, operationDraft, positive, put, putLimits, ratesDraft, remove,
@@ -227,6 +229,8 @@ function render() {
     lock,
     push,
     fresh: store.fresh,
+    home: seen(HOME_KEY) ? null : homeHint(window),
+    bankOffer: !mono.on && !seen(BANK_KEY) && wantsBank(store.data, today()),
     folded: view.folded,
     wide: wide.matches,
     mono,
@@ -378,6 +382,18 @@ function limitNews(o) {
   return x.left < 0 ? `. ⚠ Лимит превышен на ${formatMoney(-x.left)}` : `. ⚠ До лимита ${formatMoney(x.left)}`;
 }
 
+// И главное — сколько ещё можно сегодня
+function todayNews(o) {
+  if (!isOn(store.data, 'budget') || o.type !== 'expense' || o.debt || o.date > today() || monthOf(o.date) !== monthOf(today())) return '';
+  const a = allowance(store.data, today());
+  return a ? `. ${a.today < 0 ? 'Сегодня сверх нормы' : 'Сегодня ещё можно'} ${formatMoney(Math.abs(a.today))}` : '';
+}
+const news = (o) => limitNews(o) + todayNews(o);
+
+// Подсказки, закрытые на этом устройстве
+const seen = (key) => { try { return Boolean(local.getItem(key)); } catch { return false; } };
+const close = (key) => { try { local.setItem(key, '1'); } catch { /* покажется ещё раз */ } render(); };
+
 // Загруженная копия не должна сразу смешаться с тем, что на сервере
 function pauseCloud() {
   if (!cloud.on) return '';
@@ -478,7 +494,7 @@ async function saveQuick(draft) {
   view.quick = { text: '', error: '' };
   view.filter = noFilter();
   return {
-    ...undoable(`Записано: ${formatMoney(o.amount, o.currency)}, ${name('categories', o.categoryId)}, ${name('accounts', o.accountId)}, ${dayLabel(o.date)}${limitNews(o)}`),
+    ...undoable(`Записано: ${formatMoney(o.amount, o.currency)}, ${name('categories', o.categoryId)}, ${name('accounts', o.accountId)}, ${dayLabel(o.date)}${news(o)}`),
     ...editButton(o),
   };
 }
@@ -564,8 +580,8 @@ const actions = {
       const done = nextStep(store.data, draft);
       draft.error = '';
       if (done) {
-        const edit = buildStart(store.data, draft);
-        run(() => change('Начальная настройка', edit, 'overview'));
+        const edit = buildStart(store.data, draft, today());
+        run(async () => ({ ...await change('Начальная настройка', edit, 'overview'), text: 'Готово. Начальная настройка сохранена.' }));
         return;
       }
     } catch (e) {
@@ -600,7 +616,11 @@ const actions = {
       showMonth(operation);
       view.filter = noFilter();
       lastSaved = operation.id;
-      const message = await change(`Добавлено: ${template.name}, ${describe(operation)}`, put('operations', operation), route().page.id, () => limitNews(operation));
+      const like = (o) => ['type', 'date', 'amount', 'currency', 'accountId', 'toAccountId', 'categoryId', 'note'].every((k) => o[k] === operation[k]);
+      const times = store.data.operations.filter(like).length + 1;
+      const label = `Добавлено: ${template.name}, ${describe(operation)}`;
+      const message = await change(label, put('operations', operation), route().page.id, () => news(operation));
+      if (times > 1) message.text = `⚠ ${times}-й раз за сегодня. ${message.text}`; // нажали нечаянно или правда второй кофе
       if (started) view.drafts['add/'] = started; // начатая запись ни при чём
       return message;
     });
@@ -631,6 +651,27 @@ const actions = {
     recount(draftOf(route()), true);
     actions.onDraftChange(focusId);
   },
+  onHomeSeen: () => close(HOME_KEY),
+  onBankOffer: () => close(BANK_KEY),
+  onExample(line) {
+    view.quick = { text: line, error: '' };
+    render();
+    const input = document.getElementById('quick');
+    input.focus();
+    input.setSelectionRange(line.search(/\d/), line.length); // сумму сразу можно заменить
+  },
+  onMain: (id) => run(() => change(id ? `Основной счёт: «${find('accounts', id).name}»` : 'Основной счёт не выбран', putSetting('main', { accountId: id || null }), 'accounts')),
+  onSplitAdd() {
+    const draft = draftOf(route());
+    draft.parts = [...(draft.parts ?? []), emptyPart()];
+    render();
+    document.getElementById(`part-${draft.parts.length - 1}`).focus({ preventScroll: true });
+  },
+  onSplitRemove(i) {
+    const draft = draftOf(route());
+    draft.parts = draft.parts.filter((_, n) => n !== i);
+    render();
+  },
   onFreshStart() {
     delete view.drafts['add/'];
     view.quick = { text: '', error: '' };
@@ -638,26 +679,36 @@ const actions = {
     toTop();
   },
   // yes — «Всё верно» в ответ на вопрос о странной сумме или дате
-  onSaveOperation: (yes = false) => save(
+  // more — сразу открыть следующую форму с той же датой и счётом
+  onSaveOperation: (yes = false, more = false) => save(
     (draft, id) => {
+      if (!yes) draft.more = more;
       const original = find('operations', id);
       const o = buildOperation(store.data, draft, original, newId());
       const asked = yes && draft.doubt?.key === doubtKey(o);
       const list = asked ? [] : doubts(store.data, o, original, today());
       draft.doubt = list.length ? { key: doubtKey(o), list } : null;
+      const parts = !original && isSplit(draft) ? buildSplit(store.data, draft, newId) : null;
       if (list.length) throw new FormError('', 'doubt');
-      return o;
+      return { o, parts, next: draft.more };
     },
-    (o, r) => {
+    async ({ o, parts, next }, r) => {
       showMonth(o);
-      lastSaved = o.id;
+      lastSaved = parts ? parts[0].id : o.id;
       if (r.page.id === 'add') {
         view.filter = noFilter(); // новая запись должна быть видна
         view.quick = { text: '', error: '' };
       }
       // Дописал траты после перерыва — вопрос о нём решён
       const settle = r.page.id === 'add' && view.drafts['add/']?.pause ? sawPause(today()) : (data) => data;
-      return change(`${r.page.id === 'add' ? 'Добавлено' : 'Изменено'}: ${describe(o)}`, (data) => settle(put('operations', o)(data)), 'operations', () => limitNews(o));
+      const message = await change(`${r.page.id === 'add' ? 'Добавлено' : 'Изменено'}: ${parts ? `чек на части (${parts.length}), ${formatMoney(o.amount)}, ${dayLabel(o.date)}` : describe(o)}`,
+        (data) => settle((parts ?? [o]).reduce((d, x) => put('operations', x)(d), data)), next ? 'add' : 'operations',
+        () => (parts ? parts.map(limitNews).join('') + todayNews(o) : news(o)));
+      if (next) {
+        view.drafts['add/'] = { ...operationDraft(shown(), null, today()), date: o.date, type: o.type === 'income' ? 'income' : 'expense', accountId: o.accountId, currency: accountOf(store.data, o.accountId).currency };
+        requestAnimationFrame(toTop);
+      }
+      return message;
     }),
   onDeleteOperation: () => run(() => {
     const o = find('operations', route().item);

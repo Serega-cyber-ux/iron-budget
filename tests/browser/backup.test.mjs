@@ -21,7 +21,7 @@ test('до подтверждения и после отмены данные н
   await page.locator('#file').setInputFiles(file(sample()));
   await page.getByRole('button', { name: 'Отмена' }).click();
   await page.locator('#nav a[href="#overview"]').click();
-  await page.getByRole('heading', { name: 'Пока пусто' }).waitFor();
+  await page.getByRole('heading', { name: 'Запишите первую трату' }).waitFor();
   assert.equal(await page.evaluate(() => localStorage.length), 0);
 });
 

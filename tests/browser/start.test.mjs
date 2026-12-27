@@ -24,8 +24,8 @@ test('первый запуск: пройти до конца, всё запис
   assert.ok(await page.evaluate(() => { const c = document.getElementById('content'); return c.scrollWidth <= c.clientWidth; }));
   await click(page, 'Дальше');
   await page.getByText('Шаг 2 из 3').waitFor();
-  // Сразу видны только четыре выбора
-  assert.deepEqual(await page.locator('.features .body:visible').evaluateAll((list) => list.map((x) => x.firstChild.textContent)), ['Лимиты', 'Будущие платежи', 'Накопления', 'Импорт из monobank']);
+  // Сразу видны только три выбора
+  assert.deepEqual(await page.locator('.features .body:visible').evaluateAll((list) => list.map((x) => x.firstChild.textContent)), ['Лимиты', 'Будущие платежи', 'Накопления']);
   await page.getByText('Показать все функции').click();
   for (const name of ['Инвестиции', 'Подушка безопасности', 'Хочу купить', 'Дни без трат']) assert.ok(!(await page.getByRole('checkbox', { name }).isChecked()), name);
   await page.getByRole('checkbox', { name: 'Накопления' }).uncheck();
@@ -34,7 +34,7 @@ test('первый запуск: пройти до конца, всё запис
   await click(page, 'Назад');
   assert.ok(!(await page.getByRole('checkbox', { name: 'Долги' }).isChecked()), 'выбор помнится');
   await click(page, 'Дальше');
-  assert.deepEqual(await page.locator('form .field:visible').evaluateAll((list) => list.map((x) => x.textContent)), ['Еда, ₴', 'Транспорт, ₴', 'Развлечения, ₴']);
+  assert.deepEqual(await page.locator('form .field:visible').evaluateAll((list) => list.map((x) => x.textContent)), ['Зарплата, ₴', 'Какого числа', 'Еда, ₴', 'Транспорт, ₴', 'Развлечения, ₴']);
   await page.getByText('Ещё категории').click();
   await page.locator('#limit-e3').fill('много');
   await click(page, 'Готово');

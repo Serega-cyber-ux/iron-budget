@@ -35,7 +35,7 @@ test('выписка: просмотр, категория, остаток, за
   await page.locator('#content').getByRole('button', { name: 'Отменить' }).click();
   await message(page, 'Отменено');
   await tab(page, 'overview');
-  await page.getByText('Пока пусто').waitFor();
+  await page.getByText('Запишите первую трату').waitFor();
   assert.deepEqual(errors, []);
 });
 

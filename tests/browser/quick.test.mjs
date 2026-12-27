@@ -29,11 +29,13 @@ test('с главного экрана: строка → форма → прав
 test('в «Добавить»: строку можно поправить, пустая — подсказка, без суммы — курсор в сумме', async (t) => {
   const { page } = await open(t);
   await tab(page, 'add');
+  await page.getByText('Записать одной строкой').click();
   await type(page, '  ');
   await page.getByRole('alert').getByText('кофе 85').waitFor();
   await type(page, 'ерунда');
   await page.getByText('Не понял сумму и категорию').waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.id), 'amount');
+  await page.getByText('Записать одной строкой').click();
   await type(page, 'перевод 1000 на наличные');
   await page.locator('#toAccountId').waitFor();
   assert.deepEqual([await checked(page, 'type'), await page.locator('#toAccountId').inputValue(), await page.locator('#quick').inputValue()], ['transfer', 'a1', 'перевод 1000 на наличные']);
