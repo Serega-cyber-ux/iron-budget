@@ -23,6 +23,26 @@ export function parseMoney(text) {
   return m[1] && minor ? -minor : minor;
 }
 
+// Сумма или пример: «120+45», «3×45,50». Считает в копейках, умножение и деление — раньше сложения
+export const isSumText = (text) => /\d[^\d]*[+\-−–*×/÷]/.test(String(text));
+export function calc(text) {
+  if (!isSumText(text)) return parseMoney(text);
+  const parts = String(text).replace(/\s/g, '').replace(/[−–]/g, '-').replace(/\*/g, '×').replace(/\//g, '÷').split(/([+\-×÷])/);
+  const values = parts.map((x, i) => (i % 2 ? x : /^\d/.test(x) ? parseMoney(x) : null));
+  if (values.some((x) => x === null || x === undefined)) return null;
+  const sums = [values[0]];
+  for (let i = 1; i < values.length; i += 2) {
+    const [sign, next] = [values[i], values[i + 1]];
+    if (sign === '÷' && !next) return null;
+    if (sign === '×') sums.push(scaled(sums.pop(), next, 100));
+    else if (sign === '÷') sums.push(scaled(sums.pop(), 100, next));
+    else sums.push(sign === '-' ? -next : next);
+    if (Math.abs(sums.at(-1)) > MAX) return null;
+  }
+  const total = sums.reduce((a, b) => a + b, 0);
+  return Math.abs(total) > MAX ? null : total;
+}
+
 // Сумма для поля ввода
 export function moneyInput(minor) {
   const abs = Math.abs(minor);

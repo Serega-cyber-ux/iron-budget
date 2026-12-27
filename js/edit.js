@@ -1,9 +1,9 @@
 // Правила форм: черновик (то, что введено) → проверенная запись.
-import { isDate } from './dates.js';
-import { CURRENCIES, fromBase, moneyInput, parseMoney, parseRate, rateInput, scaled, toBase } from './money.js';
+import { addDays, isDate } from './dates.js';
+import { CURRENCIES, calc, fromBase, moneyInput, parseMoney, parseRate, rateInput, scaled, toBase } from './money.js';
 import { fits } from './data.js';
 import { rateOf } from './stats.js';
-import { SAVE, TEMPLATE, putSetting, setting } from './settings.js';
+import { SAVE, TEMPLATE, mainAccount, putSetting, setting } from './settings.js';
 import { isOn } from './features.js';
 import { intoInvest } from './invest.js';
 
@@ -19,7 +19,7 @@ const usable = (list, keep) => list.filter((x) => !x.archived || x.id === keep);
 
 // Сумма больше нуля
 export function positive(text, what = 'сумму', at = '') {
-  const value = parseMoney(text);
+  const value = calc(text);
   need(value !== undefined, `Укажите ${what}.`, at);
   need(value !== null && value > 0, 'Сумма должна быть больше нуля, например 125 или 125,50.', at);
   return value;
@@ -28,6 +28,18 @@ export function positive(text, what = 'сумму', at = '') {
 // Что можно выбрать: скрытое — только если уже выбрано в этой записи
 export const accountChoices = (data, keep) => usable(data.accounts, keep);
 export const categoryChoices = (data, type, keep) => usable(data.categories, keep).filter((c) => c.type === type);
+
+// Чем пользуются чаще — первым. Кто расставил категории сам, видит свой порядок
+const RECENT = 90;
+const HABIT = 10; // пока записей меньше, привычки ещё нет
+export function frequentFirst(data, list, type, today) {
+  if (setting(data, 'order')[type]?.length) return list;
+  const from = addDays(today, -RECENT);
+  const used = new Map();
+  for (const o of data.operations) if (o.type === type && !o.debt && o.date >= from && o.date <= today) used.set(o.categoryId, (used.get(o.categoryId) ?? 0) + 1);
+  if ([...used.values()].reduce((a, b) => a + b, 0) < HABIT) return list;
+  return [...list].sort((a, b) => (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0));
+}
 
 export function operationDraft(data, operation, today) {
   if (operation) {
@@ -42,9 +54,9 @@ export function operationDraft(data, operation, today) {
       toAuto: true,
     };
   }
-  // Счёт — как в последней записи
+  // Счёт — основной, а если он не выбран — как в последней записи
   const open = accountChoices(data);
-  const last = open.find((a) => a.id === data.operations.at(-1)?.accountId) ?? open[0];
+  const last = mainAccount(data) ?? open.find((a) => a.id === data.operations.at(-1)?.accountId) ?? open[0];
   return { type: 'expense', date: today, amount: '', base: '', currency: last?.currency ?? 'UAH', accountId: last?.id ?? '', toAccountId: '', categoryId: '', note: '',
     toAmount: '', baseAuto: true, toAuto: true };
 }
@@ -65,7 +77,7 @@ export function arrivesIn(data, draft) {
 // Пересчёт по курсу, пока человек не вписал свою сумму. У старой записи —
 // по её собственному курсу, а не по сегодняшнему.
 export function autofill(data, draft, original) {
-  const amount = parseMoney(draft.amount);
+  const amount = calc(draft.amount);
   const known = original?.amount && original.currency === draft.currency ? original : null;
   const show = (value) => (value ? moneyInput(value) : '');
   if (draft.currency !== 'UAH' && draft.baseAuto) {

@@ -31,6 +31,7 @@ export const DEFAULTS = {
   features: { off: [] }, // выключенные функции
   regular: { no: [] }, // повторяющиеся траты, которые просили не предлагать
   pause: { seen: null }, // перерывы, начавшиеся до этого дня включительно, уже обсудили
+  main: { accountId: null }, // чем платят чаще; пусто — как в последней записи
   week: { closed: null }, // понедельник, в который закрыли итог недели
   order: { accounts: [], expense: [], income: [], templates: [], plans: [] },
 };
@@ -48,6 +49,9 @@ export const putSetting = (id, value) => (data) => ({
   settings: [...data.settings.filter((s) => s.id !== id), { id, value }],
 });
 
+// Основной счёт, если он выбран и ещё в работе
+export const mainAccount = (data) => data.accounts.find((a) => a.id === setting(data, 'main').accountId && !a.archived && a.kind !== 'invest') ?? null;
+
 const isRate = (r) => r === null || (Number.isSafeInteger(r) && r > 0 && r <= 1e10);
 const isIds = (list) => Array.isArray(list) && list.every((x) => typeof x === 'string');
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -62,6 +66,7 @@ const RULES = {
   features: (v) => isIds(v.off),
   regular: (v) => isIds(v.no),
   pause: (v) => isDay(v.seen),
+  main: (v) => isId(v.accountId),
   week: (v) => isDay(v.closed),
   nav: (v) => isIds(v.order) && isIds(v.hidden),
   order: (v) => isIds(v.accounts) && isIds(v.expense) && isIds(v.income) && isIds(v.templates) && isIds(v.plans),

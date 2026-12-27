@@ -17,6 +17,7 @@ import {
   accountBalances, balance, byCategory, byDay, comparison, daily as spentByDay, inMonth, isFiltered, limits,
   isInvest, missingRates, monthFacts, months, rateOf, search, summary, totals,
 } from './stats.js';
+import { bankCard, firstCard, homeCard } from './home-view.js';
 import { allowance, limitState } from './budget.js';
 import { dayChart } from './chart.js';
 import { forecast } from './forecast.js';
@@ -123,9 +124,25 @@ function columns(doc, parts) {
 const foldable = (doc, { folded }, { onFold }, title, ...children) => el(doc, 'section', { class: 'card' },
   el(doc, 'details', { class: 'filters', ...(folded ? {} : { open: '' }), toggle: (e) => onFold(!e.target.open) }, el(doc, 'summary', {}, el(doc, 'h2', {}, title)), ...children));
 
+// Записей ещё нет: счета, сумма на сегодня и первый шаг. Остальное появится, когда будет что показать
+function firstDay(doc, state, actions) {
+  const { data, today } = state;
+  const quick = quickBar(doc, state, actions);
+  const empty = data.accounts.every((a) => !a.start);
+  return [
+    el(doc, 'section', { class: 'card hero' }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, formatMoney(balance(data))), accounts(doc, data),
+      empty ? linkButton(doc, 'Указать, сколько денег сейчас', '#accounts', 'plain') : null),
+    isOn(data, 'budget') ? daily(doc, data, today) : null,
+    quick,
+    firstCard(doc, Boolean(quick), actions),
+    homeCard(doc, state, actions),
+    templatesCard(doc, state, actions),
+    dueCard(doc, state, actions),
+  ];
+}
+
 function overview(doc, state, actions, section) {
-  const none = nothing(doc, state, section);
-  if (none) return [quickBar(doc, state, actions), templatesCard(doc, state, actions), dueCard(doc, state, actions), none];
+  if (!state.data.operations.length) return firstDay(doc, state, actions);
   const { data, today } = state;
   const shown = visible(blocksOf(data), setting(data, 'overview'));
   // Без переключателя месяца показываем текущий
@@ -186,6 +203,8 @@ function overview(doc, state, actions, section) {
   const notices = [
     pauseCard(doc, state, actions),
     weekCard(doc, state, actions),
+    homeCard(doc, state, actions),
+    bankCard(doc, state, actions),
     state.mono?.ask.length && isOn(data, 'bank') ? card(doc, 'Операции из monobank', text(doc, `Похожи на ваши записи: ${state.mono.ask.length}. Это те же траты?`), linkButton(doc, 'Проверить', '#bank', 'plain')) : null,
     state.backupDue ? card(doc, 'Пора сохранить копию',
       text(doc, 'Прошло больше недели, а новые записи есть только на этом устройстве.'),

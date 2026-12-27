@@ -24,7 +24,7 @@ test('настройка: счета, функции и лимиты запис�
 
 test('без бюджета шаг с лимитами пропускается', () => {
   const data = emptyData();
-  const draft = { ...startDraft(data), step: 1, off: ['budget'] };
+  const draft = { ...startDraft(data), step: 1, off: ['budget', 'payments'] };
   draft.limits.values.e1 = 'ерунда';
   assert.equal(nextStep(data, draft), true);
   assert.ok(buildStart(data, draft)(data).categories.every((c) => c.limit === null));

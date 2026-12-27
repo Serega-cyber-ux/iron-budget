@@ -2,11 +2,13 @@
 // записывается одним действием в конце, поэтому его можно пропустить или отменить целиком.
 import { el } from './shell.js';
 import { button, card, linkButton, text, uiTile } from './ui.js';
-import { field } from './forms.js';
+import { chips, field } from './forms.js';
 import { FEATURES, NEWCOMER, newcomer } from './features.js';
 import { buildLimits, limitsDraft, need, putLimits, usedBy } from './edit.js';
-import { parseMoney } from './money.js';
-import { setting } from './settings.js';
+import { calc, parseMoney } from './money.js';
+import { daysIn, monthOf, nextDate } from './dates.js';
+import { homeCard } from './home-view.js';
+import { putSetting, setting } from './settings.js';
 
 export const START_KEY = 'iron-budget:start'; // «пропущено» на этом устройстве
 
@@ -17,9 +19,29 @@ export const startDraft = (data) => ({
   off: data.settings.some((s) => s.id === 'features') ? [...setting(data, 'features').off] : [...NEWCOMER],
   more: false, // раскрыты ли все функции
   limits: limitsDraft(data),
+  main: 'a2', // чем платят чаще
+  salary: '',
+  payday: '',
 });
 
-const steps = (draft) => (draft.off.includes('budget') ? ['accounts', 'features'] : ['accounts', 'features', 'limits']);
+const has = (draft, id) => !draft.off.includes(id);
+const steps = (draft) => (has(draft, 'budget') || has(draft, 'payments') ? ['accounts', 'features', 'money'] : ['accounts', 'features']);
+
+// Зарплата по желанию: станет регулярным поступлением, и прогноз о ней узнает
+function salaryOf(draft) {
+  if (!has(draft, 'payments') || !draft.salary.trim() && !draft.payday.trim()) return null;
+  const amount = calc(draft.salary);
+  need(amount > 0, 'Зарплата — это число, например 30000. Можно оставить пустой.');
+  const day = /^\d{1,2}$/.test(draft.payday.trim()) ? Number(draft.payday) : 0;
+  need(day >= 1 && day <= 31, 'Укажите, какого числа приходит зарплата: от 1 до 31.');
+  return { amount, day };
+}
+function nextPayday(day, today) {
+  const at = (month) => `${month}-${String(Math.min(day, daysIn(month))).padStart(2, '0')}`;
+  const near = at(monthOf(today));
+  return near >= today ? near : nextDate(near, 'month', day);
+}
+const mainOf = (draft) => { const on = draft.accounts.filter((a) => a.on); return on.find((a) => a.id === draft.main) ?? on[0]; };
 
 function checkAccounts(draft) {
   const list = draft.accounts.filter((a) => a.on);
@@ -38,20 +60,28 @@ export function nextStep(data, draft) {
     draft.step += 1;
     return false;
   }
-  if (all[draft.step] === 'limits') buildLimits(data, draft.limits);
+  if (all[draft.step] === 'money') {
+    salaryOf(draft);
+    if (has(draft, 'budget')) buildLimits(data, draft.limits);
+  }
   return true;
 }
 
 // Правка данных целиком
-export function buildStart(data, draft) {
+export function buildStart(data, draft, today) {
   checkAccounts(draft);
+  const salary = salaryOf(draft);
+  const main = mainOf(draft).id;
+  const source = data.categories.find((c) => c.type === 'income' && /зарплат/i.test(c.name)) ?? data.categories.find((c) => c.type === 'income');
+  const income = salary && source ? [{ id: crypto.randomUUID(), archived: false, type: 'income', name: 'Зарплата', amount: salary.amount, accountId: main, categoryId: source.id, every: 'month', next: nextPayday(salary.day, today), day: salary.day }] : [];
   const chosen = new Map(draft.accounts.map((a) => [a.id, a]));
   const limits = draft.off.includes('budget') ? new Map() : buildLimits(data, draft.limits);
-  return (current) => newcomer(putLimits(limits)({
+  return (current) => newcomer(putSetting('main', { accountId: main })(putLimits(limits)({
     ...current,
+    payments: [...current.payments.filter((p) => !income.some((x) => x.id === p.id)), ...income],
     accounts: current.accounts.filter((a) => chosen.get(a.id)?.on !== false || usedBy(current, a.id))
       .map((a) => (chosen.get(a.id)?.on ? { ...a, name: chosen.get(a.id).name.trim(), start: parseMoney(chosen.get(a.id).start) ?? 0 } : a)),
-  }), draft.off);
+  })), draft.off);
 }
 
 const toggle = (doc, id, title, on, change) => {
@@ -65,7 +95,6 @@ const MAIN = [
   { ids: ['budget'], title: 'Лимиты', about: 'Сколько можно тратить в месяц и сколько ещё можно сегодня.' },
   { ids: ['payments'] },
   { ids: ['save', 'goals'], title: 'Накопления', about: 'Откладывать каждый месяц и копить на цели.' },
-  { ids: ['bank'] },
 ].map((x) => ({ ...FEATURES.find((f) => f.id === x.ids[0]), ...x }));
 const REST = FEATURES.filter((f) => !MAIN.some((x) => x.ids.includes(f.id))).map((f) => ({ ...f, ids: [f.id] }));
 
@@ -80,6 +109,7 @@ const BODY = {
       a.on ? el(doc, 'div', { class: 'pair' },
         field(doc, a, 'name', 'Название', { id: `name-${a.id}` }),
         field(doc, a, 'start', 'Сейчас, ₴', { id: `start-${a.id}`, inputmode: 'decimal', placeholder: '0' })) : null)),
+    draft.accounts.filter((a) => a.on).length > 1 ? chips(doc, Object.defineProperty({}, 'main', { get: () => mainOf(draft).id, set: (id) => { draft.main = id; } }), 'main', 'Чем платите чаще', draft.accounts.filter((a) => a.on).map((a) => [a.id, a.name.trim() || 'Без названия'])) : null,
   ],
   features: (doc, { draft }) => {
     const list = (items) => el(doc, 'ul', { class: 'list features' }, items.map((f) => el(doc, 'li', {}, el(doc, 'label', { class: 'switch feature' },
@@ -94,7 +124,18 @@ const BODY = {
         el(doc, 'summary', {}, 'Показать все функции'), list(REST)),
     ];
   },
-  limits: (doc, { data, draft }) => {
+  money: (doc, state, actions) => [
+    has(state.draft, 'payments') ? [
+      el(doc, 'h2', {}, 'Когда приходят деньги'),
+      text(doc, 'Зарплата попадёт в прогноз: видно, что останется к концу месяца. Можно пропустить.'),
+      el(doc, 'div', { class: 'pair' },
+        field(doc, state.draft, 'salary', 'Зарплата, ₴', { inputmode: 'decimal', placeholder: '0' }),
+        field(doc, state.draft, 'payday', 'Какого числа', { inputmode: 'numeric', placeholder: 'Например, 5' }))] : null,
+    has(state.draft, 'budget') ? limitFields(doc, state) : null,
+  ].flat(),
+};
+
+function limitFields(doc, { data, draft }) {
     const all = data.categories.filter((c) => c.id in draft.limits.values);
     const first = FIRST.map((name) => all.find((c) => c.name === name)).filter(Boolean);
     const rest = all.filter((c) => !first.includes(c));
@@ -107,8 +148,7 @@ const BODY = {
       ...fields(first),
       rest.length ? el(doc, 'details', { class: 'filters', ...(open ? { open: '' } : {}) }, el(doc, 'summary', {}, 'Ещё категории'), fields(rest)) : null,
     ];
-  },
-};
+}
 
 export function startPage(doc, state, actions) {
   const { draft } = state;
@@ -116,14 +156,18 @@ export function startPage(doc, state, actions) {
   const all = steps(draft);
   const last = draft.step === all.length - 1;
   return [
-    draft.step ? null : card(doc, null, text(doc, 'Iron Budget считает деньги прямо на этом устройстве, без регистрации. Настроим за минуту.')),
+    draft.step ? null : card(doc, 'Узнайте, сколько можно потратить сегодня',
+      text(doc, 'Записывайте траты — приложение посчитает, сколько осталось до конца месяца и куда уходят деньги.'),
+      el(doc, 'p', { class: 'hint' }, 'Без регистрации: данные остаются на этом устройстве. Настройка займёт минуту.')),
+    draft.step ? null : homeCard(doc, state, actions, true),
     el(doc, 'form', { class: 'card', novalidate: '', submit: (e) => { e.preventDefault(); actions.onStartNext(); } },
       el(doc, 'p', { class: 'hint', id: 'step' }, `Шаг ${draft.step + 1} из ${all.length}`),
       ...BODY[all[draft.step]](doc, state, actions).flat(),
       draft.error ? el(doc, 'p', { class: 'error', role: 'alert' }, draft.error) : null,
       el(doc, 'button', { class: 'button', type: 'submit' }, last ? 'Готово' : 'Дальше'),
-      draft.step ? button(doc, 'Назад', actions.onStartBack, 'plain') : null,
-      button(doc, 'Пропустить', actions.onStartSkip, 'plain')),
+      el(doc, 'div', { class: 'small-links' },
+        draft.step ? button(doc, 'Назад', actions.onStartBack, 'quiet') : null,
+        button(doc, 'Пропустить', actions.onStartSkip, 'quiet'))),
     draft.step ? null : card(doc, 'Уже есть данные?',
       button(doc, 'Есть на другом устройстве', actions.onStartJoin, 'plain'),
       linkButton(doc, 'Загрузить из файла', '#more', 'plain')),

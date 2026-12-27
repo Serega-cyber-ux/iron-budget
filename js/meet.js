@@ -70,7 +70,13 @@ export function introduce(mine, theirs, joining) {
   const starts = (side) => Boolean(find(side, 'settings', 'features')?.value.start);
   const lived = (side) => !starts(side) && (Boolean(find(side, 'settings', 'features')) || ['operations', 'goals', 'payments', 'debts'].some((list) => side.data[list].length));
   for (const [side, other] of [[a, b], [b, a]]) {
-    if (starts(side) && lived(other)) settle('settings', find(other, 'settings', 'features') ?? { id: 'features', value: { off: [] } });
+    if (!starts(side) || !lived(other)) continue;
+    settle('settings', find(other, 'settings', 'features') ?? { id: 'features', value: { off: [] } });
+    // Основной счёт из первой настройки — тоже лишь начальный выбор
+    if (!find(other, 'settings', 'main')) {
+      side.data.settings = side.data.settings.filter((s) => s.id !== 'main');
+      delete side.changes['settings/main'];
+    }
   }
   for (const y of b.data.settings) {
     const x = find(a, 'settings', y.id);
@@ -117,7 +123,7 @@ function move(list, side, other, id, at) {
       touch(`settings/${s.id}`);
       return { ...s, value: { ...s.value, accounts: s.value.accounts.map((x) => (x === id ? newId : x)) } };
     }
-    if (!(s.id.startsWith(TEMPLATE) || s.id === SAVE) || !refers(s.value)) return s;
+    if (!(s.id.startsWith(TEMPLATE) || [SAVE, 'main'].includes(s.id)) || !refers(s.value)) return s;
     touch(`settings/${s.id}`);
     return { ...s, value: point(s.value) };
   });
