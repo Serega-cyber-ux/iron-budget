@@ -446,6 +446,8 @@ progress:not([value])::-webkit-progress-bar { background: none; }
 [data-keyboard] .shell:has(.save-bar .button) .nav { display: none; }
 /* Ссылка в тексте: зона касания больше самой строки */
 .card a.inline { display: inline-block; margin: -11px 0; padding: 11px 0; color: var(--accent-text); }
+.warn { margin: 0 0 16px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-small); }
+.warn p { margin: 0 0 12px; }
 .error.at, .hint.at { margin: -8px 0 14px; }
 .message span { min-width: 0; overflow-wrap: anywhere; }
 .message button {

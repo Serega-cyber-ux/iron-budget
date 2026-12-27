@@ -30,6 +30,7 @@ test('телефон на английском: дата видна словам
   await page.getByRole('radio', { name: 'Еда' }).check();
   assert.equal(await shown(page).textContent(), '28 февраля 2025, пятница');
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await page.getByRole('button', { name: 'Всё верно, сохранить', exact: true }).click(); // дата давняя
   await page.locator('#message', { hasText: '28 февраля 2025' }).waitFor();
   assert.deepEqual(errors, []);
 });

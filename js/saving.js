@@ -237,7 +237,7 @@ export function buildWish(draft, original, today) {
 // --- Дни без трат ---
 
 export function quietState(data, today) {
-  const dates = new Set(data.operations.filter((o) => o.type === 'expense' && o.date <= today).map((o) => o.date));
+  const dates = new Set(data.operations.filter((o) => o.type === 'expense' && !o.debt && o.date <= today).map((o) => o.date));
   const first = data.operations.map((o) => o.date).filter((d) => d <= today).sort()[0];
   if (!first) return null;
   // Дни до первой записи не считаем: про них ничего не известно

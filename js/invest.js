@@ -28,7 +28,7 @@ export function investedIn(data, ops) {
 
 // Категория, про которую сказано «это не трата»: такая запись становится переводом на счёт вложений
 export function intoInvest(data, o) {
-  const category = o.type === 'expense' && data?.categories.find((c) => c.id === o.categoryId);
+  const category = o.type === 'expense' && !o.debt && data?.categories.find((c) => c.id === o.categoryId);
   const target = category && category.intoId && accountOf(data, category.intoId);
   if (!target || target.id === o.accountId) return o;
   const moved = { ...o, type: 'transfer', toAccountId: target.id, categoryId: null, note: o.note || category.name };
@@ -44,9 +44,9 @@ export function putWorth(account, text) {
 
 // --- Перенос прошлых трат ---
 
-const candidates = (data, categoryId, to) => data.operations.filter((o) => o.type === 'expense' && o.categoryId === categoryId && o.accountId !== to)
+const candidates = (data, categoryId, to) => data.operations.filter((o) => o.type === 'expense' && !o.debt && o.categoryId === categoryId && o.accountId !== to)
   .sort((a, b) => (a.date < b.date ? 1 : -1));
-export const investCategories = (data) => data.categories.filter((c) => c.type === 'expense' && data.operations.some((o) => o.categoryId === c.id));
+export const investCategories = (data) => data.categories.filter((c) => c.type === 'expense' && data.operations.some((o) => !o.debt && o.categoryId === c.id));
 
 // Похожую на вложения категорию отмечаем целиком, в остальных человек выбирает сам
 export function pickCategory(data, draft) {

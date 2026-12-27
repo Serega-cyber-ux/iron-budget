@@ -27,7 +27,7 @@ test('сегодняшние траты не меняют норму, а выч�
 
 test('последний день месяца, исчерпанные лимиты, нет лимитов', () => {
   const last = allowance(budget(['2026-12-01', 1000]), '2026-12-31');
-  assert.deepEqual([last.days, last.norm, last.next], [1, 10000, null]);
+  assert.deepEqual([last.days, last.norm, last.next, last.spare], [1, 3500, null, 10000]); // обычная норма, остальное в запасе
   assert.equal(allowance(budget(['2026-12-01', 2000]), '2026-12-22').norm, 0);
   const none = budget();
   none.categories.forEach((c) => { c.limit = null; });

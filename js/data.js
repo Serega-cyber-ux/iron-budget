@@ -18,6 +18,8 @@
 // Счёт в валюте: остаток в этой валюте, и операции по нему — тоже в ней.
 // По гривневому счёту операция может быть в валюте, тогда со счёта уходит base.
 // toAmount — только у перевода на счёт в другой валюте: сколько пришло в его валюте.
+// debt у операции — номер долга: деньги дали, взяли или вернули; в доходы и расходы не входит.
+// operationId у долга — запись о том, как деньги ушли со счёта или пришли. Оба поля могут отсутствовать.
 // plan: true у операции — записана из платежа, поэтому в сумму на день уже была заложена.
 // currency у цели, платежа и долга может не быть, тогда это гривна;
 // цель, привязанная к счёту, считается в валюте счёта.
@@ -158,7 +160,8 @@ export function validateData(data) {
   for (const d of index(data.debts, 'Долги').values()) {
     const where = `Долги: ошибка в записи ${d.id}`;
     check(isText(d.name) && d.name && isAmount(d.amount) && d.amount && isText(d.note)
-      && ['owe', 'owed'].includes(d.direction) && isOptionalDate(d.date) && isCurrency(d.currency) && Array.isArray(d.repaid), where);
+      && ['owe', 'owed'].includes(d.direction) && isOptionalDate(d.date) && isCurrency(d.currency) && Array.isArray(d.repaid)
+      && (d.operationId === undefined || isText(d.operationId)), where);
     const parts = [...index(d.repaid, 'Возвраты').values()];
     check(parts.every((r) => isAmount(r.amount) && isText(r.date) && isDate(r.date)), where);
     check(parts.reduce((s, r) => s + r.amount, 0) <= d.amount, where);

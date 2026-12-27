@@ -13,7 +13,7 @@ import { CURRENCIES, formatMoney } from './money.js';
 import { dayLabel } from './dates.js';
 import { isOn } from './features.js';
 import { aheadFacts } from './ahead-view.js';
-import { debtLeft, repayOperation, debtTotals, duePayments, goalCurrency, goalState, soonPayments } from './plans.js';
+import { CHOOSE, askAccount, askBack, debtLeft, debtOperations, isLent, repayOperation, debtTotals, duePayments, goalCurrency, goalState, soonPayments } from './plans.js';
 
 const signed = (p) => formatMoney(p.type === 'expense' ? -p.amount : p.amount, currencyOf(p), { plus: true });
 
@@ -181,14 +181,20 @@ export function debtForm(doc, state, actions, page) {
   const { repay } = draft;
   const left = debt ? debtLeft(debt) : 0;
   const type = debt?.direction === 'owe' ? 'expense' : 'income';
+  const lent = isLent(data, debt);
+  const written = debt ? debtOperations(data, debt).length : 0;
+  const choices = (value, currency) => [...(value === CHOOSE ? [[CHOOSE, 'Выберите']] : []), ...pairs(accountChoices(data).filter((a) => fits(a, currency))), ['', 'Не записывать']];
+  // Сменили валюту — прежний счёт может не подойти
+  if (!debt && !choices(CHOOSE, draft.currency).some(([id]) => id === draft.accountId)) draft.accountId = CHOOSE;
   // Свои id, чтобы не совпали с полями основной формы
   const part = (name) => ({ ...money, id: `repay-${name}` });
   return [
     left ? card(doc, `Осталось вернуть ${formatMoney(left, currencyOf(debt))}`,
       field(doc, repay, 'amount', `Возврат, ${CURRENCIES[currencyOf(debt)]}`, part('amount')),
       dateField(doc, repay, 'date', 'Дата возврата', state.today, { id: 'repay-date' }),
-      select(doc, repay, 'accountId', 'Записать в операции', [['', 'Не записывать'], ...pairs(accountChoices(data).filter((a) => fits(a, currencyOf(debt))))], () => actions.onDraftChange('accountId')),
-      repay.accountId ? chips(doc, repay, 'categoryId', type === 'expense' ? 'Категория расхода' : 'Источник дохода', withTiles(doc, categoryChoices(data, type))) : null,
+      select(doc, repay, 'accountId', askBack[debt.direction], choices(repay.accountId, currencyOf(debt)), () => actions.onDraftChange('accountId')),
+      repay.accountId === '' ? text(doc, 'Остаток на счетах не изменится.') : null,
+      repay.accountId && repay.accountId !== CHOOSE && !lent ? chips(doc, repay, 'categoryId', type === 'expense' ? 'Категория расхода' : 'Источник дохода', withTiles(doc, categoryChoices(data, type))) : null,
       problem(doc, repay),
       button(doc, 'Записать возврат', actions.onRepay)) : null,
     debt?.repaid.length ? card(doc, 'Возвраты', el(doc, 'ul', { class: 'list' }, debt.repaid.map((r) => el(doc, 'li', { class: repay.removing === r.id ? 'back-row ask' : 'back-row' },
@@ -200,12 +206,17 @@ export function debtForm(doc, state, actions, page) {
         button(doc, 'Отмена', () => actions.onAskRepay(null), 'plain'))
         : button(doc, 'Удалить', () => (repayOperation(data, debt, r) ? actions.onAskRepay(r.id) : actions.onRemoveRepay(debt, r, false)), 'plain'))))) : null,
     form(doc, draft, actions.onSaveDebt, page.back,
-      chips(doc, draft, 'direction', 'Кто должен', [['owe', 'Я должен'], ['owed', 'Мне должны']]),
+      lent ? null : chips(doc, draft, 'direction', 'Кто должен', [['owe', 'Я должен'], ['owed', 'Мне должны']], debt ? undefined : actions.onDraftChange),
       field(doc, draft, 'name', 'Кому или кто'),
       field(doc, draft, 'amount', `Сумма долга, ${CURRENCIES[draft.currency]}`, money),
-      debt?.repaid.length ? null : currencyChips(doc, data, draft, actions),
+      lent || debt?.repaid.length ? null : currencyChips(doc, data, draft, actions),
+      debt ? null : select(doc, draft, 'accountId', askAccount[draft.direction], choices(draft.accountId, draft.currency), () => actions.onDraftChange('accountId')),
+      debt ? null : text(doc, draft.accountId === '' ? 'Остаток на счетах не изменится. Подходит для старого долга.' : 'Остаток изменится, но расходом или доходом это не считается.'),
       dateField(doc, draft, 'date', 'Вернуть до (можно не указывать)', state.today),
       field(doc, draft, 'note', 'Комментарий')),
-    debt ? removal(doc, actions, 'debts', debt) : null,
+    written ? card(doc, null,
+      button(doc, 'Удалить вместе с операциями', () => actions.onRemoveDebt(debt, true), 'plain'),
+      button(doc, 'Удалить только долг', () => actions.onRemoveDebt(debt, false), 'plain'),
+      text(doc, `Записей о деньгах: ${written}. Без них остаток на счетах вернётся к прежнему.`)) : debt ? removal(doc, actions, 'debts', debt) : null,
   ];
 }

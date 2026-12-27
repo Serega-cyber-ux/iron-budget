@@ -4,9 +4,12 @@ import { setting } from './settings.js';
 
 const sum = (ops) => ops.reduce((total, o) => total + o.base, 0);
 
+// Деньги, данные или взятые в долг, меняют остаток, но это не доход и не расход
+export const isKind = (o, type) => o.type === type && !o.debt;
+
 export function totals(ops) {
-  const income = sum(ops.filter((o) => o.type === 'income'));
-  const expense = sum(ops.filter((o) => o.type === 'expense'));
+  const income = sum(ops.filter((o) => isKind(o, 'income')));
+  const expense = sum(ops.filter((o) => isKind(o, 'expense')));
   return { income, expense };
 }
 
@@ -50,7 +53,7 @@ export function months(data, today) {
 
 export function byCategory(data, ops, type) {
   const spent = new Map();
-  for (const o of ops) if (o.type === type) spent.set(o.categoryId, (spent.get(o.categoryId) ?? 0) + o.base);
+  for (const o of ops) if (isKind(o, type)) spent.set(o.categoryId, (spent.get(o.categoryId) ?? 0) + o.base);
   return data.categories
     .filter((c) => spent.get(c.id) > 0)
     .map((c) => ({ category: c, total: spent.get(c.id) }))
@@ -88,7 +91,7 @@ export function comparison(data, month, today) {
 // Расход по дням месяца: [сумма за 1-е, за 2-е, …]
 export function daily(data, month) {
   const days = Array(daysIn(month)).fill(0);
-  for (const o of inMonth(data, month)) if (o.type === 'expense') days[dayOf(o.date) - 1] += o.base;
+  for (const o of inMonth(data, month)) if (isKind(o, 'expense')) days[dayOf(o.date) - 1] += o.base;
   return days;
 }
 
@@ -102,7 +105,7 @@ export function monthFacts(data, month, today) {
     start: until((m) => m < month),
     end: until((m) => m <= month),
     average: month > monthOf(today) ? null : Math.round(spent / passed),
-    top: ops.filter((o) => o.type === 'expense' && o.base).sort((a, b) => b.base - a.base).slice(0, 5),
+    top: ops.filter((o) => isKind(o, 'expense') && o.base).sort((a, b) => b.base - a.base).slice(0, 5),
   };
 }
 
@@ -112,7 +115,7 @@ export const yearOf = (date) => date.slice(0, 4);
 export const years = (data, today) => [...new Set([yearOf(today), ...data.operations.map((o) => yearOf(o.date))])].sort();
 
 // what — 'expense', 'income' или номер категории
-const matches = (what) => (o) => o.type === what || o.categoryId === what;
+const matches = (what) => (o) => !o.debt && (o.type === what || o.categoryId === what);
 export function monthly(data, year, what) {
   const sums = Array(12).fill(0);
   const fits = matches(what);
@@ -159,8 +162,8 @@ export function search(data, month, filter) {
   const words = plain(filter.text).split(/\s+/).filter(Boolean);
   return data.operations.filter((o) => {
     if (filter.period !== 'all' && monthOf(o.date) !== month) return false;
-    if (filter.type && o.type !== filter.type) return false;
-    if (filter.categoryId && o.categoryId !== filter.categoryId) return false;
+    if (filter.type && !isKind(o, filter.type)) return false;
+    if (filter.categoryId && (o.debt || o.categoryId !== filter.categoryId)) return false;
     if (filter.accountId && o.accountId !== filter.accountId && o.toAccountId !== filter.accountId) return false;
     if (!words.length) return true;
     const where = plain([o.note, names.get(o.categoryId), names.get(o.accountId), names.get(o.toAccountId),

@@ -42,7 +42,7 @@ test('карточка перерыва: каждое действие, отме
   await page.getByText('«Наличные» по записям').waitFor();
   await tab(page, 'overview');
   await page.locator('#balance').waitFor();
-  assert.equal(await card.count(), 0, 'после действия не возвращается');
+  await card.waitFor(); // только посмотрел — вопрос ещё не решён
 
   await tab(page, 'more');
   await load(page, away());

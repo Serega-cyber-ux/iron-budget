@@ -20,7 +20,7 @@ export function findRegular(data, today) {
   const { no } = setting(data, 'regular');
   const groups = new Map();
   for (const o of data.operations) {
-    if (o.type !== 'expense' || !o.amount || o.date > today || o.date < addDays(today, -LOOK)) continue;
+    if (o.type !== 'expense' || o.debt || !o.amount || o.date > today || o.date < addDays(today, -LOOK)) continue;
     // Без комментария узнаём по одинаковой сумме
     const key = `${o.categoryId}|${o.currency}|${plain(o.note) || `=${o.amount}`}`;
     groups.set(key, [...(groups.get(key) ?? []), o]);

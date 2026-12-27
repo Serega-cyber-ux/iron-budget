@@ -61,6 +61,7 @@ test('долг: вернуть частями с записью в операц�
   await go(page, 'Добавить долг');
   await page.locator('#name').fill('Мама');
   await page.locator('#amount').fill('350');
+  await page.locator('#accountId').selectOption({ label: 'Не записывать' });
   await click(page, 'Сохранить');
   await go(page, /Мама/);
   await page.locator('#repay-amount').fill('126,55');
