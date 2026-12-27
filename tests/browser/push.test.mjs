@@ -160,7 +160,7 @@ test('выключенная функция убирает напоминани�
   const plans = () => last().filter((r) => r.id.startsWith('plan')).length;
   assert.equal(plans(), 2);
   await go(page, 'features');
-  for (const name of ['Регулярные платежи', 'Уведомления']) {
+  for (const name of ['Будущие платежи', 'Уведомления']) {
     const box = page.getByRole('checkbox', { name, exact: true });
     await box.uncheck();
     await until(() => plans() === 0);

@@ -184,5 +184,5 @@ test('зашифрованный файл открывается только в
   await bad(toBackup(sample(), new Date(0)), 'длинный пароль', /резервная копия/);
   await bad('{', 'длинный пароль', /не файл/);
   assert.throws(() => fromBackup(text), /Синхронизация/);
-  assert.equal(SCHEMA, 4);
+  assert.equal(SCHEMA, 5);
 });

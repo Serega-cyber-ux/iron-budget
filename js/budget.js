@@ -2,6 +2,7 @@
 import { dayOf, daysIn, monthOf, previousMonth } from './dates.js';
 import { balance, byCategory, inMonth, isInvest, limits } from './stats.js';
 import { monthRest, savePlan } from './saving.js';
+import { planned } from './plans.js';
 
 export const NEAR = 0.8; // с какой доли лимит «почти исчерпан»
 const STEP = 5000; // подсказка лимита — вверх до 50 ₴
@@ -18,12 +19,18 @@ export function allowance(data, today) {
   const ops = inMonth(data, monthOf(today));
   const list = limits(data, ops);
   if (!list.length) return null;
-  const left = list.reduce((s, x) => s + x.left, 0);
-  const spentToday = limits(data, ops.filter((o) => o.date === today)).reduce((s, x) => s + x.spent, 0);
+  // Платежи до конца месяца уже заняты: и в деньгах, и в лимите своей категории.
+  // Трата на вложения записывается переводом и лимит не расходует
+  const plan = planned(data, `${monthOf(today)}-${daysIn(monthOf(today))}`).filter((x) => x.payment.type === 'expense' && x.base);
+  const sum = (items) => items.reduce((s, x) => s + x.base, 0);
+  const counted = (x) => list.some(({ category: c }) => c.id === x.payment.categoryId && (!c.intoId || c.intoId === x.payment.accountId));
+  const held = sum(plan);
+  const left = list.reduce((s, x) => s + x.left, 0) - sum(plan.filter(counted));
+  const spentToday = limits(data, ops.filter((o) => o.date === today && !o.plan)).reduce((s, x) => s + x.spent, 0);
   // Отложенное в этом месяце тратить не предлагаем; со счёта вложений оно уже вычтено
   const box = data.accounts.find((a) => a.id === savePlan(data)?.toAccountId);
   const saved = box && isInvest(box) ? 0 : monthRest(data, monthOf(today)).saved;
-  const money = balance(data) - saved;
+  const money = balance(data) - saved - held;
   const available = Math.min(left, money);
   const days = daysIn(monthOf(today)) - dayOf(today) + 1;
   // Вниз до целой гривны, чтобы сумма по дням не превысила остаток
@@ -32,6 +39,7 @@ export function allowance(data, today) {
   return {
     days,
     ...(saved ? { saved } : {}),
+    ...(held ? { planned: held } : {}),
     norm,
     spentToday,
     today: norm - spentToday,

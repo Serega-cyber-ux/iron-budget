@@ -37,7 +37,7 @@ export function findRegular(data, today) {
     const account = data.accounts.find((a) => a.id === last.accountId);
     if (category.archived || category.intoId || account.archived || !fits(account, last.currency)) continue;
     const name = last.note.trim() || category.name;
-    const known = data.payments.some((p) => plain(p.name) === plain(name) || (p.categoryId === last.categoryId && p.amount === last.amount && currencyOf(p) === last.currency));
+    const known = data.payments.some((p) => p.every !== 'once' && (plain(p.name) === plain(name) || (p.categoryId === last.categoryId && p.amount === last.amount && currencyOf(p) === last.currency)));
     if (known) continue;
     // 28-е или 30-е могло быть концом короткого месяца: помним самое позднее число
     const day = dayOf(last.date) >= 28 ? Math.max(...ops.map((o) => dayOf(o.date))) : dayOf(last.date);
@@ -54,6 +54,6 @@ export function findRegular(data, today) {
 export function perMonth(data) {
   const share = { week: 52 / 12, month: 1, year: 1 / 12 };
   return Math.round(data.payments
-    .filter((p) => !p.archived && p.type === 'expense' && (currencyOf(p) === 'UAH' || rateOf(data, currencyOf(p))))
+    .filter((p) => !p.archived && p.every !== 'once' && p.type === 'expense' && (currencyOf(p) === 'UAH' || rateOf(data, currencyOf(p))))
     .reduce((sum, p) => sum + baseOf(data, p.amount, currencyOf(p)) * share[p.every], 0) / 100) * 100;
 }

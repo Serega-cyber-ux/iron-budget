@@ -1,7 +1,7 @@
 // Автоматическая синхронизация через свой сервер — тот же, что у WINTER ARC, без его изменений.
 // Каждая запись шифруется на устройстве; сервер видит только количество, размер и время изменений.
 // Спор двух устройств решает merge.js: побеждает более поздняя правка, удаления не теряются.
-import { DataError, LISTS, SCHEMA } from './data.js';
+import { DataError, LISTS, SCHEMA, schemaOf } from './data.js';
 import { canonical, print } from './canonical.js';
 import { keysFrom, newCode, parseCode } from './cloud-crypto.js';
 import { serverAddress } from './push.js';
@@ -25,7 +25,7 @@ export function toRecords({ data, changes }) {
     if (list === 'debts' && part) (parts[id] ??= {})[part] = at;
   }
   const records = new Map();
-  const add = (key, body) => records.set(key, canonical(JSON.parse(JSON.stringify({ schema: SCHEMA, key, ...body }))));
+  const add = (key, body) => records.set(key, canonical(JSON.parse(JSON.stringify({ schema: schemaOf([body.item ?? {}]), key, ...body }))));
   for (const list of LISTS) {
     for (const item of data[list]) {
       const key = `${list}/${item.id}`;

@@ -1,9 +1,8 @@
 // Прогноз: сколько останется к концу идущего месяца, если жить как обычно.
-import { addDays, dayOf, daysIn, monthOf, nextDate } from './dates.js';
-import { toBase } from './money.js';
-import { balance, isInvest, rateOf } from './stats.js';
+import { addDays, dayOf, daysIn, monthOf } from './dates.js';
+import { balance } from './stats.js';
 import { currencyOf } from './edit.js';
-import { isOn } from './features.js';
+import { planned } from './plans.js';
 import { unknownDays } from './pause.js';
 
 const WINDOW = 30; // по скольким последним дням судим о тратах
@@ -24,12 +23,12 @@ function window(data, today) {
   return { start, known: days - unknown, unknown };
 }
 
-// Обычные траты в день: без регулярных платежей и без крупных разовых
+// Обычные траты в день: без платежей по плану и без крупных разовых
 export function usualPerDay(data, today) {
   const spent = data.operations.filter((o) => o.type === 'expense' && o.base && o.date <= today);
   const { start, known: days } = window(data, today);
   if (days < ENOUGH) return null;
-  const regular = (o) => data.payments.some((p) => p.categoryId === o.categoryId && (p.name === o.note || (p.amount === o.amount && currencyOf(p) === o.currency)));
+  const regular = (o) => o.plan || data.payments.some((p) => p.every !== 'once' && p.categoryId === o.categoryId && (p.name === o.note || (p.amount === o.amount && currencyOf(p) === o.currency)));
   const recent = spent.filter((o) => o.date >= start && !regular(o));
   const total = recent.reduce((s, o) => s + o.base, 0);
   const usual = middle(recent.map((o) => o.base));
@@ -46,17 +45,9 @@ export function forecast(data, today) {
   const until = (date) => balance({ ...data, operations: data.operations.filter((o) => o.date <= date) });
   const now = until(today);
   const plan = { income: 0, expense: 0 };
-  let skipped = false;
-  for (const p of isOn(data, 'payments') ? data.payments : []) {
-    if (p.archived || isInvest(data.accounts.find((a) => a.id === p.accountId))) continue;
-    const rate = currencyOf(p) === 'UAH' ? null : rateOf(data, currencyOf(p));
-    // Просроченные тоже ждут записи, поэтому считаем с ближайшего срока
-    for (let date = p.next; date <= end; date = nextDate(date, p.every, p.day)) {
-      if (currencyOf(p) === 'UAH') plan[p.type] += p.amount;
-      else if (rate) plan[p.type] += toBase(p.amount, rate);
-      else skipped = true;
-    }
-  }
+  const list = planned(data, end);
+  for (const { payment, base } of list) plan[payment.type] += base ?? 0;
+  const skipped = list.some((x) => x.base === null);
   const days = dayOf(end) - dayOf(today);
   const future = until(end) - now;
   return { unknown, end, now, future, days, perDay, usual: perDay * days, income: plan.income, expense: plan.expense, skipped, left: now + future + plan.income - plan.expense - perDay * days };

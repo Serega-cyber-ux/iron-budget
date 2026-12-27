@@ -25,7 +25,7 @@ test('первый запуск: пройти до конца, всё запис
   await click(page, 'Дальше');
   await page.getByText('Шаг 2 из 3').waitFor();
   // Сразу видны только четыре выбора
-  assert.deepEqual(await page.locator('.features .body:visible').evaluateAll((list) => list.map((x) => x.firstChild.textContent)), ['Лимиты', 'Регулярные платежи', 'Накопления', 'Импорт из monobank']);
+  assert.deepEqual(await page.locator('.features .body:visible').evaluateAll((list) => list.map((x) => x.firstChild.textContent)), ['Лимиты', 'Будущие платежи', 'Накопления', 'Импорт из monobank']);
   await page.getByText('Показать все функции').click();
   for (const name of ['Инвестиции', 'Подушка безопасности', 'Хочу купить', 'Дни без трат']) assert.ok(!(await page.getByRole('checkbox', { name }).isChecked()), name);
   await page.getByRole('checkbox', { name: 'Накопления' }).uncheck();
@@ -59,7 +59,7 @@ test('пропустить: сразу главный экран, при сле�
   await click(page, 'Пропустить');
   await title(page, 'Обзор');
   await tab(page, 'goals');
-  await page.getByRole('heading', { name: 'Регулярные платежи' }).waitFor();
+  await page.getByRole('heading', { name: 'Будущие платежи' }).waitFor();
   assert.equal(await page.getByRole('heading', { name: 'Хочу купить' }).count(), 0);
   await page.goto('about:blank');
   await page.goto(url);

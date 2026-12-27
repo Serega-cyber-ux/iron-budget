@@ -13,7 +13,7 @@ export const FEATURES = [
   { id: 'invest', title: 'Инвестиции', sign: 'income', about: 'Валюта, акции и вклады: деньги не потрачены, видно, сколько они стоят.' },
   { id: 'cushion', title: 'Подушка безопасности', sign: 'shield', about: 'На сколько месяцев хватит отложенного.' },
   { id: 'wishes', title: 'Хочу купить', sign: 'wish', about: 'Список желаний с паузой, чтобы не покупать сгоряча.', kept: (data) => count(data.settings.filter((s) => s.id.startsWith(WISH)).length) },
-  { id: 'payments', title: 'Регулярные платежи', sign: 'due', about: 'Подписки и счета, которые повторяются.', kept: (data) => count(data.payments.length) },
+  { id: 'payments', title: 'Будущие платежи', sign: 'due', about: 'Разовые траты, подписки и счета: сколько уйдёт и что останется.', kept: (data) => count(data.payments.length) },
   { id: 'debts', title: 'Долги', sign: 'debt', about: 'Кто кому должен и сколько осталось.', kept: (data) => count(data.debts.length) },
   { id: 'quiet', title: 'Дни без трат', sign: 'quiet', about: 'Сколько дней прошло без расходов и сколько подряд.' },
   { id: 'rest', title: 'Сколько остаётся', sign: 'income', about: 'Доход минус расход по месяцам.' },

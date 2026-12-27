@@ -31,7 +31,7 @@ test('выключил — пропало отовсюду, включил — �
   assert.ok(!(await panel(page)).includes('Бюджет'));
   await flip(page, 'Цели', false);
   assert.ok((await panel(page)).includes('Планы'));
-  await flip(page, 'Регулярные платежи', false);
+  await flip(page, 'Будущие платежи', false);
   for (const name of EXTRA) await flip(page, name, false);
   await flip(page, 'Валюты', false);
   await flip(page, 'Синхронизация', false);
@@ -74,7 +74,7 @@ test('выключил — пропало отовсюду, включил — �
   assert.match(await page.locator('#content').textContent(), /Продукты.*из 1\s000/);
 
   await go(page, 'features');
-  for (const name of ['Цели', 'Регулярные платежи', 'Валюты', 'Синхронизация', 'Уведомления', 'Код на экран']) await flip(page, name, true);
+  for (const name of ['Цели', 'Будущие платежи', 'Валюты', 'Синхронизация', 'Уведомления', 'Код на экран']) await flip(page, name, true);
   await tab(page, 'goals');
   for (const x of ['Отпуск', 'Интернет', 'Друг']) await page.getByText(x, { exact: true }).first().waitFor();
   assert.deepEqual(errors, []);

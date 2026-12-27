@@ -3,6 +3,7 @@ import { templateForm, templateList, templatesCard } from './templates-view.js';
 import { bankPage } from './bank-view.js';
 import { yearPage } from './year-view.js';
 import { startPage } from './start-view.js';
+import { aheadPage } from './ahead-view.js';
 import { tablePage } from './table-view.js';
 import { pushPage } from './push-view.js';
 import { featuresPage } from './features-view.js';
@@ -302,7 +303,7 @@ function daily(doc, data, today) {
       el(doc, 'div', {}, el(doc, 'h2', {}, over ? 'Сегодня сверх нормы' : 'Сегодня ещё можно'),
         el(doc, 'p', { class: 'big', id: 'allowance' }, formatMoney(Math.abs(a.today)))),
       ring(doc, over ? 1 : a.norm ? a.today / a.norm : 0, 'accounts', over ? 'over' : '')),
-    text(doc, `Норма на день ${formatMoney(a.norm)}, потрачено ${formatMoney(a.spentToday)}.`),
+    text(doc, `Норма на день ${formatMoney(a.norm)}, потрачено ${formatMoney(a.spentToday)}.${a.planned ? ` Платежи до конца месяца уже вычтены: ${formatMoney(a.planned)}.` : ''}`),
     a.next === null ? null : text(doc, `Дальше — по ${formatMoney(a.next)} в день, дней: ${a.days - 1}.`),
     a.byMoney ? text(doc, `Денег на счетах${a.saved ? ' без отложенного' : ''} меньше, чем осталось по лимитам, поэтому считаем от остатка.`) : null);
 }
@@ -347,6 +348,7 @@ function forecastCard(doc, data, today) {
       row('Записано на будущее', f.future), row('Доходы по плану', f.income), row('Платежи по плану', -f.expense),
       row(`Обычные траты, дней: ${f.days}`, -f.usual)),
     text(doc, `Обычно уходит ${formatMoney(f.perDay)} в день, без крупных покупок. Доход учтён, только если он записан заранее или есть в регулярных платежах.`),
+    isOn(data, 'payments') ? linkButton(doc, 'Будущие платежи', '#ahead', 'plain') : null,
     skipped,
     f.skipped ? text(doc, '⚠ Платежи в валюте без курса не учтены.') : null);
 }
@@ -459,6 +461,7 @@ const VIEWS = {
   goals: plans,
   goal: goalForm,
   payment: paymentForm,
+  ahead: aheadPage,
   debt: debtForm,
   add: (doc, state, actions, page) => {
     const [line, ...rest] = operationForm(doc, state, actions, page);
