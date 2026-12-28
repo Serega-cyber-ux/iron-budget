@@ -83,9 +83,11 @@ export function summary(data) {
 export function comparison(data, month, today) {
   const previous = previousMonth(month);
   const partial = month === monthOf(today);
+  // Первые три дня сравнивать не с чем: одна покупка даёт сотни процентов
+  const early = partial && dayOf(today) < 4;
   const last = partial ? Math.min(dayOf(today), daysIn(previous)) : daysIn(previous);
   const upTo = (ops) => (partial ? ops.filter((o) => dayOf(o.date) <= dayOf(today)) : ops);
-  return { previous, last, full: last === daysIn(previous), now: upTo(inMonth(data, month)), before: upTo(inMonth(data, previous)) };
+  return { early, previous, last, full: last === daysIn(previous), now: upTo(inMonth(data, month)), before: upTo(inMonth(data, previous)) };
 }
 
 // Расход по дням месяца: [сумма за 1-е, за 2-е, …]
@@ -141,7 +143,7 @@ export function yearFacts(data, year, today) {
   const spent = monthly(data, year, 'expense');
   const costly = Math.max(...spent);
   return {
-    past, partial, had, hasPast: before.some((o) => o.type !== 'transfer'),
+    early: partial && today.slice(5) < '01-04', past, partial, had, hasPast: before.some((o) => o.type !== 'transfer'),
     whole: totals(ops), now: totals(now), before: totals(before),
     expenses: byCategory(data, ops, 'expense'),
     more: shifts.filter((x) => x.by > 0).sort((a, b) => b.by - a.by).slice(0, 3),
@@ -151,7 +153,9 @@ export function yearFacts(data, year, today) {
   };
 }
 
-export const noFilter = () => ({ text: '', type: '', categoryId: '', accountId: '', period: 'month' });
+export const noFilter = () => ({ text: '', type: '', categoryId: '', accountId: '', period: 'auto' });
+// Слова ищем по всем записям, а просто фильтр показывает выбранный месяц
+export const isEverywhere = (f) => f.period === 'all' || (f.period === 'auto' && Boolean(f.text.trim()));
 export const isFiltered = (f) => Boolean(f.text.trim() || f.type || f.categoryId || f.accountId || f.period === 'all');
 
 const plain = (text) => text.toLowerCase().replaceAll('ё', 'е');
@@ -159,9 +163,10 @@ const plain = (text) => text.toLowerCase().replaceAll('ё', 'е');
 // Все слова запроса должны найтись в комментарии, категории, счёте или сумме
 export function search(data, month, filter) {
   const names = new Map([...data.categories, ...data.accounts].map((x) => [x.id, x.name]));
+  const everywhere = isEverywhere(filter);
   const words = plain(filter.text).split(/\s+/).filter(Boolean);
   return data.operations.filter((o) => {
-    if (filter.period !== 'all' && monthOf(o.date) !== month) return false;
+    if (!everywhere && monthOf(o.date) !== month) return false;
     if (filter.type && !isKind(o, filter.type)) return false;
     if (filter.categoryId && (o.debt || o.categoryId !== filter.categoryId)) return false;
     if (filter.accountId && o.accountId !== filter.accountId && o.toAccountId !== filter.accountId) return false;

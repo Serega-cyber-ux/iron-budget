@@ -9,6 +9,7 @@ test('год: открыть с главного, выбрать месяц и �
   data.operations.push({ ...data.operations[1], id: 'old', date: '2025-05-10', amount: 40000, base: 40000 });
   await load(page, data);
   await tab(page, 'overview');
+  await page.getByRole('link', { name: 'Отчёты за месяц и год' }).click();
   await page.getByRole('link', { name: 'Статистика за год' }).click();
   await page.locator('#year', { hasText: '2026' }).waitFor();
   await settle(page);

@@ -16,7 +16,7 @@ test('новый человек задаёт лимиты, тратит и ви�
   await page.getByLabel('Еда').fill('110');
   await click(page, 'Сохранить');
   await page.locator('#message', { hasText: 'Лимиты сохранены' }).waitFor();
-  await page.getByText('Денег на счетах меньше').waitFor();
+  await page.getByText('На счетах не осталось денег').waitFor();
 
   for (const [type, category, amount] of [['Доход', 'Зарплата', '5000'], ['Расход', 'Еда', '100']]) {
     await tab(page, 'add');

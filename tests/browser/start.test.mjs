@@ -85,11 +85,13 @@ test('без прошлого периода нет «было 0» и сравн
   const text = () => page.locator('#content').textContent();
   await page.locator('#top-expenses').waitFor();
   assert.doesNotMatch(await text(), /было\s\d|«Было»/);
+  await page.getByRole('link', { name: 'Отчёты за месяц и год' }).click();
   await page.getByRole('link', { name: 'Статистика за год' }).click();
   await page.locator('#year-expense').waitFor();
   assert.doesNotMatch(await text(), /было\s\d/);
 
   await tab(page, 'overview');
+  await page.getByRole('link', { name: 'Отчёты за месяц и год' }).click();
   await page.locator('#average').waitFor();
   await page.locator('summary', { hasText: 'Итоги месяца' }).click();
   await page.locator('#average').waitFor({ state: 'hidden' });

@@ -89,7 +89,7 @@ test('порядок «Обзора» по умолчанию; первые тр
   // Вырез и полоса «Домой», как на iPhone 14 Pro Max
   await page.evaluate(() => { const s = document.documentElement.style; s.setProperty('--safe-top', '59px'); s.setProperty('--safe-bottom', '34px'); });
   await settle(page);
-  assert.deepEqual(await ids(page), ['balance', 'daily', 'quick', 'month', 'expenses']);
+  assert.deepEqual(await ids(page), ['daily', 'balance', 'quick', 'month', 'expenses']);
   assert.ok(await inside(page, '.card.quick'), 'быстрый ввод виден без прокрутки');
   const rows = page.locator('#top-expenses > li');
   assert.equal(await rows.count(), 3);

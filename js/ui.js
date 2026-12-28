@@ -23,6 +23,12 @@ export function tile(doc, item) {
 // Для меню и разделов, в главном цвете
 export const uiTile = (doc, name) => drawTile(doc, UI_ICONS[name]);
 
+// Крупная сумма: копейки мельче, чтобы не мешали читать главное
+export function bigMoney(doc, amount) {
+  const [whole, rest] = formatMoney(amount).split(',');
+  return rest ? [whole, el(doc, 'span', { class: 'cents' }, `,${rest.slice(0, 2)}`), rest.slice(2)] : [whole];
+}
+
 // Сумма в половине экрана: длинная — мельче, чтобы не рвалась посреди числа
 export function tileSum(doc, id, amount) {
   const value = formatMoney(amount);

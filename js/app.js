@@ -38,7 +38,9 @@ import {
 import { buildInvest, investDraft, pickCategory, putWorth } from './invest.js';
 import { dayLabel, monthOf, toDate } from './dates.js';
 import { formatMoney, moneyInput } from './money.js';
-import { isInvest, balance, inMonth, limits, noFilter } from './stats.js';
+import { isInvest, balance, inMonth, limits, months, noFilter } from './stats.js';
+import { closeMonth } from './month-end.js';
+import { savedMarks } from './saving.js';
 import {
   addToGoal, buildDebt, buildGoal, buildLoan, buildPayment, buildRepay, removeDebt, debtDraft, goalDraft, repayOperation, paymentDraft, recordPayment, skipPayment,
 } from './plans.js';
@@ -49,6 +51,8 @@ import {
   buildRates, categoryDraft, limitsDraft, operationDraft, positive, put, putLimits, ratesDraft, remove,
 } from './edit.js';
 
+const SWIPE_KEY = 'iron-budget:swipe'; // про смахивание уже знают
+const touch = window.matchMedia('(pointer: coarse)').matches;
 const UPDATED_KEY = 'iron-budget:updated';
 const FOLD_KEY = 'iron-budget:folded'; // «Итоги месяца» свёрнуты на этом устройстве
 const content = document.getElementById('content');
@@ -101,6 +105,7 @@ const view = {
   pending: null,
   message: null, // { text, action, run }
   filter: noFilter(), // поиск и фильтры в «Операциях»
+  pick: null, // отмеченные записи, когда выбирают несколько
   bank: { plan: null, token: '', error: '', setup: null }, // просмотр выписки и подключение к банку
   quick: { text: '', error: '' }, // строка быстрого ввода
   drafts: {}, // незаконченный ввод по адресу страницы
@@ -229,6 +234,7 @@ function render() {
     lock,
     push,
     fresh: store.fresh,
+    swipeHint: touch && !seen(SWIPE_KEY),
     home: seen(HOME_KEY) ? null : homeHint(window),
     bankOffer: !mono.on && !seen(BANK_KEY) && wantsBank(store.data, today()),
     folded: view.folded,
@@ -291,6 +297,11 @@ async function run(action) {
     view.message = { text: `Не получилось: ${e instanceof DataError ? e.message : 'неизвестная ошибка'}. Ваши данные не изменились.` };
   } finally {
     view.busy = false;
+  }
+  // Удалили последнюю запись месяца — не оставляем человека в пустом 2030 году
+  if (store.data !== data && !months({ operations: [...store.data.operations, ...savedMarks(store.data)] }, today()).includes(view.month)) {
+    view.month = monthOf(today());
+    view.chosen = null;
   }
   render();
   if (location.hash !== before) toTop();
@@ -548,6 +559,12 @@ const actions = {
   }),
   onPauseCalm: (pause) => run(() => planChange(`${pauseDates(pause)}: трат не было`, calm(pause, today()))),
   onPauseHide: () => run(() => planChange('Вопрос о перерыве скрыт', sawPause(today()))),
+  onMonthClose: () => run(() => planChange('Итог месяца закрыт', closeMonth(today()))),
+  onMonthOpen(month) {
+    view.month = month;
+    view.chosen = month;
+    location.hash = 'reports';
+  },
   onWeekClose: () => run(() => planChange('Итог недели закрыт', closeWeek(today()))),
 
   // Разбирает строку и открывает заполненную форму
@@ -710,6 +727,28 @@ const actions = {
       }
       return message;
     }),
+  onPick(on) {
+    view.pick = on ? new Set() : null;
+    render();
+  },
+  onPickDelete: (list) => run(() => {
+    view.pick = null;
+    const ids = new Set(list.map((o) => o.id));
+    return change(`Удалено записей: ${ids.size}`, (data) => ({ ...data, operations: data.operations.filter((o) => !ids.has(o.id)) }), 'operations');
+  }),
+  onPickCategory: (list, categoryId) => run(() => {
+    view.pick = null;
+    const ids = new Set(list.map((o) => o.id));
+    return change(`Категория «${find('categories', categoryId).name}», записей: ${ids.size}`, (data) => ({ ...data, operations: data.operations.map((o) => (ids.has(o.id) ? { ...o, categoryId } : o)) }), 'operations');
+  }),
+  onSwipe(id, side) {
+    try { local.setItem(SWIPE_KEY, '1'); } catch { /* подскажем ещё раз */ }
+    const o = find('operations', id);
+    if (!o) return;
+    if (side === 'delete') run(() => change(`Удалено: ${describe(o)}`, remove('operations', id), 'operations'));
+    else if (o.debt) { view.message = { text: 'Запись о долге не повторяется. Новый долг добавьте в «Целях».' }; render(); }
+    else actions.onRepeat(o);
+  },
   onDeleteOperation: () => run(() => {
     const o = find('operations', route().item);
     if (!o) throw new DataError('запись уже удалена');
@@ -1273,6 +1312,7 @@ window.addEventListener('hashchange', async () => {
     Object.assign(view, { lookUndo: [], styleFound: '', themeForm: { name: '', code: '' } });
   }
   view.message = message;
+  view.pick = null;
   view.sync.pending = null;
   view.sync.visible = false;
   // Начатая новая операция остаётся, остальной незаконченный ввод сбрасывается
