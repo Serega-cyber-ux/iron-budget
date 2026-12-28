@@ -101,12 +101,33 @@ const pinnedForm = (doc, draft, onSave, back, ...children) => el(doc, 'form', { 
   draft.error && !draft.errorAt ? el(doc, 'p', { class: 'error', role: 'alert' }, draft.error) : null,
   linkButton(doc, 'Отмена', `#${back}`, 'plain'));
 
+// Ответ на вопрос или несколько записей сразу: видно, что будет записано, решает человек
+function offerBox(doc, data, x, actions) {
+  const all = x.type === 'income' ? 'income' : 'expense';
+  const accounts = accountChoices(data).filter((a) => a.kind !== 'invest' && a.id !== x.not && (!x.currency || a.currency === x.currency));
+  const answer = x.kind === 'answer';
+  return el(doc, 'div', { id: 'offer', role: 'group', 'aria-label': x.title },
+    el(doc, 'p', { role: 'status' }, el(doc, 'b', {}, x.title)),
+    answer ? el(doc, 'dl', { class: 'facts' }, x.facts.map(([label, value]) => fact(doc, label, value)))
+      : x.lines.map((line) => el(doc, 'p', { class: 'hint' }, line)),
+    answer && x.note ? el(doc, 'p', { class: 'hint' }, x.note) : null,
+    x.needName ? field(doc, x, 'offerName', 'Кто вернёт деньги', { enterkeyhint: 'done' }) : null,
+    x.needGoal ? select(doc, x, 'offerGoal', 'На какую цель', [['', 'Выберите'], ...pairs(data.goals)], () => {}) : null,
+    x.needCategory ? select(doc, x, 'offerCategory', 'Категория', [['', 'Выберите'], ...pairs(categoryChoices(data, all))], () => {}) : null,
+    x.offerAccount !== undefined && accounts.length > 1 ? select(doc, x, 'offerAccount', all === 'income' ? 'На счёт' : 'Со счёта', pairs(accounts), () => {}) : null,
+    x.error ? el(doc, 'p', { class: 'error', role: 'alert' }, x.error) : null,
+    el(doc, 'div', { class: 'pair' },
+      answer ? x.filter ? button(doc, 'Записи', actions.onOfferShow) : null : button(doc, x.submit, actions.onOffer),
+      button(doc, answer ? 'Закрыть' : 'Отмена', actions.onOfferClose, 'plain')));
+}
+
 export function quickBar(doc, { data, quick = { text: '', error: '' } }, actions) {
   if (!isOn(data, 'quick')) return null;
   const line = field(doc, quick, 'text', 'Быстрый ввод', { id: 'quick', enterkeyhint: 'go', maxlength: '200', placeholder: 'Например, такси 240 вчера' });
   return el(doc, 'form', { class: 'card quick', novalidate: '', submit: (e) => { e.preventDefault(); actions.onQuick(); } },
     el(doc, 'div', {}, line, el(doc, 'button', { class: 'button', type: 'submit', 'aria-label': 'Разобрать строку' }, icon(doc, 'M9 6l6 6-6 6'))),
     quick.error ? el(doc, 'p', { class: 'error', role: 'alert' }, quick.error) : null,
+    quick.offer ? offerBox(doc, data, quick.offer, actions) : null,
     quick.ask ? el(doc, 'div', { id: 'pay-with', role: 'group', 'aria-label': 'Чем платите чаще?' },
       el(doc, 'p', { class: 'hint', role: 'status' }, 'Чем платите чаще? Запомню и дальше буду записывать сразу.'),
       el(doc, 'div', { class: 'examples' }, quick.ask.map((a) => button(doc, a.name, () => actions.onPayWith(a.id), 'plain'))),

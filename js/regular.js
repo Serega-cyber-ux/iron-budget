@@ -5,6 +5,7 @@ import { baseOf } from './plans.js';
 import { currencyOf } from './edit.js';
 import { setting } from './settings.js';
 import { rateOf } from './stats.js';
+import { riseOf } from './price.js';
 
 const LOOK = 130; // за сколько дней смотрим
 const TIMES = 3; // столько раз подряд — уже не случайность
@@ -30,8 +31,9 @@ export function findRegular(data, today) {
     if (no.includes(key) || list.length < TIMES) continue;
     const ops = list.sort((a, b) => (a.date < b.date ? -1 : 1));
     const last = ops.at(-1);
+    const rise = riseOf(ops); // подорожавшая подписка остаётся подпиской
     const steady = ops.every((o, i) => (!i || (between(ops[i - 1].date, o.date) >= GAP[0] && between(ops[i - 1].date, o.date) <= GAP[1]))
-      && Math.abs(o.amount - last.amount) <= last.amount * NEAR);
+      && (Boolean(rise) || Math.abs(o.amount - last.amount) <= last.amount * NEAR));
     if (!steady || between(last.date, today) > LATE) continue;
     const category = data.categories.find((c) => c.id === last.categoryId);
     const account = data.accounts.find((a) => a.id === last.accountId);
