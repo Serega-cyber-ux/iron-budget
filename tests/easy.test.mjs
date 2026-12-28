@@ -79,9 +79,9 @@ test('чек по категориям: сумма сходится, ошибк�
 test('настройка: зарплата и основной счёт', () => {
   const data = emptyData();
   const draft = startDraft(data);
-  nextStep(data, draft);
-  nextStep(data, draft);
+  while (draft.step < 3) nextStep(data, draft);
   Object.assign(draft, { salary: '30000', payday: '5' });
+  assert.equal(nextStep(data, draft), false);
   assert.equal(nextStep(data, draft), true);
   const next = validateData(buildStart(data, draft, TODAY)(data));
   assert.deepEqual(next.payments.map((p) => [p.type, p.name, p.amount, p.every, p.next, p.day, p.accountId]), [['income', 'Зарплата', 3000000, 'month', '2027-01-05', 5, 'a2']]);
@@ -89,7 +89,7 @@ test('настройка: зарплата и основной счёт', () => 
   const at = (payday) => { draft.payday = payday; return buildStart(data, draft, TODAY)(data).payments[0].next; };
   assert.deepEqual([at('21'), at('31')], ['2026-12-21', '2026-12-31']);
   for (const [salary, payday] of [['много', '5'], ['30000', ''], ['30000', '32']]) {
-    assert.throws(() => nextStep(data, Object.assign(draft, { salary, payday })), /зарплат|числ/i, `${salary} ${payday}`);
+    assert.throws(() => nextStep(data, Object.assign(draft, { step: 3, salary, payday })), /зарплат|числ/i, `${salary} ${payday}`);
   }
   Object.assign(draft, { salary: '', payday: '' });
   assert.deepEqual(buildStart(data, draft, TODAY)(data).payments, []);

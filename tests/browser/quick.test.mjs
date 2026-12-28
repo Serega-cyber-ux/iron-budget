@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load, open, settle, tab } from './helpers.mjs';
+import { load, open, settle, tab, openGroups } from './helpers.mjs';
 import { sample } from '../sample.mjs';
 
 const message = (page, text) => page.locator('#message', { hasText: text }).waitFor();
@@ -55,6 +55,7 @@ test('валюта пересчитывается по курсу; на узко
   await page.locator('#base').waitFor();
   assert.equal(await page.locator('#base').inputValue(), '800');
   await page.evaluate(() => { location.hash = 'features'; });
+  await openGroups(page);
   await page.getByRole('checkbox', { name: 'Быстрый ввод' }).uncheck();
   await message(page, 'Быстрый ввод: выключено');
   for (const id of ['overview', 'add']) { await tab(page, id); assert.equal(await page.locator('#quick').count(), 0, id); }

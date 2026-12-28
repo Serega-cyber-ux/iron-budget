@@ -16,6 +16,7 @@ async function first(t, options) {
 
 test('первый запуск: пройти до конца, всё записано, больше не появляется', async (t) => {
   const { page, errors } = await first(t, { viewport: { width: 320, height: 568 } });
+  await click(page, 'Настроить');
   await page.locator('#start-a1').fill('много');
   await click(page, 'Дальше');
   await page.getByRole('alert').getByText('это число').waitFor();
@@ -23,7 +24,8 @@ test('первый запуск: пройти до конца, всё запис
   await settle(page);
   assert.ok(await page.evaluate(() => { const c = document.getElementById('content'); return c.scrollWidth <= c.clientWidth; }));
   await click(page, 'Дальше');
-  await page.getByText('Шаг 2 из 3').waitFor();
+  await click(page, 'Дальше');
+  await page.getByText('Шаг 3 из 5').waitFor();
   // Сразу видны только три выбора
   assert.deepEqual(await page.locator('.features .body:visible').evaluateAll((list) => list.map((x) => x.firstChild.textContent)), ['Лимиты', 'Будущие платежи', 'Накопления']);
   await page.getByText('Показать все функции').click();
@@ -34,7 +36,10 @@ test('первый запуск: пройти до конца, всё запис
   await click(page, 'Назад');
   assert.ok(!(await page.getByRole('checkbox', { name: 'Долги' }).isChecked()), 'выбор помнится');
   await click(page, 'Дальше');
-  assert.deepEqual(await page.locator('form .field:visible').evaluateAll((list) => list.map((x) => x.textContent)), ['Зарплата, ₴', 'Какого числа', 'Всего на месяц, ₴']);
+  const fields = () => page.locator('form .field:visible').evaluateAll((list) => list.map((x) => x.textContent));
+  assert.deepEqual(await fields(), ['Зарплата, ₴', 'Какого числа']);
+  await click(page, 'Дальше');
+  assert.deepEqual(await fields(), ['Всего на месяц, ₴']);
   await page.getByText('Лимиты по категориям').click();
   await page.locator('#limit-e3').fill('много');
   await click(page, 'Готово');

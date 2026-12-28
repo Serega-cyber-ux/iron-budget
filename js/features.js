@@ -31,6 +31,14 @@ export const FEATURES = [
   { id: 'sync', title: 'Синхронизация', sign: 'sync', about: 'Одни и те же записи на всех устройствах: файлом или через ваш сервер.' },
 ];
 
+// На странице «Функции приложения» — по группам
+export const GROUPS = [
+  { id: 'write', title: 'Запись', ids: ['quick', 'voice', 'receipt', 'templates', 'bank', 'currency'] },
+  { id: 'plans', title: 'Бюджет и планы', ids: ['budget', 'payments', 'save', 'goals', 'invest', 'cushion', 'debts', 'wishes', 'buy', 'work'] },
+  { id: 'reports', title: 'Отчёты', ids: ['week', 'rest', 'year', 'quiet', 'steel'] },
+  { id: 'safe', title: 'Защита и связь', ids: ['lock', 'sync', 'push'] },
+];
+
 export const isOn = (data, id) => !setting(data, 'features').off.includes(id);
 // Новичку сразу показываем меньше. start — выбор стартовый: при первой встрече с устройством,
 // где уже есть данные, он уступает (см. meet.js). После правки в «Функциях» отметка пропадает

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load, offlineReady, open, tab } from './helpers.mjs';
+import { load, offlineReady, open, tab, openGroups } from './helpers.mjs';
 import { sample } from '../sample.mjs';
 
 const SERVER = 'https://push.example.workers.dev';
@@ -160,6 +160,7 @@ test('выключенная функция убирает напоминани�
   const plans = () => last().filter((r) => r.id.startsWith('plan')).length;
   assert.equal(plans(), 2);
   await go(page, 'features');
+  await openGroups(page);
   for (const name of ['Будущие платежи', 'Уведомления']) {
     const box = page.getByRole('checkbox', { name, exact: true });
     await box.uncheck();

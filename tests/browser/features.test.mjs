@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load, open, tab } from './helpers.mjs';
+import { load, open, tab, openGroups } from './helpers.mjs';
 import { sample } from '../sample.mjs';
 
 const go = async (page, id) => { await page.evaluate((x) => { location.hash = x; }, id); await page.locator('.back').waitFor(); };
@@ -25,6 +25,7 @@ test('выключил — пропало отовсюду, включил — �
   const { page, errors } = await open(t);
   await load(page, full());
   await go(page, 'features');
+  await openGroups(page);
   await flip(page, 'Бюджет', false);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'feature-budget');
   await page.getByText('Сохранено записей: 2').waitFor();
@@ -75,6 +76,7 @@ test('выключил — пропало отовсюду, включил — �
   assert.match(await page.locator('#content').textContent(), /Продукты.*из 1\s000/);
 
   await go(page, 'features');
+  await openGroups(page);
   for (const name of ['Цели', 'Будущие платежи', 'Валюты', 'Синхронизация', 'Уведомления', 'Код на экран']) await flip(page, name, true);
   await tab(page, 'goals');
   for (const x of ['Отпуск', 'Интернет', 'Друг']) await page.getByText(x, { exact: true }).first().waitFor();
@@ -88,11 +90,13 @@ test('выключение можно отменить; порядок разд�
   await saveOrder(page);
   const before = await panel(page);
   await go(page, 'features');
+  await openGroups(page);
   await flip(page, 'Бюджет', false);
   await go(page, 'order-nav');
   await page.getByText('Функция выключена').waitFor();
   await saveOrder(page);
   await go(page, 'features');
+  await openGroups(page);
   await flip(page, 'Бюджет', true);
   assert.deepEqual(await panel(page), before);
   await flip(page, 'Долги', false);
@@ -110,6 +114,7 @@ test('код на экран нельзя обойти, выключив фун�
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await message(page, 'Код включён');
   await go(page, 'features');
+  await openGroups(page);
   assert.ok(await page.getByRole('checkbox', { name: 'Код на экран' }).isDisabled());
   await page.getByRole('link', { name: 'Открыть «Код на экран»' }).click();
   await page.locator('#current').waitFor();

@@ -313,7 +313,13 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 .filters summary::-webkit-details-marker { display: none; }
 .filters summary::after { content: '+'; color: var(--muted); font-size: calc(20px * var(--size)); }
 .filters summary h2 { margin: 0; }
+.filters summary .body { padding: 8px 0; }
+.filters summary .body small { display: block; color: var(--muted); }
 .filters[open] summary { margin-bottom: 0; }
+.later { margin-bottom: var(--gap); }
+.later > .card { margin-top: 12px; }
+#pay-with { margin-top: 12px; }
+#pay-with .small-links { margin-top: 0; }
 .filters[open] summary::after { content: '−'; }
 
 /* Две кнопки рядом */
@@ -395,10 +401,10 @@ li[data-side="repeat"][data-ready]::before { color: var(--income); }
 .templates small { display: block; color: var(--muted); }
 .templates .tile { width: 36px; height: 36px; flex: none; }
 .tune { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; }
-.quick > div { display: flex; align-items: flex-end; gap: 10px; }
+.quick > div:first-child { display: flex; align-items: flex-end; gap: 10px; }
 .quick .field { flex: 1; min-width: 0; margin: 0; }
-.quick .button { display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; margin: 0; padding: 0; flex: none; }
-.quick .button svg { width: 22px; height: 22px; }
+.quick > div:first-child .button { display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; margin: 0; padding: 0; flex: none; }
+.quick > div:first-child .button svg { width: 22px; height: 22px; }
 #quick-hint { margin: 0 0 14px; }
 .feature { padding: 8px 0; }
 .features li + li { border-top: 1px solid var(--line); }
@@ -480,7 +486,8 @@ progress:not([value])::-webkit-progress-bar { background: none; }
 /* Второстепенное действие: не спорит с главной кнопкой */
 .button.quiet { width: auto; min-height: 44px; padding: 0 14px; border-color: transparent; background: none; box-shadow: none; color: var(--muted); font-weight: 500; }
 .button.small { min-height: 44px; margin: 0 0 14px; }
-.small-links { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+.small-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; margin-top: 8px; }
+.small-links .button { white-space: nowrap; }
 .examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .examples .button { width: auto; flex: 1 1 auto; margin: 0; padding: 0 14px; }
 .steps { display: grid; gap: 10px; margin: 14px 0; padding: 0; list-style: none; }
@@ -716,3 +723,6 @@ label.switch { display: flex; align-items: center; gap: 12px; min-height: 44px; 
 
 /* Невидимый замер для «Сведений об экране» */
 .probe { position: fixed; top: 0; left: 0; box-sizing: content-box; width: 0; height: 100lvh; padding: var(--safe-top) 0 var(--safe-bottom); visibility: hidden; pointer-events: none; }
+
+/* Группы функций в начальной настройке */
+.filters h3 { margin: 18px 0 4px; color: var(--muted); font-size: calc(14px * var(--size)); }

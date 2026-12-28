@@ -157,9 +157,8 @@ test('число с пробелами и копейками собираетс�
 test('сразу записываем, только когда однозначны сумма, категория и счёт', () => {
   const data = make({ operations: [op('кофе', 'e1'), op('обед', 'e1', { accountId: 'a1' }), op('обед', 'e1'), op('шаурма', 'e1'), op('шаурма', 'e9')] });
   const sure = (text, d = data) => parse(text, d).sure;
-  for (const x of ['кофе 85', 'кофе 85 вчера', 'кофе 85 картой', 'обед 120 налом', 'еда 100 картой', 'кофе 30 000 картой', 'кофе 85 грн', 'кофе 85 5 декабря']) assert.equal(sure(x), true, x);
+  for (const x of ['кофе 85', 'кофе 85 вчера', 'кофе 85 картой', 'обед 120 налом', 'еда 100 картой', 'кофе 30 000 картой', 'кофе 85 грн', 'кофе 85 5 декабря', 'такси 240 картой']) assert.equal(sure(x), true, x);
   const why = {
-    'такси 240 картой': 'категория по словарю',
     'обед 120': 'платили и картой, и наличными',
     'шаурма 90 картой': 'раньше были разные категории',
     'кофе с собой 85': 'совпало только первое слово',
@@ -177,6 +176,7 @@ test('сразу записываем, только когда однознач�
   for (const [x, reason] of Object.entries(why)) assert.equal(sure(x), false, `${x}: ${reason}`);
   const one = make();
   one.accounts = [one.accounts[0]];
+  assert.equal(sure('такси 240'), false, 'слово знакомо, а счёт не назван');
   assert.equal(sure('еда 100', one), true, 'счёт один');
   const cards = make();
   cards.accounts = [{ ...cards.accounts[0], name: 'Карта mono' }, { ...cards.accounts[1], name: 'Карта privat' }];

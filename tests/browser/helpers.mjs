@@ -55,3 +55,9 @@ export async function tab(page, id) {
 
 // Замеры — после того, как экран встал на место
 export const settle = (page) => page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+
+// «Функции приложения» разложены по группам: раскрываем все
+export async function openGroups(page) {
+  await page.locator('#group-write').waitFor();
+  for (const x of await page.locator('details[id^="group-"]:not([open]) > summary').all().then((list) => list.reverse())) await x.click();
+}

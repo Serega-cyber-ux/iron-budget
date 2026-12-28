@@ -248,6 +248,7 @@ export function debtForm(doc, state, actions, page) {
         button(doc, 'Отмена', () => actions.onAskRepay(null), 'plain'))
         : button(doc, 'Удалить', () => (repayOperation(data, debt, r) ? actions.onAskRepay(r.id) : actions.onRemoveRepay(debt, r, false)), 'plain'))))) : null,
     form(doc, draft, actions.onSaveDebt, page.back,
+      !debt && draft.hint ? el(doc, 'p', { class: 'hint', id: 'debt-hint', role: 'status' }, draft.hint) : null,
       lent ? null : chips(doc, draft, 'direction', 'Кто должен', [['owe', 'Я должен'], ['owed', 'Мне должны']], debt ? undefined : actions.onDraftChange),
       field(doc, draft, 'name', 'Кому или кто'),
       field(doc, draft, 'amount', `Сумма долга, ${CURRENCIES[draft.currency]}`, money),

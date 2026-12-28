@@ -10,6 +10,10 @@ const SHOWN = 3; // дня в начале недели: понедельник,
 const passed = (date) => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
 const monday = (date) => addDays(date, -passed(date));
 
+// Учёт начат только что: по одной-двум вчерашним записям итог не подвести
+const ENOUGH = 3;
+export const barely = (data, ops, from) => !data.operations.some((o) => o.date <= from) && new Set(ops.map((o) => o.date)).size < ENOUGH;
+
 export function weekReport(data, today) {
   const start = monday(today);
   if (passed(today) >= SHOWN || setting(data, 'week').closed === start) return null;
@@ -17,7 +21,7 @@ export function weekReport(data, today) {
   const within = (a, b) => data.operations.filter((o) => o.date >= a && o.date <= b);
   const ops = within(from, to);
   const spent = totals(ops).expense;
-  if (!spent) return null;
+  if (!spent || barely(data, ops, from)) return null;
   const lost = unknownDays(data, today);
   const count = (first) => Array.from({ length: 7 }, (_, i) => addDays(first, i)).filter(lost).length;
   const unknown = count(from);
