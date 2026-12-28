@@ -20,7 +20,8 @@ import { analyzeStyle, applyLook, cleanOverrides, contrast, derivePalette, readT
 import { PALETTES, PRESETS } from './themes.js';
 import { VERSION } from './version.js';
 import { active, isOn, newcomer, sectionsOf, switched } from './features.js';
-import { parseQuick } from './quick.js';
+import { parseQuick, payWith } from './quick.js';
+import { parseDebt } from './lend.js';
 import { buildTemplate, draftLike, templateDraft, templatesOf, useTemplate } from './templates.js';
 import { arrangeItems } from './personal-view.js';
 import { START_KEY, buildStart, nextStep, startDraft } from './start-view.js';
@@ -536,19 +537,34 @@ function openAdd(draft) {
   toTop();
 }
 
+// Долг из строки «дал в долг Саше 500»: форма долга или возврата, уже заполненная
+let nextDraft = null;
+function openDebt({ debt, draft }) {
+  const key = `debt/${debt?.id ?? 'new'}`;
+  nextDraft = { [key]: draft };
+  view.quick = { text: '', error: '' };
+  location.hash = `debt/${encodeURIComponent(debt?.id ?? 'new')}`;
+}
+
+function ready(draft) {
+  autofill(store.data, draft);
+  return draft.sure && (draft.currency === 'UAH' || Boolean(draft.base)) && !doubts(store.data, buildOperation(store.data, draft, null, newId()), null, today()).length;
+}
+
 // Строка понята полностью: записываем сразу и остаёмся на месте, начатая форма не теряется
 const editButton = (o) => ({ more: 'Изменить', onMore: () => { location.hash = `edit/${o.id}`; } });
 
-async function saveQuick(draft) {
+// main — счёт, которым чаще платят: только что выбрали
+async function saveQuick(draft, main = null) {
   const o = buildOperation(store.data, draft, null, newId());
   const name = (list, id) => find(list, id).name;
-  await store.change(`Добавлено: ${describe(o)}`, put('operations', o));
+  await store.change(`Добавлено: ${describe(o)}`, (data) => put('operations', o)(main ? putSetting('main', { accountId: main })(data) : data));
   askToKeep();
   lastSaved = o.id;
   view.quick = { text: '', error: '' };
   view.filter = noFilter();
   return {
-    ...undoable(`Записано: ${formatMoney(o.amount, o.currency)}, ${name('categories', o.categoryId)}, ${name('accounts', o.accountId)}, ${dayLabel(o.date)}${news(o)}`),
+    ...undoable(`Записано: ${formatMoney(o.amount, o.currency)}, ${name('categories', o.categoryId)}, ${name('accounts', o.accountId)}, ${dayLabel(o.date)}${news(o)}${main ? `. Основной счёт — «${name('accounts', main)}», поменять можно в «Счетах»` : ''}`),
     ...editButton(o),
   };
 }
@@ -620,10 +636,23 @@ const actions = {
       document.getElementById('quick').focus({ preventScroll: true });
       return;
     }
-    autofill(store.data, draft);
-    const ready = draft.sure && (draft.currency === 'UAH' || draft.base) && !doubts(store.data, buildOperation(store.data, draft, null, newId()), null, today()).length;
-    if (ready) run(() => saveQuick(draft));
-    else openAdd(draft);
+    const debt = parseDebt(shown(), view.quick.text, today());
+    if (debt) return openDebt(debt);
+    if (ready(draft)) return run(() => saveQuick(draft));
+    const ask = payWith(shown(), view.quick.text, today());
+    if (!ask.length) return openAdd(draft);
+    view.quick.ask = ask;
+    document.activeElement?.blur(); // клавиатура закрыла бы кнопки
+    render();
+    document.getElementById('pay-with').scrollIntoView({ block: 'nearest' });
+  },
+  // Ответ на «Чем платите чаще?»; null — открыть форму. Строку могли поправить, поэтому читаем её заново
+  onPayWith(id) {
+    view.quick.ask = null;
+    if (!id) return openAdd(parseQuick(shown(), view.quick.text, today()) ?? operationDraft(shown(), null, today()));
+    const draft = parseQuick(putSetting('main', { accountId: id })(shown()), view.quick.text, today());
+    if (!draft) return actions.onQuick();
+    return ready(draft) ? run(() => saveQuick(draft, id)) : openAdd(draft);
   },
   onStartDraw(focusId) {
     render();
@@ -631,7 +660,12 @@ const actions = {
   },
   onStartBack() {
     const draft = draftOf(route());
-    Object.assign(draft, { step: draft.step - 1, error: '' });
+    Object.assign(draft, draft.step ? { step: draft.step - 1, error: '' } : { stage: 'pick', error: '' });
+    render();
+    toTop();
+  },
+  onStartStage(stage) {
+    Object.assign(draftOf(route()), { stage, error: '' });
     render();
     toTop();
   },
@@ -886,7 +920,7 @@ const actions = {
   }),
   onSkipPayment: (p) => run(() => planChange(`Пропущено: ${p.name}, ${dayLabel(p.next)}`, skipPayment(p))),
   onSaveDebt: () => save(
-    (draft, id) => buildLoan(store.data, draft, buildDebt(draft, find('debts', id), newId()), newId(), today()),
+    (draft, id) => buildLoan(store.data, draft, buildDebt(draft, find('debts', id), newId()), newId(), draft.when ?? today()),
     ({ debt, edit }) => change(`Долг «${debt.name}» сохранён`, edit, 'goals')),
   onRemoveDebt: (debt, whole) => run(() => change(`Удалено: «${debt.name}»`, removeDebt(debt, whole), 'goals')),
   onRepay: () => save(
@@ -1429,6 +1463,8 @@ window.addEventListener('hashchange', async () => {
   // Начатая новая операция остаётся, остальной незаконченный ввод сбрасывается
   const started = view.drafts['add/'];
   view.drafts = started && (started.fresh || started.amount || started.note || started.from) ? { 'add/': started } : {};
+  Object.assign(view.drafts, nextDraft);
+  nextDraft = null;
   if (started && route().page.id === 'add') {
     started.resumed = !started.fresh; // вернулись к брошенной записи: об этом нужно сказать
     delete started.fresh;

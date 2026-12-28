@@ -12,10 +12,10 @@ async function begin(t, fill, viewport = { width: 430, height: 932 }) {
   const { page, url } = env;
   await page.clock.setFixedTime(NOW);
   await page.goto(url);
-  await page.getByText('Шаг 1 из 3').waitFor();
+  await click(page, 'Настроить');
+  await page.getByText('Шаг 1 из 5').waitFor();
   await page.locator('#start-a2').fill('40000');
-  await click(page, 'Дальше');
-  await click(page, 'Дальше');
+  for (let i = 0; i < 4; i += 1) await click(page, 'Дальше');
   await fill(page);
   await click(page, 'Готово');
   await page.locator('#allowance').waitFor();

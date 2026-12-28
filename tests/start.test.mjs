@@ -11,9 +11,11 @@ test('настройка: счета, функции и лимиты запис�
   const data = emptyData();
   const draft = startDraft(data);
   draft.accounts[0].start = '1 500,50';
-  assert.equal(nextStep(data, draft), false);
+  assert.equal(nextStep(data, draft), false); // счета
+  assert.equal(nextStep(data, draft), false); // чем платите
   draft.off = ['debts'];
-  assert.equal(nextStep(data, draft), false);
+  assert.equal(nextStep(data, draft), false); // функции
+  assert.equal(nextStep(data, draft), false); // зарплата
   draft.limits.values.e1 = '6000';
   assert.equal(nextStep(data, draft), true);
   const next = validateData(buildStart(data, draft, '2026-12-21')(data));
@@ -24,7 +26,7 @@ test('настройка: счета, функции и лимиты запис�
 
 test('без бюджета шаг с лимитами пропускается', () => {
   const data = emptyData();
-  const draft = { ...startDraft(data), step: 1, off: ['budget', 'payments'] };
+  const draft = { ...startDraft(data), step: 2, off: ['budget', 'payments'] };
   draft.limits.values.e1 = 'ерунда';
   assert.equal(nextStep(data, draft), true);
   assert.ok(buildStart(data, draft, '2026-12-21')(data).categories.every((c) => c.limit === null));

@@ -247,19 +247,23 @@ function overview(doc, state, actions) {
   };
   const notices = [
     pauseCard(doc, state, actions),
+    state.mono?.ask.length && isOn(data, 'bank') ? card(doc, 'Операции из monobank', text(doc, `Похожи на ваши записи: ${state.mono.ask.length}. Это те же траты?`), linkButton(doc, 'Проверить', '#bank', 'plain')) : null,
     monthCard(doc, state, actions),
     weekCard(doc, state, actions),
-    homeCard(doc, state, actions),
-    bankCard(doc, state, actions),
-    state.mono?.ask.length && isOn(data, 'bank') ? card(doc, 'Операции из monobank', text(doc, `Похожи на ваши записи: ${state.mono.ask.length}. Это те же траты?`), linkButton(doc, 'Проверить', '#bank', 'plain')) : null,
     state.backupDue ? card(doc, 'Пора сохранить копию',
       text(doc, 'Прошло больше недели, а новые записи есть только на этом устройстве.'),
       button(doc, 'Сохранить в файл', actions.onExport)) : null,
+    homeCard(doc, state, actions),
+    bankCard(doc, state, actions),
   ];
+  // Одно напоминание за раз: закрыли — на его месте следующее. Остальные не пропадают, а свёрнуты
+  const [notice, ...later] = notices.filter(Boolean);
+  const reminders = notice ? [notice, later.length ? el(doc, 'details', { class: 'filters later', ...(state.opened?.has('later') ? { open: '' } : {}), toggle: (e) => state.opened?.[e.target.open ? 'add' : 'delete']('later') },
+    el(doc, 'summary', {}, later.length === 1 ? 'Ещё напоминание' : `Ещё напоминания: ${later.length}`), later) : null] : [];
   // Главное — первым; кто расставил блоки сам, видит напоминания сверху, как раньше
   const first = own ? 0 : 3;
   const at = (list) => list.map((b) => [blocks[b.id]()].flat());
-  const parts = [...at(shown.slice(0, first)), ...notices.map((x) => [x]), ...at(shown.slice(first)), shown.some((b) => b.id === 'last') ? [] : [quietButton(doc, data, today, actions)], [linkButton(doc, isOn(data, 'year') ? 'Отчёты за месяц и год' : 'Отчёты за месяц', '#reports', 'plain')]];
+  const parts = [...at(shown.slice(0, first)), reminders, ...at(shown.slice(first)), shown.some((b) => b.id === 'last') ? [] : [quietButton(doc, data, today, actions)], [linkButton(doc, isOn(data, 'year') ? 'Отчёты за месяц и год' : 'Отчёты за месяц', '#reports', 'plain')]];
   return state.wide ? columns(doc, parts) : parts.flat();
 }
 

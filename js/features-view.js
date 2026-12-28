@@ -1,9 +1,9 @@
 // Страница «Функции приложения».
 import { el } from './shell.js';
 import { card, linkButton, text, uiTile } from './ui.js';
-import { FEATURES, isOn } from './features.js';
+import { FEATURES, GROUPS, isOn } from './features.js';
 
-export function featuresPage(doc, { data, lock }, actions) {
+export function featuresPage(doc, { data, lock, opened = new Set() }, actions) {
   const row = (f) => {
     const on = isOn(data, f.id);
     // Иначе код можно было бы обойти, выключив функцию
@@ -18,9 +18,16 @@ export function featuresPage(doc, { data, lock }, actions) {
       box),
     locked ? linkButton(doc, 'Открыть «Код на экран»', '#lock', 'plain') : null);
   };
+  const group = ({ id, title, ids }) => {
+    const key = `features-${id}`;
+    const on = ids.filter((x) => isOn(data, x) || (x === 'lock' && lock.on)).length;
+    return el(doc, 'details', { class: 'card filters', id: `group-${id}`, ...(opened.has(key) ? { open: '' } : {}), toggle: (e) => opened[e.target.open ? 'add' : 'delete'](key) },
+      el(doc, 'summary', {}, el(doc, 'span', { class: 'body' }, el(doc, 'h2', {}, title), el(doc, 'small', {}, `включено ${on} из ${ids.length}`))),
+      el(doc, 'ul', { class: 'list features' }, ids.map((x) => row(FEATURES.find((f) => f.id === x)))));
+  };
   return [
-    card(doc, null, text(doc, 'Выключите то, чем не пользуетесь. Данные не удаляются: включите обратно, и всё будет на месте.'),
-      el(doc, 'ul', { class: 'list features' }, FEATURES.map(row))),
+    card(doc, null, text(doc, 'Выключите то, чем не пользуетесь. Данные не удаляются: включите обратно, и всё будет на месте.')),
+    ...GROUPS.map(group),
     card(doc, null, text(doc, 'Блоки главного экрана можно скрыть по отдельности.'), linkButton(doc, 'Настроить главный экран', '#order-overview', 'plain')),
   ];
 }

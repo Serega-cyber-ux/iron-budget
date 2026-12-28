@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load, open, settle, tab } from './helpers.mjs';
+import { load, open, settle, tab, openGroups } from './helpers.mjs';
 import { sample } from '../sample.mjs';
 
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
@@ -59,6 +59,7 @@ test('начатая запись переживает нажатие на ша�
   await click(page, 'Удалить шаблон');
   await message(page, 'Удалён шаблон «Кофе»');
   await go(page, 'features');
+  await openGroups(page);
   await page.getByRole('checkbox', { name: 'Шаблоны' }).uncheck();
   await message(page, 'Шаблоны: выключено');
   await tab(page, 'overview');

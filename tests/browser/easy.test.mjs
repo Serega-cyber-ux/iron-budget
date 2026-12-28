@@ -16,7 +16,7 @@ async function first(t, options = PHONE) {
   const env = await setup(t, options);
   await env.page.clock.setFixedTime(NOW);
   await env.page.goto(env.url);
-  await env.page.getByText('Шаг 1 из 3').waitFor();
+  await env.page.getByRole('button', { name: 'Настроить', exact: true }).waitFor();
   return env;
 }
 
@@ -24,13 +24,14 @@ test('новичок: польза, зарплата, первая трата о
   const { page, errors } = await first(t);
   await page.getByRole('heading', { name: 'Узнайте, сколько можно потратить сегодня' }).waitFor();
   assert.equal(await page.locator('#home-hint').count(), 0, 'не телефон — без подсказки');
+  await click(page, 'Настроить');
   await page.locator('#start-a2').fill('12000');
-  await click(page, 'Дальше');
-  await click(page, 'Дальше');
+  for (let i = 0; i < 3; i += 1) await click(page, 'Дальше');
   await page.locator('#salary').fill('30000');
-  await click(page, 'Готово');
+  await click(page, 'Дальше');
   await page.getByRole('alert').getByText(/какого числа/).waitFor();
   await page.locator('#payday').fill('5');
+  await click(page, 'Дальше');
   await page.locator('#start-total').fill('6200');
   await click(page, 'Готово');
   await message(page, 'Готово');
@@ -58,13 +59,15 @@ test('ничего не указал: счета видны, понятно, ч�
 
 test('iPhone в Safari: подсказка про экран «Домой», закрывается насовсем', async (t) => {
   const { page } = await first(t, { ...PHONE, viewport: { width: 320, height: 568 }, userAgent: IPHONE });
+  await click(page, 'Настроить');
   await page.locator('#home-hint', { hasText: 'Поделиться' }).waitFor();
   await settle(page);
   assert.ok(await fits(page));
   await click(page, 'Продолжить здесь');
   assert.equal(await page.locator('#home-hint').count(), 0);
   await page.reload();
-  await page.getByText('Шаг 1 из 3').waitFor();
+  await click(page, 'Настроить');
+  await page.getByText('Шаг 1 из 5').waitFor();
   assert.equal(await page.locator('#home-hint').count(), 0);
 });
 

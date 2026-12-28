@@ -105,6 +105,10 @@ export function quickBar(doc, { data, quick = { text: '', error: '' } }, actions
   return el(doc, 'form', { class: 'card quick', novalidate: '', submit: (e) => { e.preventDefault(); actions.onQuick(); } },
     el(doc, 'div', {}, line, el(doc, 'button', { class: 'button', type: 'submit', 'aria-label': 'Разобрать строку' }, icon(doc, 'M9 6l6 6-6 6'))),
     quick.error ? el(doc, 'p', { class: 'error', role: 'alert' }, quick.error) : null,
+    quick.ask ? el(doc, 'div', { id: 'pay-with', role: 'group', 'aria-label': 'Чем платите чаще?' },
+      el(doc, 'p', { class: 'hint', role: 'status' }, 'Чем платите чаще? Запомню и дальше буду записывать сразу.'),
+      el(doc, 'div', { class: 'examples' }, quick.ask.map((a) => button(doc, a.name, () => actions.onPayWith(a.id), 'plain'))),
+      el(doc, 'div', { class: 'small-links' }, button(doc, 'Открыть форму', () => actions.onPayWith(null), 'quiet'))) : null,
     quick.voice ? el(doc, 'p', { class: 'hint', id: 'voice-hint', role: 'status' }, 'Нажмите микрофон на клавиатуре и скажите, например: «такси двести сорок вчера». Потом — стрелку.') : null);
 }
 

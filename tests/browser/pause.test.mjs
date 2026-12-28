@@ -1,7 +1,7 @@
 // Возвращение после перерыва и итог недели
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load, open, tab } from './helpers.mjs';
+import { load, open, tab, openGroups } from './helpers.mjs';
 import { sample } from '../sample.mjs';
 
 const plain = async (locator) => (await locator.textContent()).replace(/\s/g, ' ');
@@ -96,6 +96,7 @@ test('итог недели: закрывается, отмена возвращ
   await card.waitFor();
   await tab(page, 'more');
   await page.locator('a[href="#features"]').click();
+  await openGroups(page);
   await page.locator('#feature-week').uncheck();
   await tab(page, 'overview');
   await page.locator('#balance').waitFor();
@@ -107,10 +108,11 @@ test('путь нового пользователя: старт, 5 трат, п
   const { page, url, errors } = await open(t);
   await page.goto(`${url}#start`);
   await page.getByRole('heading', { level: 1, name: 'Добро пожаловать' }).waitFor();
-  await click(page, 'Дальше');
-  await page.getByText('Шаг 2 из 3').waitFor();
-  await click(page, 'Дальше');
-  await page.getByText('Шаг 3 из 3').waitFor();
+  await click(page, 'Настроить');
+  for (let step = 1; step < 5; step += 1) {
+    await page.getByText(`Шаг ${step} из 5`).waitFor();
+    await click(page, 'Дальше');
+  }
   await click(page, 'Готово');
   await message(page, 'Начальная настройка');
   const operations = () => page.evaluate(() => JSON.parse(localStorage.getItem('iron-budget:data')).data.operations);

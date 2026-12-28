@@ -34,7 +34,7 @@ test('пример: открывается до настройки, ничего
   await page.clock.setFixedTime(NOW);
   await page.goto(url);
   const before = await stored(page);
-  await click(page, 'Посмотреть на примере');
+  await click(page, 'Посмотреть пример');
   await page.locator('#demo').waitFor();
   await page.locator('#allowance').waitFor();
   await page.locator('#quick').fill('такси двести сорок');
@@ -48,7 +48,7 @@ test('пример: открывается до настройки, ничего
   assert.equal(await stored(page), before, 'настоящие записи не тронуты');
   assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), []);
   await page.locator('#demo button').click();
-  await page.getByText('Шаг 1 из 3').waitFor();
+  await page.getByRole('button', { name: 'Настроить', exact: true }).waitFor();
   assert.ok(!(await page.locator('#demo').isVisible()));
   assert.deepEqual(errors, []);
 });

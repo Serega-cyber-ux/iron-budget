@@ -96,9 +96,9 @@ test('новое устройство: настройка с нулями, по�
     page.setDefaultTimeout(10000);
     await page.clock.setFixedTime(NOW);
     await page.goto(one.url);
-    if (skip) await click(page, 'Есть на другом устройстве');
+    if (skip) for (const name of ['Перенести данные', 'Есть на другом устройстве']) await click(page, name);
     else {
-      for (const name of ['Дальше', 'Дальше', 'Готово']) await click(page, name);
+      for (const name of ['Настроить', 'Дальше', 'Дальше', 'Дальше', 'Дальше', 'Готово']) await click(page, name);
       await message(page, 'Начальная настройка');
       await go(page, 'sync');
       await click(page, 'Настроить');

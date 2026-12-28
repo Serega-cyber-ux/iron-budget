@@ -48,7 +48,7 @@ test('могу купить: общий лимит есть, а в катего�
 
 test('начали посреди месяца: сумма на день сразу обычная и 1-го числа не падает', () => {
   const data = emptyData();
-  const draft = { ...startDraft(data), step: 2, total: '18 600' };
+  const draft = { ...startDraft(data), step: 4, total: '18 600' };
   draft.accounts[1].start = '40000';
   assert.equal(nextStep(data, draft), true);
   const next = validateData(buildStart(data, draft, TODAY)(data));

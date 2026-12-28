@@ -5,7 +5,7 @@ import { isInvest } from './stats.js';
 import { fits } from './data.js';
 import { accountChoices, categoryChoices, operationDraft } from './edit.js';
 import { moneyInput, parseMoney } from './money.js';
-import { mainAccount } from './settings.js';
+import { mainAccount, putSetting } from './settings.js';
 import { spoken } from './spoken.js';
 
 const plain = (s) => s.toLowerCase().replaceAll('ё', 'е');
@@ -15,8 +15,8 @@ function stem(word) {
   const cut = word.replace(ENDINGS, '');
   return cut.length >= 2 ? cut : word;
 }
-const same = (a, b) => a === b || stem(a) === stem(b);
-const wordsOf = (name) => plain(name).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
+export const same = (a, b) => a === b || stem(a) === stem(b);
+export const wordsOf = (name) => plain(name).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
 
 // --- Дата ---
 
@@ -35,7 +35,7 @@ function dateOf(day, month, year, today) {
 }
 
 // Возвращает дату и убирает её слова из строки
-function takeDate(words, today) {
+export function takeDate(words, today) {
   const take = (at, count, date) => {
     const from = /^(в|во|за)$/.test(words[at - 1]?.low ?? '') ? at - 1 : at;
     // Запятая после даты отделяет траты друг от друга
@@ -93,7 +93,7 @@ function partsOf(words, found) {
   return { minor, currency: [...currencies][0], sum: `${found.map((x) => moneyInput(x.minor)).join(' + ')} = ${moneyInput(minor)}` };
 }
 
-function takeAmount(words) {
+export function takeAmount(words) {
   const found = [];
   for (let i = 0; i < words.length; i++) {
     const m = NUMBER.exec(words[i].low);
@@ -161,7 +161,7 @@ function accountAt(accounts, words, at) {
   return best.count ? { ...best, tie: scored.filter((x) => x.count === best.count).length > 1 } : null;
 }
 
-function takeAccounts(accounts, words, amountAt, transfer) {
+export function takeAccounts(accounts, words, amountAt, transfer) {
   const result = { from: null, to: null, vague: false };
   const bare = [];
   for (let i = 0; i < words.length; i++) {
@@ -200,15 +200,18 @@ const FOOD = [/продукт|супермаркет/, /^еда|питани/];
 const CAFE = [/кафе|ресторан/, /^еда|питани/];
 const RIDE = [/транспорт|проезд|дорог/, /машин|авто/];
 const FUN = [/развлеч|досуг/];
+// Подходящей категории нет — «Другое»: человек видит, куда записано, и может исправить
+const OTHER = /^(друг|проч|разн|інш)/;
 const RULES = [
   ['expense', /^(кофе|кава|каву|латте|капучино|эспрессо|чай|круассан)$/, [/кофе|^кав/, ...CAFE]],
-  ['expense', /^(обед|ужин|завтрак|перекус|кафе|ресторан|пицц|суши|шаурм|шаверм|бургер|макдональд|мак$|kfc|glovo|глово|столов|доставка)/, CAFE],
+  ['expense', /^(обед|ужин|завтрак|перекус|кафе|ресторан|пицц|суши|шаурм|шаверм|бургер|макдональд|мак$|kfc|glovo|глово|wolt|волт|столов|доставка)/, CAFE],
   ['expense', /^(продукт|магазин|супермаркет|атб|сильпо|сільпо|novus|новус|фора|ашан|варус|хлеб|молок|мяс|овощ|фрукт|рынок|вода$|вкусняш|сладк|морожен|печень|шоколад)/, FOOD],
   ['expense', /^(такси|таксі|uber|убер|bolt|болт|uklon|уклон)/, [/такси/, ...RIDE]],
   ['expense', /^(проезд|автобус|маршрутк|метро|трамва|троллейбус|электричк|поезд|жетон)/, RIDE],
   ['expense', /^(бензин|заправк|топлив|азс|wog|okko|окко|парковк|мойк)/, [/топлив|бензин/, /машин|авто/, /транспорт/]],
   ['expense', /^(аренд|квартир|коммунал|комунал|свет$|газ$|отоплен|электр)/, [/коммунал|аренд|квартир/, /^дом|жил|быт/]],
-  ['expense', /^(интернет|мобильн|пополнени|киевстар|київстар|kyivstar|vodafone|водафон|lifecell|лайф)/, [/интернет/, /связь|телефон/]],
+  ['expense', /^(епицентр|эпицентр|jysk|юск|ikea|икеа|бытов|побутов|порошок|хозтовар|мебел)/, [/^дом|жил|быт|ремонт/]],
+  ['expense', /^(инет|інет|интернет|мобильн|пополнени|киевстар|київстар|kyivstar|vodafone|водафон|lifecell|лайф)/, [/интернет/, /связь|телефон/]],
   ['expense', /^(аптек|лекарств|таблетк|витамин|врач|стоматолог|анализ)/, [/аптек/, /здоров|медиц/]],
   ['expense', /^(футболк|джинс|кроссовк|обув|куртк|носки|штан|одежд)/, [/одежд|обув/]],
   ['expense', /^(стрижк|парикмахер|барбер|шампун|космет|маникюр)/, [/уход|красот/, /здоров/]],
@@ -216,7 +219,13 @@ const RULES = [
   ['expense', /^(зал$|спортзал|абонемент|фитнес|тренировк|бассейн|протеин)/, [/^спорт|фитнес/]],
   ['expense', /^(кино|театр|концерт|игра|игры|steam|стим|бар|пиво|клуб|боулинг)/, [/кино|игр/, ...FUN]],
   ['expense', /^(netflix|нетфликс|spotify|спотифай|youtube|ютуб|icloud|айклауд|подписк|chatgpt)/, [/подписк/, ...FUN]],
-  ['expense', /^(сигарет|табак|стики)/, [/сигарет|курен|табак/]],
+  ['expense', /^(сигарет|цигарк|табак|стики)/, [/сигарет|курен|табак/, OTHER]],
+  ['expense', /^(корм$|корма$|кот$|кота$|коту$|кошк|собак|ветеринар|ветклин|зоомаг)/, [/питом|животн|^кот|кошк|собак/, OTHER]],
+  ['expense', /^(почт|пошт|укрпошт|укрпочт|нп$|посылк)/, [/почт|достав/, OTHER]],
+  ['expense', /^(донат|благотвор|збор$|зсу$|всу$)/, [/донат|благотв/, OTHER]],
+  ['expense', /^(штраф|налог|податок|пошлин|госпошлин)/, [/штраф|налог/, OTHER]],
+  // Покупают там разное: только подсказка, решает человек
+  ['expense', /^(rozetka|розетка|розетке|prom$|пром$|olx|олх|aliexpress|алиэкспресс|temu|тему$|amazon|амазон)/, [/покупк|техник/, OTHER], 'soft'],
   ['expense', /^(подар|цветы|букет)/, [/подар|праздн/]],
   ['income', /^(зп|зарплат|аванс|оклад|преми|получк)/, [/зарплат|оклад/, /^работ/]],
   ['income', /^(подработк|фриланс|халтур|чаевые)/, [/подработ|фриланс/]],
@@ -240,10 +249,11 @@ function guess(data, words, type) {
     if (byName) return { category: byName, how: 'по названию' };
     const used = word.length > 2 && past.findLast((o) => same(o.words[0] ?? '', word));
     if (used) return { category: used.category, how: 'как в прошлый раз' };
-    for (const [t, rule, names] of RULES) {
+    for (const [t, rule, names, soft] of RULES) {
       if (!types.includes(t) || !rule.test(word)) continue;
-      const category = names.map((n) => categoryChoices(data, t).find((c) => n.test(plain(c.name)))).find(Boolean);
-      if (category) return { category, how: 'по слову' };
+      let by = null;
+      const category = names.map((n) => { const c = categoryChoices(data, t).find((x) => n.test(plain(x.name))); if (c) by ??= n; return c; }).find(Boolean);
+      if (category) return { category, how: 'по слову', soft: Boolean(soft), spare: by === OTHER };
       return { type: t };
     }
   }
@@ -253,8 +263,10 @@ function guess(data, words, type) {
 // Точно ли поняли. Любое сомнение — и человек увидит форму
 function isSure(data, { draft, rest, sum, found, account, named: byHand, vague, dotted }) {
   const { category } = found ?? {};
-  const main = mainAccount(data);
-  if (!sum?.only || dotted || vague || !category || category.intoId || !account || isInvest(account)) return false;
+  const usable = accountChoices(data).filter((a) => !isInvest(a));
+  // Сомнений, с какого счёта, нет: назвали сами, счёт один или выбран основной
+  const main = mainAccount(data) ?? (byHand ? account : usable.length === 1 ? usable[0] : null);
+  if (!sum?.only || dotted || vague || !category || found.soft || category.intoId || !account || isInvest(account)) return false;
   if (sum.currency && sum.currency !== draft.currency) return false;
   if (draft.currency !== 'UAH' && draft.currency !== account.currency) return false;
   if (rest.some((w) => /^[\d.,]+$/.test(w.low) || DAYS.has(w.low))) return false;
@@ -271,12 +283,22 @@ function isSure(data, { draft, rest, sum, found, account, named: byHand, vague, 
     if (lows.some((w) => { const other = guess(data, [{ low: w }], ''); return other && other.category !== category; })) return false;
   }
   if (byHand || account === main) return true;
-  const usable = accountChoices(data).filter((a) => !isInvest(a));
-  return usable.length === 1 ? usable[0] === account : Boolean(habit) && past.every((o) => o.accountId === account.id);
+  return Boolean(habit) && past.every((o) => o.accountId === account.id);
 }
 
 // Для выписки: категория по описанию операции
-export const guessCategory = (data, text, type) => guess(data, split(text), type)?.category ?? null;
+export function guessCategory(data, text, type) {
+  const found = guess(data, split(text), type);
+  return (!found?.spare && found?.category) || null;
+}
+
+// Понятно всё, кроме счёта, а основной ещё не выбран: чем платить, спросим одной кнопкой
+export function payWith(data, text, today) {
+  if (data.settings.some((s) => s.id === 'main') || parseQuick(data, text, today)?.sure) return [];
+  const list = accountChoices(data).filter((a) => !isInvest(a) && parseQuick(putSetting('main', { accountId: a.id })(data), text, today)?.sure);
+  const daily = list.filter((a) => !/накоп|копил|заощад|депозит/.test(plain(a.name)));
+  return daily.length > 1 ? daily : list.length > 1 ? list : [];
+}
 
 // --- Всё вместе ---
 
@@ -287,7 +309,7 @@ const isCash = (account) => NICKNAMES[0][0].test(plain(account.name));
 
 const TRANSFER = /^(перевод|перевел|перевела|перевести|перекинул|перекинула|переказ)$/;
 // end — после слова стоит запятая, плюс или точка с запятой: дальше другая трата
-function split(text) {
+export function split(text) {
   const words = [];
   for (const piece of text.trim().split(/\s+/)) {
     const raw = piece.replace(/^[«"(]+|[»"),;:!?]+$/g, '');
