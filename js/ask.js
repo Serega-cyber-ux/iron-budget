@@ -9,6 +9,8 @@ import { SALARY } from './regular.js';
 import { accountOf, currencyOf } from './edit.js';
 import { same, split, wordsOf } from './quick.js';
 import { accountBalances, balance, categoryOf, isKind, worth } from './stats.js';
+import { bigAnswer } from './big.js';
+import { NAMED, takeRange, weekend } from './when.js';
 
 const HOW = /^(сколько|скільки)$/;
 const SPENT = /^(потрат|витрат|трачу|тратим|ушло|ушел|уходит|пішло|расход|витрач|стоил)/;
@@ -17,7 +19,6 @@ const LEFT = /^(осталось|остаток|залишилось|денег|
 const CAN = /^(можно|можна|могу|можу|можем)$/;
 const DEBT = /^(должен|должна|должны|винен|винна|винні)$/;
 const STOP = /^(а|ну|я|ми|мы|мне|мені|у|меня|мене|на|за|в|во|с|со|из|з|по|и|та|і|всего|вообще|уже|вже|денег|грошей|гривен|гривень|мой|моя|был|было|рублей|это|этот|этом|эту|этой|цей|цьому|цього|год|году|года|годом|рік|році|року|роком|месяцем|місяцем|месяц|месяце|месяца|місяць|місяці|місяця|время|час|весь|всё|все)$/;
-const NAMED = [/^(январ|січ)/, /^(феврал|лют)/, /^(март|марта|берез)/, /^(апрел|квіт)/, /^(май|мая|мае|трав)/, /^(июн|черв)/, /^(июл|лип)/, /^(август|серп)/, /^(сентябр|верес)/, /^(октябр|жовт)/, /^(ноябр|листопад)/, /^(декабр|груд)/];
 const LAST = /^(прошл|минул)/;
 const MEAN = /^(средн|середн)/;
 
@@ -31,6 +32,8 @@ function periods(words, today) {
   const has = (rule) => words.some((w) => rule.test(w.low));
   if (cut(/^(сегодня|сьогодні)$/)) return [['Сегодня', (d) => d === today]];
   if (cut(/^(вчера|вчора)$/)) return [['Вчера', (d) => d === addDays(today, -1)]];
+  const range = takeRange(words, today);
+  if (range) return [range];
   // «за последние 3 месяца», «за 30 дней»
   cut(/^(последн|останн)/);
   const many = words.findIndex((w, i) => /^\d{1,3}$/.test(w.low) && /^(месяц|місяц|дн|день|недел|тижн)/.test(words[i + 1]?.low ?? ''));
@@ -46,6 +49,7 @@ function periods(words, today) {
     return [[`С ${start.slice(0, 4) === today.slice(0, 4) ? shortDay(start) : dayLabel(start)}`, (d) => d >= start]];
   }
   const last = cut(LAST);
+  if (cut(/^(выходн|вихідн|уикенд|уік)/)) return [weekend(today, last)];
   if (cut(/^(недел|тижд|тижн)/)) {
     const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7) - (last ? 7 : 0));
     const sunday = addDays(monday, 6);
@@ -86,8 +90,9 @@ const WHERE = /^(на (что|що)|куда|куди)\s/;
 const MOST = /(больше всего|найбільше|уход|ушл|йде|йдуть|пішл|трач|трат|дел)/;
 function mostOf(data, text, words, today) {
   const low = text.trim().toLowerCase();
-  if (!WHERE.test(low) || !MOST.test(low) || words.some((w) => /\d/.test(w.low) && !/^20\d{2}$/.test(w.low))) return null;
+  if (!WHERE.test(low) || !MOST.test(low)) return null;
   const [[label, inside]] = periods(words, today); // без срока — идущий месяц
+  if (words.some((w) => /\d/.test(w.low))) return null;
   const sums = new Map();
   for (const o of data.operations) if (isKind(o, 'expense') && o.date <= today && inside(o.date)) sums.set(categoryOf(o), (sums.get(categoryOf(o)) ?? 0) + worth(o));
   const rows = data.categories.map((c) => [c.name, sums.get(c.id) ?? 0]).filter(([, sum]) => sum > 0).sort((a, b) => b[1] - a[1]);
@@ -207,6 +212,8 @@ export function parseAsk(data, text, today) {
   if (COMPARE.test(words[0]?.low ?? '')) return compare(data, words, today);
   const most = mostOf(data, text, [...words], today);
   if (most) return most;
+  const big = bigAnswer(data, words, today, { periods, topic, SPENT, STOP, same, wordsOf });
+  if (big) return big;
   if (WHEN.test(words[0]?.low ?? '')) {
     if (words.slice(1).every((w) => SALARY.test(w.low) || STOP.test(w.low)) && words.some((w) => SALARY.test(w.low))) return salaryAnswer(data, today);
     return words.some((w) => SAVE.test(w.low)) && isOn(data, 'goals') ? goalAnswer(data, words.slice(1), today, true) : null;
@@ -256,6 +263,6 @@ export function parseAsk(data, text, today) {
     title,
     facts: when.map(([label, inside]) => [label, formatMoney(sum(ops.filter((o) => inside(o.date))))]),
     note: !within.length ? (named && !category ? `Записей со словом «${named}» нет.` : 'Записей нет.') : `Записей: ${within.length}.${lows.length && !category ? ' Искал по комментариям.' : ''}`,
-    ...(within.length && chosen.length < 2 ? { filter: { type, period: 'all', ...(category ? { categoryId: chosen[0].id } : { text: named }) } } : {}),
+    ...(within.length && chosen.length < 2 ? { filter: { type, ...(when.length === 1 ? { period: 'dates', dates: { label: when[0][0], inside: (d) => d <= today && when[0][1](d) } } : { period: 'all' }), ...(category ? { categoryId: chosen[0].id } : { text: named }) } } : {}),
   };
 }

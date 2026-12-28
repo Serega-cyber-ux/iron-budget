@@ -99,12 +99,12 @@ test('рассрочка: сколько осталось и досрочное 
 test('«Что умеет строка»: каждый пример правда работает', () => {
   const data = validateData({ ...base(), goals: [{ id: 'g', name: 'Отпуск', target: 5000000, saved: 100000, accountId: null, date: null }], operations: [op('2026-11-05', 4200000, { type: 'income', categoryId: 'i1' }), op('2026-12-05', 4200000, { type: 'income', categoryId: 'i1' }), op('2026-12-20', 8500, { note: 'кофе' })] });
   assert.ok(PHRASES.length >= 4);
-  for (const group of PHRASES) for (const { line, kind, about } of group.items) {
+  for (const group of PHRASES) for (const { line, kind, about, maybe } of group.items) {
     assert.ok(about, line);
     const got = parseAsk(data, line, TODAY) ?? parseOffer(data, line, TODAY);
     if (kind) assert.equal(got?.kind, kind, line);
     else { assert.equal(got, null, line); const q = parseQuick(data, line, TODAY); assert.ok(q.amount, line); }
-    if (kind === 'answer') assert.ok(got.facts.length, line);
+    if (kind === 'answer') assert.ok(got.facts.length || (maybe && got.note), line);
   }
   // Выключенные функции не рекламируем
   const off = phrasesFor(putSetting('features', { off: ['debts', 'goals', 'payments', 'save'] })(data));

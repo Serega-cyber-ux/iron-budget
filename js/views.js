@@ -382,7 +382,7 @@ function operations(doc, state, actions, section) {
     results.replaceChildren(...[
       bar,
       active && found.length ? el(doc, 'p', { class: 'hint', id: 'found', role: 'status' },
-        [`Найдено: ${found.length}`, sums.expense ? `расход ${formatMoney(sums.expense)}` : '', sums.income ? `доход ${formatMoney(sums.income)}` : ''].filter(Boolean).join(' · ')) : null,
+        [`Найдено: ${found.length}`, filter.period === 'dates' ? filter.dates.label : '', sums.expense ? `расход ${formatMoney(sums.expense)}` : '', sums.income ? `доход ${formatMoney(sums.income)}` : ''].filter(Boolean).join(' · ')) : null,
       here && here < found.length ? button(doc, `Только ${lower(monthLabel(state.month))}: ${here}`, () => actions.onFilter({ ...filter, period: 'month' }), 'plain small') : null,
       !pick && found.some((o) => !o.mark) ? tools : null,
       found.length ? null : card(doc, null,
@@ -399,7 +399,7 @@ function operations(doc, state, actions, section) {
   query.value = filter.text;
   const group = (type) => data.categories.filter((c) => c.type === type).map((c) => [c.id, c.name]);
   const filters = el(doc, 'details', { class: 'filters' }, el(doc, 'summary', {}, 'Фильтры'),
-    select(doc, filter, 'period', 'Период', [['auto', 'Месяц, а поиск — везде'], ['month', 'Только выбранный месяц'], ['all', 'Всё время']], refill),
+    select(doc, filter, 'period', 'Период', [['auto', 'Месяц, а поиск — везде'], ['month', 'Только выбранный месяц'], ['all', 'Всё время'], ...(filter.dates ? [['dates', filter.dates.label]] : [])], refill),
     select(doc, filter, 'type', 'Вид', [['', 'Все'], ...TYPES], refill),
     select(doc, filter, 'categoryId', 'Категория', [['', 'Все'], [group('expense'), 'Расходы'], [group('income'), 'Доходы']], refill),
     data.accounts.length > 1 ? select(doc, filter, 'accountId', 'Счёт', [['', 'Все'], ...data.accounts.map((a) => [a.id, a.name])], refill) : null);

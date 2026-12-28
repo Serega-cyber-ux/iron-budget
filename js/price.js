@@ -22,8 +22,9 @@ export function riseOf(ops) {
   return steady ? { before: first.amount, now: last.amount, since: ops[start].date } : null;
 }
 
-export function rises(data, today) {
-  if (!isOn(data, 'payments')) return [];
+// all — спросили сами: и давние подорожания, и те, о которых уже сказали
+export function rises(data, today, all = false) {
+  if (!all && !isOn(data, 'payments')) return [];
   const { seen } = setting(data, 'prices');
   const groups = new Map();
   for (const o of data.operations) {
@@ -35,7 +36,7 @@ export function rises(data, today) {
     const ops = list.sort((a, b) => (a.date < b.date ? -1 : 1));
     const last = ops.at(-1);
     const rise = riseOf(ops);
-    if (!rise || rise.since < addDays(today, -FRESH) || between(last.date, today) > LATE || seen.includes(`${key}|${rise.now}`)) return [];
+    if (!rise || between(last.date, today) > LATE || (!all && (rise.since < addDays(today, -FRESH) || seen.includes(`${key}|${rise.now}`)))) return [];
     const month = rise.now - rise.before;
     const payment = data.payments.find((p) => !p.archived && p.every === 'month' && plain(p.name) === plain(last.note) && currencyOf(p) === last.currency && p.amount === rise.before) ?? null;
     return [{ ...rise, key: `${key}|${rise.now}`, name: last.note.trim(), currency: last.currency, month, year: month * 12, payment }];

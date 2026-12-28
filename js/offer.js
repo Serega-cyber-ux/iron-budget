@@ -1,16 +1,18 @@
 // Строка, из которой получается сразу несколько записей: «такси 200 пополам с Олегом»,
 // «netflix 349 каждый месяц», «отложил на отпуск 2000». Сам ничего не записывает:
 // возвращает, что именно будет записано, и build — его запускают по кнопке.
-import { addDays, dayOf, daysIn, monthOf, nextDate, shortDay } from './dates.js';
+import { addDays, dayLabel, dayOf, daysIn, monthOf, nextDate, shortDay } from './dates.js';
 import { accountChoices, accountOf, buildOperation, categoryChoices, currencyOf, need, operationDraft, put } from './edit.js';
 import { isOn } from './features.js';
 import { formatMoney, moneyInput, parseMoney } from './money.js';
-import { addToGoal, baseOf, buildDebt, buildLoan, goalState, recordPayment } from './plans.js';
+import { addToGoal, baseOf, buildDebt, buildLoan, buildPayment, goalState, recordPayment } from './plans.js';
 import { parseQuick, same, split, takeAccounts, takeAmount, takeDate, wordsOf } from './quick.js';
 import { putAside, saveTarget, savePlan } from './saving.js';
 import { mainAccount } from './settings.js';
 import { share, takePercent } from './reckon.js';
 import { parseCommand } from './command.js';
+import { parseFix } from './fix.js';
+import { takeComing } from './when.js';
 import { spoken } from './spoken.js';
 import { isInvest } from './stats.js';
 
@@ -452,7 +454,86 @@ const moveOperation = (data, { date, amount, currency, from, to, note }, id, tod
 }, null, id);
 
 // null — обычная запись
-const RULES = [parseCommand, parseTake, parseAside, parsePaid, parseSplit, parseParts, parseRepeat];
+// --- Напомнить: будущий платёж ---
+
+const REMIND = /^(напомни|напомните|напомнить|нагадай|нагадати|запланируй|запланировать|заплануй|запланувати)$/;
+const FILLER = /^(мне|мені|оплатить|заплатить|оплату|сплатити|заплатити|оплатити|купить|купити|про|что|що|чтобы|надо|нужно|треба|потрібно|о|об|за)$/;
+
+function parseRemind(data, text, today) {
+  const words = spoken(split(text));
+  if (!REMIND.test(words[0]?.low ?? '')) return null;
+  const say = (note) => ({ kind: 'answer', title: 'Напомнить о платеже', facts: [], note });
+  if (!isOn(data, 'payments')) return say('Включите «Регулярные платежи» в «Ещё» → «Функции приложения», и я запомню этот платёж.');
+  words.splice(0, words.length, ...words.slice(1).filter((w) => !FILLER.test(w.low)));
+  if (EVERY.some(([, rule]) => rule.test(joinRaw(words)))) return parseRepeat(data, joinRaw(words), today);
+  const date = takeComing(words, today);
+  if (!date) return say('Назовите день, например: «напомни интернет 300 5 января».');
+  const draft = purchase(data, words, today);
+  const name = draft && (upper(draft.note) || categoryName(data, draft.categoryId));
+  if (!draft) return say('Назовите сумму, например: «напомни интернет 300 5 января».');
+  if (!name) return say('Напишите, за что платить, например: «напомни интернет 300 5 января».');
+  const { type, currency } = draft;
+  const sum = formatMoney(parseMoney(draft.amount), currency);
+  return {
+    kind: 'plan', title: `Запланировать: ${name}, ${sum}`,
+    lines: [
+      `${upper(when(date, today))} приложение спросит, ${type === 'income' ? 'пришли ли деньги' : 'заплатили ли вы'}. Сейчас в ${type === 'income' ? 'доходы' : 'расходы'} ничего не запишется.`,
+      ...(draft.categoryId ? [`Категория «${categoryName(data, draft.categoryId)}».`] : []),
+    ],
+    submit: 'Добавить',
+    draft, type, needCategory: !draft.categoryId, offerAccount: draft.accountId, offerCategory: '',
+    build(current, x, newId) {
+      const base = chosen(current, x, type);
+      const payment = buildPayment(current, { ...base, name, every: 'once', next: date, times: '' }, null, newId());
+      return { label: `Запланировано: ${name}, ${sum}, ${shortDay(date)}`, edit: put('payments', payment) };
+    },
+  };
+}
+const when = (date, today) => (date === today ? 'сегодня' : date.slice(0, 4) === today.slice(0, 4) || date < addDays(today, 180) ? shortDay(date) : dayLabel(date));
+
+// --- Цель одной строкой ---
+
+const SAVE_UP = /^(накопить|накоплю|накопити|накопичити|коплю|копить|скопить|скоплю|назбирати|собрать|зібрати)$/;
+const GOAL = /^(цель|ціль)$/;
+const ON = /^(на|для)$/;
+// «на машину» → «Машина»
+const plainName = (words) => {
+  const [one] = words;
+  const raw = words.map((w) => w.raw).join(' ');
+  return upper(words.length > 1 ? raw : /ию$/i.test(one.raw) ? raw.replace(/ю$/i, 'я') : /[бвгджзклмнпрстфхцчшщ]у$/i.test(one.raw) ? raw.replace(/у$/i, 'а') : raw);
+};
+
+function parseGoal(data, text, today) {
+  const words = spoken(split(text));
+  while (/^(хочу|надо|нужно|треба|моя|новая|нова)$/.test(words[0]?.low ?? '')) words.shift();
+  const byName = GOAL.test(words[0]?.low ?? '');
+  if (!isOn(data, 'goals') || !(byName || (SAVE_UP.test(words[0]?.low ?? '') && words.some((w) => ON.test(w.low)) && (!/^(собрать|зібрати)$/.test(words[0].low) || /^(на|для|\d.*)$/.test(words[1].low))))) return null;
+  words.shift();
+  const date = takeComing(words, today);
+  const sum = takeAmount(words);
+  const rest = words.filter((w) => !ON.test(w.low) && !SAVE_UP.test(w.low));
+  const say = (note) => ({ kind: 'answer', title: 'Новая цель', facts: [], note });
+  if (!rest.length) return say('Напишите, на что копите, например: «накопить 60000 на море до июня».');
+  if (!(sum?.minor > 0) || sum.several) return say('Назовите сумму, например: «накопить 60000 на море до июня».');
+  const lows = rest.flatMap((w) => wordsOf(w.low));
+  const old = data.goals.find((g) => lows.length && lows.every((x) => wordsOf(g.name).some((w) => same(w, x)))) ?? null;
+  const currency = old ? currencyOf(old.accountId ? accountOf(data, old.accountId) : old) : sum.currency ?? 'UAH';
+  if (sum.currency && sum.currency !== currency) return say(`Цель «${old.name}» уже есть, но в другой валюте. Измените её в «Планах».`);
+  const name = old?.name ?? plainName(rest);
+  const goal = { ...old, id: old?.id ?? 'new', name, target: sum.minor, saved: old?.saved ?? 0, accountId: old?.accountId ?? null, date: date ?? old?.date ?? null, ...(currency === 'UAH' && !old?.currency ? {} : { currency }) };
+  const s = goalState(data, goal, today);
+  return {
+    kind: 'goal', title: `Цель «${name}», ${formatMoney(sum.minor, currency)}`,
+    lines: [
+      goal.date ? s.perMonth ? `Чтобы успеть к ${dayLabel(goal.date)}, откладывайте по ${formatMoney(s.perMonth, currency)} в месяц.` : `Срок — ${dayLabel(goal.date)}.` : 'Без срока. Его можно назвать сразу: «до июня».',
+      ...(old ? [`Такая цель уже есть (${formatMoney(old.target, currency)}): обновлю её, отложенное останется.`] : []),
+    ],
+    submit: old ? 'Обновить цель' : 'Создать цель',
+    build: (current, x, newId) => ({ label: `Цель «${name}» сохранена`, edit: put('goals', { ...goal, id: old?.id ?? newId() }) }),
+  };
+}
+
+const RULES = [parseCommand, parseFix, parseRemind, parseGoal, parseTake, parseAside, parsePaid, parseSplit, parseParts, parseRepeat];
 export function parseOffer(data, text, today) {
   for (const rule of RULES) {
     const found = rule(data, text, today);
