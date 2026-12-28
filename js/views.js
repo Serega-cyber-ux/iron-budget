@@ -14,7 +14,7 @@ import { offlineHint, offlineLabel, hasUpdate } from './offline.js';
 import { CURRENCIES, formatMoney, rateInput } from './money.js';
 import { dayHead, dayLabel, dayOf, greeting, weekday, monthLabel, monthOf, shortDay, toDate } from './dates.js';
 import {
-  accountBalances, balance, byCategory, byDay, comparison, daily as spentByDay, inMonth, isEverywhere, isFiltered,
+  accountBalances, balance, byCategory, categoryOf, byDay, comparison, daily as spentByDay, inMonth, isEverywhere, isFiltered,
   isInvest, missingRates, monthFacts, months, rateOf, search, summary, totals,
 } from './stats.js';
 import { bankCard, firstCard, homeCard } from './home-view.js';
@@ -89,7 +89,7 @@ function cashBelow(doc, data, today) {
 const lower = (s) => s.toLowerCase();
 
 function change(doc, now, before, id) {
-  if (!before) return null;
+  if (before <= 0) return null;
   const percent = Math.round(((now - before) / before) * 100);
   const sign = percent > 0 ? '↑ ' : percent < 0 ? '↓ ' : '';
   return el(doc, 'small', { id }, `${sign}${Math.abs(percent)}% · было ${formatMoney(before)}`);
@@ -159,11 +159,12 @@ function monthBlocks(doc, state, actions, month, top) {
   const days = spentByDay(data, month);
   const list = (title, type, total, limit = Infinity) => {
     const rows = byCategory(data, ops, type);
+    const whole = Math.max(total, rows.reduce((s, r) => s + r.total, 0)); // возвраты могли уменьшить общую сумму
     const before = new Map(byCategory(data, past, type).map((x) => [x.category.id, x.total]));
     const line = (r) => {
-      const percent = Math.round((r.total / total) * 100);
+      const percent = Math.round((r.total / whole) * 100);
       return el(doc, 'li', {}, el(doc, 'a', { class: 'row', href: '#operations', click: () => actions.onFilter({ type, categoryId: r.category.id }) },
-        beside(doc, tile(doc, r.category), scale(doc, r.category.name, formatMoney(r.total), r.total / total,
+        beside(doc, tile(doc, r.category), scale(doc, r.category.name, formatMoney(r.total), r.total / whole,
           [`${percent || '< 1'}%`, before.has(r.category.id) && `было ${formatMoney(before.get(r.category.id))}`].filter(Boolean).join(' · ')))));
     };
     return rows.length ? card(doc, title, el(doc, 'ul', { class: 'list', id: `top-${type}s` }, rows.slice(0, limit).map(line)),
@@ -280,7 +281,7 @@ function operationRow(doc, data, dated, pick) {
   const items = new Map([...data.categories, ...data.accounts].map((x) => [x.id, x]));
   const names = new Map([...items].map(([id, x]) => [id, x.name]));
   const several = data.accounts.length > 1;
-  const kind = (o) => (o.mark ? 'В копилку' : o.debt ? 'Долг' : o.type === 'transfer' ? `${names.get(o.accountId)} → ${names.get(o.toAccountId)}` : names.get(o.categoryId));
+  const kind = (o) => (o.mark ? 'В копилку' : o.debt ? 'Долг' : o.type === 'transfer' ? `${names.get(o.accountId)} → ${names.get(o.toAccountId)}` : o.refund ? `Возврат: ${names.get(o.refund)}` : names.get(o.categoryId));
   // Своё слово узнаётся быстрее категории: крупно «Кофе», мелко «Еда»
   const byNote = (o) => Boolean(o.note.trim()) && !o.mark && o.type !== 'transfer';
   const title = (o) => (byNote(o) ? upper(o.note.trim()) : kind(o));
@@ -301,7 +302,7 @@ function operationRow(doc, data, dated, pick) {
     return el(doc, 'label', { class: 'op pick' }, box, ...inside);
   };
   return (o) => el(doc, 'li', {}, row(o, [
-    o.mark ? uiTile(doc, 'save') : o.type === 'transfer' ? uiTile(doc, 'transfer') : o.debt ? uiTile(doc, 'debt') : tile(doc, items.get(o.categoryId)),
+    o.mark ? uiTile(doc, 'save') : o.type === 'transfer' ? uiTile(doc, 'transfer') : o.debt ? uiTile(doc, 'debt') : tile(doc, items.get(categoryOf(o))),
     el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, title(o)), details(o) ? el(doc, 'small', {}, details(o)) : null),
     el(doc, 'div', { class: 'amount' },
       el(doc, 'b', { class: o.type }, amountLabel(o)),
@@ -310,7 +311,7 @@ function operationRow(doc, data, dated, pick) {
 
 function daySum(doc, list) {
   const { expense } = totals(list);
-  return expense ? el(doc, 'small', {}, `расход ${formatMoney(expense)}`) : null;
+  return expense > 0 ? el(doc, 'small', {}, `расход ${formatMoney(expense)}`) : null;
 }
 
 const PAGE = 200; // сколько операций показывать сразу
@@ -329,7 +330,7 @@ function operations(doc, state, actions, section) {
   function drawBar() {
     const chosen = seen.filter((o) => pick.ids.has(o.id));
     const { expense, income } = totals(chosen);
-    const types = new Set(chosen.map((o) => (o.debt ? 'debt' : o.type)));
+    const types = new Set(chosen.map((o) => (o.debt ? 'debt' : o.refund ? 'expense' : o.type)));
     const type = types.size === 1 && !types.has('transfer') && !types.has('debt') ? [...types][0] : null;
     const to = { categoryId: '' };
     bar.replaceChildren(...[

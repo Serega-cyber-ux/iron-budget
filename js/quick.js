@@ -1,6 +1,6 @@
 // Быстрый ввод: «такси 240 вчера» → черновик операции. Сам ничего не записывает.
 // sure — поняли однозначно, форму можно не показывать. Чего не понял, остаётся в комментарии.
-import { addDays, isDate } from './dates.js';
+import { addDays, isDate, previousMonth } from './dates.js';
 import { isInvest } from './stats.js';
 import { fits } from './data.js';
 import { accountChoices, categoryChoices, operationDraft } from './edit.js';
@@ -34,6 +34,25 @@ function dateOf(day, month, year, today) {
   return [0, 1, 2, 3, 4].map((n) => make(now - n)).find((d) => isDate(d) && d <= today) ?? null;
 }
 
+// «до 5 числа», «до 5-го», «до 5 января», «до 05.01» — срок: это и не сумма, и не день траты
+const NTH = /^\d{1,2}(-?(го|е))?$/;
+const DAY_WORD = /^(числа|число)$/;
+const isUntil = (words, i) => /^(до|к)$/.test(words[i - 1]?.low ?? '');
+function isDeadline(words, i) {
+  const { low } = words[i];
+  if (!isUntil(words, i)) return false;
+  const next = words[i + 1]?.low ?? '';
+  return NTH.test(low) && (DAY_WORD.test(next) || MONTHS.some((m) => m.test(next)) || /\D/.test(low)) || /^\d{1,2}\.\d{2}(\.(\d{4}|\d{2}))?$/.test(low);
+}
+// «5 числа» — ближайшее прошедшее пятое
+function dayBefore(day, today) {
+  for (let month = today.slice(0, 7), i = 0; i < 12; month = previousMonth(month), i += 1) {
+    const date = `${month}-${pad(day)}`;
+    if (isDate(date) && date <= today) return date;
+  }
+  return null;
+}
+
 // Возвращает дату и убирает её слова из строки
 export function takeDate(words, today) {
   const take = (at, count, date) => {
@@ -45,6 +64,9 @@ export function takeDate(words, today) {
   };
   for (let i = 0; i < words.length; i++) {
     const { low } = words[i];
+    if (isDeadline(words, i)) continue;
+    const nth = NTH.test(low) && DAY_WORD.test(words[i + 1]?.low ?? '') && dayBefore(parseInt(low, 10), today);
+    if (nth) return take(i, 2, nth);
     if (DAYS.has(low)) return take(i, 1, addDays(today, DAYS.get(low)));
     const ago = /^\d{1,3}$/.test(low) && /^(день|дня|дней|дні|днів)$/.test(words[i + 1]?.low) && /^(назад|тому)$/.test(words[i + 2]?.low);
     if (ago) return take(i, 3, addDays(today, -Number(low)));
@@ -59,7 +81,7 @@ export function takeDate(words, today) {
   }
   // «21.12» может быть и суммой, поэтому это дата, только если сумма есть отдельно
   for (let i = words.length - 1; i >= 0; i--) {
-    const m = /^(\d{1,2})\.(\d{2})(?:\.(\d{4}|\d{2}))?$/.exec(words[i].low);
+    const m = !isDeadline(words, i) && /^(\d{1,2})\.(\d{2})(?:\.(\d{4}|\d{2}))?$/.exec(words[i].low);
     const date = m && (m[3] || words.some((w, n) => n !== i && NUMBER.test(w.low))) && dateOf(Number(m[1]), Number(m[2]), m[3], today);
     if (date) return take(i, 1, date);
   }
@@ -69,6 +91,9 @@ export function takeDate(words, today) {
 // --- Сумма ---
 
 const SIGNS = [['UAH', /^(₴|грн|гривен|гривна|гривны|гривень|гривні|uah)\.?$/], ['USD', /^(\$|долл|доллар|доллара|долларов|доларів|usd)\.?$/], ['EUR', /^(€|евро|євро|eur)\.?$/]];
+// Все падежи — только для обмена: «купил доллары»
+export const CURRENCY_WORDS = /^(₴|грн|гривн.*|гривен.*|uah|\$|долл|доллар.*|долар.*|бакс.*|usd|€|евро|євро|eur)\.?$/;
+export const currencyWord = (word) => (!CURRENCY_WORDS.test(word) ? null : /^(\$|дол|бакс|usd)/.test(word) ? 'USD' : /^(€|е|є|eur)/.test(word) ? 'EUR' : 'UAH');
 const signOf = (word) => SIGNS.find(([, rule]) => rule.test(word ?? ''))?.[0];
 const AND = /^(и|та|і|й|плюс)$/;
 const THOUSAND = /^(к|k|тыс|тис|т)\.?$/;
@@ -93,11 +118,21 @@ function partsOf(words, found) {
   return { minor, currency: [...currencies][0], sum: `${found.map((x) => moneyInput(x.minor)).join(' + ')} = ${moneyInput(minor)}` };
 }
 
+// «640 минус 100», «2000 скидка 200»: из первой суммы вычитаем остальные
+const LESS = /^(минус|мінус|скидка|знижка)$/;
+function minusOf(found) {
+  if (found.length < 2 || !found.slice(1).every((x) => x.minus)) return null;
+  const currencies = new Set(found.map((x) => x.currency).filter(Boolean));
+  const minor = found.slice(1).reduce((s, x) => s - x.minor, found[0].minor);
+  if (currencies.size > 1 || minor <= 0) return null;
+  return { minor, currency: [...currencies][0], sum: `${found.map((x) => moneyInput(x.minor)).join(' − ')} = ${moneyInput(minor)}` };
+}
+
 export function takeAmount(words) {
   const found = [];
   for (let i = 0; i < words.length; i++) {
     const m = NUMBER.exec(words[i].low);
-    if (!m) continue;
+    if (!m || isDeadline(words, i)) continue;
     let [, plus, before, digits, after = ''] = m;
     let count = 1;
     let grouped = false;
@@ -105,7 +140,7 @@ export function takeAmount(words) {
     // «30 000»: пробел внутри числа
     else if (/^\d{1,3}$/.test(digits) && !after) {
       // «1 240,50»: копейки бывают только в конце
-      for (let next, end = false; !end && (next = /^(\d{3})([.,]\d{1,2})?(\p{L}+\.?|[$€₴])?$/u.exec(words[i + count]?.low ?? '')); count++) {
+      for (let next, end = false; !end && !words[i + count]?.minus && (next = /^(\d{3})([.,]\d{1,2})?(\p{L}+\.?|[$€₴])?$/u.exec(words[i + count]?.low ?? '')); count++) {
         digits += next[1] + (next[2] ?? '');
         after = next[3] ?? '';
         end = Boolean(next[2] || after);
@@ -126,8 +161,16 @@ export function takeAmount(words) {
     const value = parseMoney(digits);
     const minor = value === null ? null : value * (thousand ? 1000 : 1);
     if (minor === null || parseMoney(moneyInput(minor)) === null) continue;
-    found.push({ at: i, count, minor, currency, grouped, plus: plus === '+' });
+    found.push({ at: i, count, minor, currency, grouped, plus: plus === '+', minus: found.length > 0 && (/^[-−–]$/.test(plus) || Boolean(words[i].minus) || LESS.test(words[i - 1]?.low ?? '')) });
     i += count - 1;
+  }
+  const less = minusOf(found);
+  if (less) {
+    for (const x of [...found].reverse()) {
+      const word = x.minus && LESS.test(words[x.at - 1]?.low ?? '') ? 1 : 0;
+      words.splice(x.at - word, x.count + word);
+    }
+    return { ...found[0], ...less, plus: false, several: false, only: false };
   }
   const parts = !words.some((w) => TRANSFER.test(w.low)) && partsOf(words, found);
   if (parts) {
@@ -239,7 +282,7 @@ function guess(data, words, type) {
   const types = type ? [type] : ['expense', 'income'];
   const all = types.flatMap((t) => categoryChoices(data, t));
   const known = new Map(all.map((c) => [c.id, c]));
-  const past = data.operations.filter((o) => o.note && !o.debt && known.has(o.categoryId)).map((o) => ({ words: wordsOf(o.note), category: known.get(o.categoryId) }));
+  const past = data.operations.filter((o) => o.note && !o.debt && !o.refund && known.has(o.categoryId)).map((o) => ({ words: wordsOf(o.note), category: known.get(o.categoryId) }));
   const lows = words.flatMap((w) => wordsOf(w.low));
   if (!lows.length) return null;
   const before = past.findLast((o) => o.words.length === lows.length && lows.every((w, i) => same(w, o.words[i])));
@@ -272,7 +315,7 @@ function isSure(data, { draft, rest, sum, found, account, named: byHand, vague, 
   if (rest.some((w) => /^[\d.,]+$/.test(w.low) || DAYS.has(w.low))) return false;
   const lows = rest.flatMap((w) => wordsOf(w.low));
   // Раньше писали слово в слово так же
-  const past = data.operations.filter((o) => o.type !== 'transfer' && !o.debt && (draft.note ? wordsOf(o.note).join(' ') === lows.join(' ') : !o.note && o.categoryId === category.id));
+  const past = data.operations.filter((o) => o.type !== 'transfer' && !o.debt && !o.refund && (draft.note ? wordsOf(o.note).join(' ') === lows.join(' ') : !o.note && o.categoryId === category.id));
   const habit = past.length && past.every((o) => o.categoryId === category.id);
   if (!habit) {
     if (draft.note && past.length) return false;
@@ -311,13 +354,32 @@ const TRANSFER = /^(перевод|перевел|перевела|переве�
 // end — после слова стоит запятая, плюс или точка с запятой: дальше другая трата
 export function split(text) {
   const words = [];
-  for (const piece of text.trim().split(/\s+/)) {
+  let minus = false;
+  // «640-100» и «640 - 100» — вычитание, а «кофе - 85» — просто тире
+  for (const piece of text.trim().replace(/(\s\d+(?:[.,]\d{1,2})?)[-−–](\d+(?:[.,]\d{1,2})?)(?=\s|$)/g, '$1 -$2').split(/\s+/)) {
     const raw = piece.replace(/^[«"(]+|[»"),;:!?]+$/g, '');
     const end = /[,;]["»)]*$/.test(piece) || /^[+&]$/.test(piece);
-    if (/[\p{L}\p{N}$€₴]/u.test(raw)) words.push({ raw, low: plain(raw), ...(end ? { end } : {}) });
+    const dash = /^[-−–]$/.test(raw) && /\d$/.test(words.at(-1)?.low ?? '');
+    if (/[\p{L}\p{N}$€₴]/u.test(raw)) words.push({ raw, low: plain(raw), ...(end ? { end } : {}), ...(minus ? { minus } : {}) });
     else if (end && words.length) words.at(-1).end = true;
+    minus = dash;
   }
   return words;
+}
+
+// Возврат за покупку. «Вернул» и «вернули» говорят и о долге, поэтому им нужна ещё и понятная покупка
+const REFUND = /^(возврат|повернення|рефанд|refund)$/;
+const RETURNED = /^(вернул|вернула|вернули|возвратили|повернув|повернула|повернули)$/;
+const NOT_SHOP = /^(долг|борг|займ|позик|кредит|налог|податок|податк|ндс|пдв|ндфл|вычет)/;
+function takeRefund(data, words) {
+  const at = words.findIndex((w) => REFUND.test(w.low) || RETURNED.test(w.low));
+  if (at < 0 || words.some((w) => NOT_SHOP.test(w.low))) return null;
+  // Своя статья дохода «Возвраты» — человек уже решил, как это записывать
+  if (categoryChoices(data, 'income').some((c) => /возврат|повернен/.test(plain(c.name)))) return null;
+  const rest = words.filter((w, i) => i !== at && !/^(за|на|от|из|с|в|во|від|з|із|мне|мені)$/.test(w.low));
+  const found = guess(data, rest, 'expense');
+  if (!REFUND.test(words[at].low) && !found?.category) return null;
+  return { rest, found: found?.category && !found.category.intoId ? found : null };
 }
 
 // Пустая строка — null
@@ -367,10 +429,11 @@ export function parseQuick(data, text, today) {
   }
   // Названной валютой с этого счёта заплатить нельзя — берём подходящий
   from ??= !currency || (last && fits(last, currency)) ? last : accounts.find((a) => fits(a, currency)) ?? last;
-  const found = transfer ? null : guess(data, rest, sum?.plus ? 'income' : '');
-  const type = transfer ? 'transfer' : sum?.plus ? 'income' : found?.category?.type ?? found?.type ?? 'expense';
+  const refund = transfer ? null : takeRefund(data, rest);
+  const found = transfer ? null : refund ? refund.found : guess(data, rest, sum?.plus ? 'income' : '');
+  const type = transfer ? 'transfer' : refund ? 'refund' : sum?.plus ? 'income' : found?.category?.type ?? found?.type ?? 'expense';
   // Слово, которое и есть название категории, повторять в комментарии незачем
-  const spare = found?.category && rest.every((w) => wordsOf(found.category.name).some((n) => same(n, w.low)));
+  const spare = found?.category && (refund?.rest ?? rest).every((w) => wordsOf(found.category.name).some((n) => same(n, w.low)));
   Object.assign(draft, {
     type,
     date,
@@ -383,9 +446,9 @@ export function parseQuick(data, text, today) {
     from: text.trim(),
     ...(sum?.sum ? { sum: sum.sum } : {}),
     several: sum?.several ? moneyInput(sum.minor) : '',
-    how: cashOut ? 'Снятие наличных — это перевод между своими счетами, а не трата.' : found?.category ? `Категория «${found.category.name}» — ${found.how}.` : '',
+    how: refund && found ? `Возврат уменьшит расход в категории «${found.category.name}».` : cashOut ? 'Снятие наличных — это перевод между своими счетами, а не трата.' : found?.category ? `Категория «${found.category.name}» — ${found.how}.` : '',
   });
-  draft.sure = !transfer && isSure(data, { draft, rest, sum, found, account: from, named: byHand, vague, dotted });
+  draft.sure = !transfer && isSure(data, { draft, rest: refund?.rest ?? rest, sum, found, account: from, named: byHand, vague, dotted });
   return draft;
 }
 
@@ -397,6 +460,6 @@ export function quickHint(draft) {
     draft.type !== 'transfer' && !draft.categoryId && 'категорию',
     draft.type === 'transfer' && !draft.toAccountId && 'счёт, на который переводите',
   ].filter(Boolean);
-  const several = draft.sum ? `Сложил: ${draft.sum}.` : draft.several ? `Чисел несколько, сумма — ${draft.several}.` : '';
+  const several = draft.sum ? `${draft.sum.includes(' − ') ? 'Посчитал' : 'Сложил'}: ${draft.sum}.` : draft.several ? `Чисел несколько, сумма — ${draft.several}.` : '';
   return [several, ...(missing.length ? [`Не понял ${missing.join(' и ')} — укажите в форме.`] : [draft.how, 'Проверьте и сохраните.'])].filter(Boolean).join(' ');
 }

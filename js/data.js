@@ -146,6 +146,7 @@ export function validateData(data) {
       check(o.toAccountId === null, `${where}: счёт зачисления бывает только у перевода`);
     }
     check(isText(o.note), `${where}: неверный комментарий`);
+    check(o.refund === undefined || (o.type === 'income' && categories.get(o.refund)?.type === 'expense'), `${where}: неверный возврат`);
     check(o.split === undefined || isText(o.split), `${where}: неверный номер чека`);
   }
   for (const g of index(data.goals, 'Цели').values()) {

@@ -114,7 +114,7 @@ const plain = (s) => s.toLowerCase().replaceAll('ё', 'е');
 function categorizer(data) {
   // Перевод на счёт вложений в выписке был обычной тратой из своей категории
   const into = new Map(data.categories.filter((c) => c.intoId).map((c) => [c.intoId, c.id]));
-  const was = (o) => (o.categoryId ? [`${o.type}/${plain(o.note)}`, o.categoryId] : [`expense/${plain(o.note)}`, into.get(o.toAccountId)]);
+  const was = (o) => (o.refund ? [`expense/${plain(o.note)}`, o.refund] : o.categoryId ? [`${o.type}/${plain(o.note)}`, o.categoryId] : [`expense/${plain(o.note)}`, into.get(o.toAccountId)]);
   const past = new Map(data.operations.filter((o) => o.note).map(was).filter(([, id]) => id));
   const ready = new Map();
   const find = (type, note, mcc) => {
@@ -122,6 +122,13 @@ function categorizer(data) {
     const known = list.find((c) => c.id === past.get(`${type}/${plain(note)}`));
     if (known) return { id: known.id, sure: true };
     const byCode = type === 'expense' && namesFor(mcc).map((rule) => list.find((c) => rule.test(plain(c.name)))).find(Boolean);
+    // Магазин вернул деньги: это не доход, а меньше расход. Кто уже записывал такое доходом, тому так и оставляем
+    const rules = type === 'income' ? namesFor(mcc) : [];
+    if (rules.length) {
+      const spent = find('expense', note, mcc);
+      const from = list.find((c) => /^(друг|інш|проч)/.test(plain(c.name))) ?? list[0];
+      if (from && spent.id && !data.categories.find((c) => c.id === spent.id).intoId) return { id: from.id, refund: spent.id, sure: spent.sure };
+    }
     const byWord = byCode || guessCategory(data, note, type);
     if (byWord) return { id: byWord.id, sure: true };
     return { id: (list.find((c) => /^(друг|інш|проч)/.test(plain(c.name))) ?? list.at(-1))?.id ?? '', sure: false };
@@ -172,6 +179,7 @@ export function review(data, changes, items, accountId) {
     const withdrawal = x.amount < 0 && CASH.includes(x.mcc) && cash;
     const type = withdrawal ? 'transfer' : x.amount < 0 ? 'expense' : 'income';
     const found = withdrawal ? { id: null, sure: true } : category(type, x.note, x.mcc);
+    const refund = type === 'income' ? found.refund : null;
     const twin = manual.get(`${date}/${x.amount}`)?.shift() ?? null;
     rows.push({
       status: twin ? 'twin' : (changes[`operations/${id}`] ?? 0) < 0 ? 'removed' : 'new',
@@ -182,6 +190,7 @@ export function review(data, changes, items, accountId) {
       operation: {
         id, type, date, amount, currency: account.currency, base: rate ? toBase(amount, rate) : amount,
         accountId, toAccountId: withdrawal ? cash.id : null, categoryId: found.id, note: x.note,
+        ...(refund ? { refund } : {}),
       },
     });
   }

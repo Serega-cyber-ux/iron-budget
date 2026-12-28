@@ -17,6 +17,7 @@ function newRow(doc, data, plan, r, actions) {
       el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, o.note || 'Без описания'), el(doc, 'small', {}, shortDay(o.date))),
       el(doc, 'div', { class: 'amount' }, el(doc, 'b', { class: o.type }, amountOf(o)))),
     o.type === 'transfer' ? el(doc, 'small', { class: 'hint' }, `Перевод на «${data.accounts.find((a) => a.id === o.toAccountId).name}»`)
+      : o.refund ? select(doc, o, 'refund', r.sure ? 'Возврат за покупку' : 'Возврат за покупку — проверьте', pairs(categoryChoices(data, 'expense').filter((c) => !c.intoId)), () => actions.onBankCategory(r))
       : select(doc, o, 'categoryId', r.sure ? 'Категория' : 'Категория — проверьте', pairs(categoryChoices(data, o.type)), () => actions.onBankCategory(r)));
 }
 

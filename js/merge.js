@@ -73,8 +73,8 @@ export function merge(mine, theirs, drop = { mine: true, theirs: true }) {
 
   // Нетронутые стандартные счета и категории не примешиваются к своим
   const standard = emptyData();
-  const used = new Set([mine, theirs].flatMap(({ data }) => [...data.operations, ...data.goals, ...data.payments]
-    .flatMap((o) => [o.accountId, o.toAccountId, o.categoryId])));
+  const refers = (o) => [o.accountId, o.toAccountId, o.categoryId, o.refund];
+  const used = new Set([mine, theirs].flatMap(({ data }) => [...data.operations, ...data.goals, ...data.payments].flatMap(refers)));
   const untouched = (list) => (item) => !used.has(item.id) && standard[list].some((s) => same(s, item));
 
   const debt = (winner, x, y) => {
@@ -91,7 +91,7 @@ export function merge(mine, theirs, drop = { mine: true, theirs: true }) {
   }
 
   // Счёт или категорию удалили здесь, а там ими уже пользуются — возвращаем
-  const needed = new Set([...data.operations, ...data.goals, ...data.payments].flatMap((o) => [o.accountId, o.toAccountId, o.categoryId]));
+  const needed = new Set([...data.operations, ...data.goals, ...data.payments].flatMap(refers));
   for (const list of ['accounts', 'categories']) {
     const has = new Set(data[list].map((x) => x.id));
     for (const item of [...mine.data[list], ...theirs.data[list]]) {

@@ -43,12 +43,15 @@ export function frequentFirst(data, list, type, today) {
 
 export function operationDraft(data, operation, today) {
   if (operation) {
+    const { refund, ...rest } = operation;
     return {
-      ...operation,
+      ...rest,
       amount: operation.amount ? moneyInput(operation.amount) : '',
       base: operation.base ? moneyInput(operation.base) : '',
       toAccountId: operation.toAccountId ?? '',
-      categoryId: operation.categoryId ?? '',
+      // Возврат в форме — отдельный вид с категорией расхода
+      ...(refund ? { type: 'refund' } : {}),
+      categoryId: refund ?? operation.categoryId ?? '',
       toAmount: operation.toAmount ? moneyInput(operation.toAmount) : '',
       baseAuto: true,
       toAuto: true,
@@ -97,6 +100,14 @@ export function autofill(data, draft, original) {
 
 export const noRate = (currency) => `Курс ${CURRENCIES[currency]} не задан, поэтому впишите сумму в гривне сами.`;
 
+// Возврат хранится как поступление, поэтому источник дохода ему тоже нужен — на экране его не видно
+export function refundSource(data, original) {
+  const list = data.categories.filter((c) => c.type === 'income');
+  const income = (original?.refund && list.find((c) => c.id === original.categoryId)) || list.find((c) => /^(друг|проч|разн|інш)/i.test(c.name)) || list[0];
+  need(income, 'Сначала добавьте источник дохода в «Категориях»: без него возврат записать нельзя.', 'categoryId');
+  return income;
+}
+
 export function buildOperation(data, draft, original, id) {
   // У записи «без суммы» сумму можно пока не указывать
   const amountOf = (text, was, what, at) => (original && was === 0 && !text.trim() ? 0 : positive(text, what, at));
@@ -107,27 +118,30 @@ export function buildOperation(data, draft, original, id) {
   need(accountChoices(data, original?.accountId).some((a) => a.id === draft.accountId), 'Выберите счёт.', 'accountId');
   need(fits(accountOf(data, draft.accountId), draft.currency), 'Валюта операции не совпадает с валютой счёта.', 'accountId');
   const transfer = draft.type === 'transfer';
+  const back = draft.type === 'refund';
   if (transfer) {
     need(data.accounts.some((a) => a.id === draft.toAccountId), 'Выберите, на какой счёт перевести.', 'toAccountId');
     need(draft.toAccountId !== draft.accountId, 'Выберите два разных счёта.', 'toAccountId');
   } else {
-    need(data.categories.some((c) => c.id === draft.categoryId && c.type === draft.type), 'Выберите категорию.', 'categoryId');
+    need(data.categories.some((c) => c.id === draft.categoryId && c.type === (back ? 'expense' : draft.type)), 'Выберите категорию.', 'categoryId');
   }
-  const { toAmount: was, ...rest } = original ?? {};
+  const income = back ? refundSource(data, original) : null;
+  const { toAmount: was, refund, ...rest } = original ?? {};
   const arrived = arrivesIn(data, draft) ? { toAmount: amountOf(draft.toAmount, was, 'сколько пришло на счёт', 'toAmount') } : {};
   return intoInvest(data, {
     ...rest,
     ...arrived,
     id: original?.id ?? id,
-    type: draft.type,
+    type: back ? 'income' : draft.type,
     date: draft.date,
     amount,
     currency: draft.currency,
     base,
     accountId: draft.accountId,
     toAccountId: transfer ? draft.toAccountId : null,
-    categoryId: transfer ? null : draft.categoryId,
+    categoryId: transfer ? null : back ? income.id : draft.categoryId,
     note: draft.note.trim(),
+    ...(back ? { refund: draft.categoryId } : {}),
   });
 }
 
@@ -236,7 +250,7 @@ export function buildCategory(data, draft, original, id) {
 }
 
 export const usedBy = (data, id) => data.operations
-  .filter((o) => o.accountId === id || o.toAccountId === id || o.categoryId === id).length;
+  .filter((o) => o.accountId === id || o.toAccountId === id || o.categoryId === id || o.refund === id).length;
 
 // Цели, регулярные платежи и шаблоны, которые ссылаются на счёт или категорию
 export const plansWith = (data, id) => [...data.goals, ...data.payments, ...data.settings.filter((s) => s.id.startsWith(TEMPLATE) || s.id === SAVE).map((s) => s.value)]

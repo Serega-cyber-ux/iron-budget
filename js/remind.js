@@ -6,7 +6,7 @@ import { formatMoney } from './money.js';
 import { debtLeft, terms } from './plans.js';
 import { quietDay } from './pause.js';
 import { savingReminders } from './saving.js';
-import { inMonth, isKind, totals } from './stats.js';
+import { categoryOf, inMonth, isKind, totals, worth } from './stats.js';
 import { budgetLimits, limitTotal, periodOf, within } from './period.js';
 
 const AHEAD = 60; // дней
@@ -65,7 +65,7 @@ function limitDays(data, period) {
   const ops = within(data, period).filter((o) => isKind(o, 'expense')).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const total = limitTotal(data, period);
   const list = budgetLimits(data, period).filter((x) => !x.category.archived)
-    .map((x) => ({ name: x.category.name, limit: x.limit, fits: (o) => o.categoryId === x.category.id }));
+    .map((x) => ({ name: x.category.name, limit: x.limit, fits: (o) => categoryOf(o) === x.category.id }));
   if (total?.whole) list.push({ name: 'Всего на месяц', limit: total.limit, fits: () => true });
   for (const { name, limit, fits } of list) {
     let spent = 0;
@@ -73,7 +73,7 @@ function limitDays(data, period) {
     let over;
     for (const o of ops) {
       if (!fits(o)) continue;
-      spent += o.base;
+      spent += worth(o);
       if (spent >= limit * NEAR) near ??= o.date;
       if (spent > limit) over ??= o.date;
     }

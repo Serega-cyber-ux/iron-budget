@@ -28,6 +28,8 @@ export function dateField(doc, draft, name, label, today, attrs = {}) {
 }
 
 export const TYPES = [['expense', 'Расход'], ['income', 'Доход'], ['transfer', 'Перевод']];
+// «Возврат» нужен редко, поэтому виден рядом с доходом: деньги за покупку ищут именно там
+const typesFor = (draft) => (['income', 'refund'].includes(draft.type) ? [...TYPES, ['refund', 'Возврат']] : TYPES);
 
 export function field(doc, draft, name, label, attrs = {}, onInput) {
   const input = el(doc, 'input', {
@@ -208,6 +210,8 @@ export function operationForm(doc, state, actions, page) {
   const targets = pairs(accountChoices(data, original?.toAccountId));
   const transfer = draft.type === 'transfer';
   const debt = Boolean(original?.debt);
+  const back = draft.type === 'refund';
+  const kind = back ? 'expense' : draft.type;
   const invested = draft.type === 'expense' ? data.categories.filter((c) => c.intoId && !c.archived && accountOf(data, c.intoId)) : [];
   const foreign = draft.currency !== 'UAH';
   const account = accountOf(data, draft.accountId);
@@ -228,7 +232,7 @@ export function operationForm(doc, state, actions, page) {
   const money = { inputmode: 'decimal', placeholder: '0', class: 'money' };
   delete draft.showRest;
   keys = calcKeys(doc, draft, recount);
-  const choices = frequentFirst(data, categoryChoices(data, draft.type, original?.categoryId), draft.type, state.today);
+  const choices = frequentFirst(data, categoryChoices(data, kind, original?.refund ?? original?.categoryId).filter((c) => !back || !c.intoId), kind, state.today);
   // Ошибка — сразу под своим полем
   const at = (name, box) => (box && draft.error && draft.errorAt === name ? [box, el(doc, 'p', { class: 'error at', id: `${name}-error`, role: 'alert' }, draft.error)] : box || null);
   const rateless = foreign && !draft.base && !rateOf(data, draft.currency) && draft.errorAt !== 'base';
@@ -240,14 +244,15 @@ export function operationForm(doc, state, actions, page) {
         el(doc, 'p', { role: 'status' }, 'Вы начали эту запись раньше и не сохранили.'),
         button(doc, 'Начать заново', actions.onFreshStart, 'plain')) : null,
       debt ? el(doc, 'p', { class: 'hint' }, 'Это деньги по долгу: остаток меняется, а расходом или доходом запись не считается. Сам долг — в «Планах».')
-        : chips(doc, draft, 'type', 'Вид', TYPES, actions.onDraftType, 'segments'),
+        : chips(doc, draft, 'type', 'Вид', typesFor(draft), actions.onDraftType, 'segments'),
+      back ? el(doc, 'p', { class: 'hint', id: 'refund-note' }, 'Деньги за покупку вернулись: расход в этой категории станет меньше, а доход не изменится.') : null,
       at('amount', field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money, recount)),
       keys.nodes,
       transfer && !original ? null : currencyChips(doc, data, draft, actions, account),
       at('base', foreign && field(doc, draft, 'base', transfer && !toForeign ? 'Придёт на счёт, ₴' : 'Сумма в гривне для отчётов, ₴', { inputmode: 'decimal', placeholder: '0' }, byHand('base', 'baseAuto'))),
       rateless ? el(doc, 'p', { class: 'hint at', id: 'base-note' }, noRate(draft.currency)) : null,
       at('toAmount', arrives && field(doc, draft, 'toAmount', `Придёт на счёт, ${CURRENCIES[arrives]}`, { inputmode: 'decimal', placeholder: '0' }, byHand('toAmount', 'toAuto'))),
-      at('categoryId', !transfer && !debt && chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, choices), draft.parts?.length ? () => draft.showRest?.() : undefined)),
+      at('categoryId', !transfer && !debt && chips(doc, draft, 'categoryId', back ? 'За что вернули' : 'Категория', withTiles(doc, choices), draft.parts?.length ? () => draft.showRest?.() : undefined)),
       original ? null : splitFields(doc, data, draft, actions, choices),
       transfer ? null : invested.map((c) => el(doc, 'p', { class: 'hint' }, `«${c.name}» запишется переводом на «${accountOf(data, c.intoId).name}», а не тратой.`)),
       at('accountId', select(doc, draft, 'accountId', transfer ? 'Со счёта' : 'Счёт', accounts, () => actions.onDraftAccount())),
@@ -259,8 +264,8 @@ export function operationForm(doc, state, actions, page) {
         button(doc, 'Всё верно, сохранить', () => actions.onSaveOperation(true), 'plain')) : null,
       original || draft.doubt ? null : button(doc, 'Сохранить и записать ещё', () => actions.onSaveOperation(false, true), 'plain')),
     original ? card(doc, null,
-      debt ? null : button(doc, 'Повторить сегодня', () => actions.onRepeat(original), 'plain'),
-      !debt && isOn(data, 'templates') ? linkButton(doc, 'Сделать шаблоном', link('template', `from-${original.id}`), 'plain') : null,
+      debt || original.refund ? null : button(doc, 'Повторить сегодня', () => actions.onRepeat(original), 'plain'),
+      !debt && !original.refund && isOn(data, 'templates') ? linkButton(doc, 'Сделать шаблоном', link('template', `from-${original.id}`), 'plain') : null,
       button(doc, 'Удалить операцию', actions.onDeleteOperation, 'plain')) : null,
   ];
 }

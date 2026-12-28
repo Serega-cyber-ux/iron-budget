@@ -1,6 +1,7 @@
 // Операции таблицей: файл CSV, который открывается в Excel двойным нажатием.
 import { daysIn, isDate, monthOf } from './dates.js';
 import { need } from './edit.js';
+import { categoryOf } from './stats.js';
 
 const HEAD = ['Дата', 'Вид', 'Сумма', 'Валюта', 'Счёт', 'Категория', 'Комментарий'];
 const TYPES = { expense: 'Расход', income: 'Доход', transfer: 'Перевод' };
@@ -32,9 +33,9 @@ export function buildTable(data, draft, today) {
   const cell = (text) => quote(safe(text), separator);
   const sum = (minor) => `${Math.trunc(minor / 100)}${point}${String(minor % 100).padStart(2, '0')}`;
   const rows = list.map((o) => [
-    o.date, TYPES[o.type], sum(o.amount), o.currency,
+    o.date, o.refund ? 'Возврат' : TYPES[o.type], sum(o.amount), o.currency,
     cell([names.get(o.accountId), o.toAccountId && names.get(o.toAccountId)].filter(Boolean).join(' → ')),
-    cell(names.get(o.categoryId) ?? ''), cell(o.note),
+    cell(names.get(categoryOf(o)) ?? ''), cell(o.note),
   ]);
   const [first, last] = draft.period === 'all' ? [list[0].date, list.at(-1).date] : [from, to];
   return {
