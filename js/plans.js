@@ -82,12 +82,12 @@ export function addToGoal(goal, amount) {
 
 // --- Платежи: разовые и регулярные ---
 
-// Все сроки платежа по день end включительно; у разового он один
+// Все сроки платежа по день end включительно; у разового он один, у рассрочки — сколько осталось
 export function terms(p, end) {
   const dates = [];
   for (let date = p.next; date <= end; date = nextDate(date, p.every, p.day)) {
     dates.push(date);
-    if (p.every === 'once') break;
+    if (p.every === 'once' || dates.length === p.times) break;
   }
   return dates;
 }
@@ -115,6 +115,7 @@ export const paymentDraft = (data, payment, today, every = 'month') => ({
   currency: payment ? currencyOf(payment) : accountChoices(data)[0]?.currency ?? 'UAH',
   every: payment?.every ?? every,
   next: payment?.next ?? (every === 'once' ? '' : today),
+  times: payment?.times ? String(payment.times) : '',
 });
 
 export function buildPayment(data, draft, original, id) {
@@ -122,9 +123,12 @@ export function buildPayment(data, draft, original, id) {
   need(accountChoices(data, original?.accountId).some((a) => a.id === draft.accountId), 'Выберите счёт.');
   need(fits(accountOf(data, draft.accountId), draft.currency), 'Валюта платежа не совпадает с валютой счёта.');
   need(data.categories.some((c) => c.id === draft.categoryId && c.type === draft.type), 'Выберите категорию.');
+  const { times: was, ...old } = original ?? {};
+  const times = draft.every === 'once' ? '' : (draft.times ?? '').trim();
+  need(!times || (/^\d{1,3}$/.test(times) && Number(times) >= 1 && Number(times) <= 600), 'Сколько раз платить: целое число от 1 до 600. Если без конца — оставьте пустым.');
   return {
     archived: false,
-    ...original,
+    ...old,
     id: original?.id ?? id,
     type: draft.type,
     name: nameOf(draft),
@@ -135,12 +139,16 @@ export function buildPayment(data, draft, original, id) {
     next: draft.next,
     // Дату не трогали — помним исходное число (31-е), даже если сейчас стоит 28-е
     day: original && original.next === draft.next ? original.day : dayOf(draft.next),
+    ...(times ? { times: Number(times) } : {}),
     ...inCurrency(draft, original),
   };
 }
 
 // Разовый платёж после записи не нужен, регулярный ждёт следующего срока
 export const skipPayment = (p) => (p.every === 'once' ? remove('payments', p.id) : put('payments', { ...p, next: nextDate(p.next, p.every, p.day) }));
+
+// Записали — одним платежом меньше. Последний платёж рассрочки больше не нужен
+const paid = (p) => (p.times === 1 ? remove('payments', p.id) : skipPayment(p.times ? { ...p, times: p.times - 1 } : p));
 
 // Операция — на день срока, а если платят заранее — на сегодня
 export function recordPayment(p, today, id, data) {
@@ -158,7 +166,7 @@ export function recordPayment(p, today, id, data) {
     note: p.name,
     plan: true,
   });
-  return { operation, edit: (current) => skipPayment(p)(put('operations', operation)(current)) };
+  return { operation, edit: (current) => paid(p)(put('operations', operation)(current)) };
 }
 
 // --- Долги ---

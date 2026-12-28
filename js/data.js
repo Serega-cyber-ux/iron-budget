@@ -5,7 +5,7 @@
 //   categories: [{ id, type, name, limit, archived }],      limit — копейки в месяц или null
 //   operations: [{ id, type, date, amount, currency, base, accountId, categoryId, toAccountId, note }],
 //   goals:      [{ id, name, target, saved, accountId, date }],  accountId — копим на счёте, тогда saved не нужен
-//   payments:   [{ id, type, name, amount, accountId, categoryId, every, next, day, archived }],
+//   payments:   [{ id, type, name, amount, accountId, categoryId, every, next, day, archived, times? }], times — сколько раз осталось,
 //   debts:      [{ id, direction, name, amount, date, note, repaid: [{ id, date, amount }] }],
 //   settings:   [{ id, value }],  см. settings.js
 // }
@@ -157,6 +157,7 @@ export function validateData(data) {
     check(isText(p.name) && p.name && isAmount(p.amount) && p.amount && accounts.has(p.accountId)
       && TYPES.includes(p.type) && categories.get(p.categoryId)?.type === p.type
       && Object.hasOwn(PERIODS, p.every) && isText(p.next) && isDate(p.next)
+      && (p.times === undefined || (Number.isInteger(p.times) && p.times >= 1 && p.times <= 600))
       && Number.isInteger(p.day) && p.day >= 1 && p.day <= 31 && typeof p.archived === 'boolean'
       && isCurrency(p.currency) && fits(accounts.get(p.accountId), p.currency), `Платежи: ошибка в записи ${p.id}`);
   }

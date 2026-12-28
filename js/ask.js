@@ -13,7 +13,7 @@ const EARNED = /^(заработ|получил|пришло|доход|заро
 const LEFT = /^(осталось|остаток|залишилось|денег|грошей|баланс)$/;
 const CAN = /^(можно|можна)$/;
 const DEBT = /^(должен|должна|должны|винен|винна|винні)$/;
-const STOP = /^(а|ну|я|ми|мы|мне|мені|у|меня|мене|на|за|в|во|с|со|из|з|по|и|та|і|всего|вообще|уже|вже|денег|грошей|гривен|гривень|мой|моя|был|было|рублей|это|этот|этом|эту|этой|цей|цьому|цього|год|году|года|рік|році|року|месяц|месяце|месяца|місяць|місяці|місяця|время|час|весь|всё|все)$/;
+const STOP = /^(а|ну|я|ми|мы|мне|мені|у|меня|мене|на|за|в|во|с|со|из|з|по|и|та|і|всего|вообще|уже|вже|денег|грошей|гривен|гривень|мой|моя|был|было|рублей|это|этот|этом|эту|этой|цей|цьому|цього|год|году|года|годом|рік|році|року|роком|месяцем|місяцем|месяц|месяце|месяца|місяць|місяці|місяця|время|час|весь|всё|все)$/;
 const NAMED = [/^(январ|січ)/, /^(феврал|лют)/, /^(март|марта|берез)/, /^(апрел|квіт)/, /^(май|мая|мае|трав)/, /^(июн|черв)/, /^(июл|лип)/, /^(август|серп)/, /^(сентябр|верес)/, /^(октябр|жовт)/, /^(ноябр|листопад)/, /^(декабр|груд)/];
 const LAST = /^(прошл|минул)/;
 const MEAN = /^(средн|середн)/;
@@ -67,9 +67,89 @@ function periods(words, today) {
   return [inMonth(monthOf(today), today), inYear(today.slice(0, 4))];
 }
 
+// О чём вопрос: слова и категории, которые они называют
+function topic(data, words, type) {
+  const lows = words.flatMap((w) => wordsOf(w.low));
+  const list = data.categories.filter((c) => c.type === type);
+  const whole = lows.length ? list.find((c) => lows.every((x) => wordsOf(c.name).some((w) => same(w, x)))) : null;
+  // «на еду и транспорт» — несколько категорий сразу
+  const each = lows.map((x) => list.find((c) => wordsOf(c.name).some((w) => same(w, x))));
+  const chosen = whole ? [whole] : lows.length && each.every(Boolean) ? [...new Set(each)] : [];
+  return { lows, chosen };
+}
+
+// «на что трачу больше всего», «куда ушли деньги в ноябре»
+const WHERE = /^(на (что|що)|куда|куди)\s/;
+const MOST = /(больше всего|найбільше|уход|ушл|йде|йдуть|пішл|трач|трат|дел)/;
+function mostOf(data, text, words, today) {
+  const low = text.trim().toLowerCase();
+  if (!WHERE.test(low) || !MOST.test(low) || words.some((w) => /\d/.test(w.low) && !/^20\d{2}$/.test(w.low))) return null;
+  const [[label, inside]] = periods(words, today); // без срока — идущий месяц
+  const sums = new Map();
+  for (const o of data.operations) if (isKind(o, 'expense') && o.date <= today && inside(o.date)) sums.set(categoryOf(o), (sums.get(categoryOf(o)) ?? 0) + worth(o));
+  const rows = data.categories.map((c) => [c.name, sums.get(c.id) ?? 0]).filter(([, sum]) => sum > 0).sort((a, b) => b[1] - a[1]);
+  const all = rows.reduce((s, [, sum]) => s + sum, 0);
+  return {
+    kind: 'answer', title: `Больше всего: ${label}`, facts: rows.slice(0, 5).map(([name, sum]) => [name, formatMoney(sum)]),
+    note: rows.length ? `Весь расход — ${formatMoney(all)}, на «${rows[0][0]}» ушло ${Math.round((rows[0][1] / all) * 100)}%.` : 'Расходов за это время нет.',
+  };
+}
+
+// «сравни ноябрь и октябрь», «сравни этот месяц с прошлым», «сравни 2025 и 2026»
+const COMPARE = /^(сравни|сравнить|порівняй|порівняти)$/;
+const signed = (n) => (n ? `${n > 0 ? '+' : '−'}${formatMoney(Math.abs(n))}` : formatMoney(0));
+function compare(data, words, today) {
+  const year = today.slice(0, 4);
+  const found = [];
+  const rest = [];
+  for (let i = 1; i < words.length; i += 1) {
+    const { low } = words[i];
+    const at = NAMED.findIndex((m) => m.test(low));
+    if (at >= 0) {
+      const n = String(at + 1).padStart(2, '0');
+      const given = /^20\d{2}$/.test(words[i + 1]?.low ?? '') ? words[i += 1].low : null;
+      found.push(`${given ?? (`${year}-${n}` <= monthOf(today) ? year : Number(year) - 1)}-${n}`);
+    } else if (/^20\d{2}$/.test(low)) found.push(low);
+    else if (!LAST.test(low) && !STOP.test(low) && !/^(нынешн|текущ|поточн)/.test(low)) rest.push(words[i]);
+  }
+  if (rest.some((w) => /^\d/.test(w.low))) return null;
+  const yearly = found.length ? found.every((x) => x.length === 4) : words.some((w) => /^(год|рік|рок)/.test(w.low));
+  if (found.some((x) => (x.length === 4) !== yearly)) return null;
+  const now = yearly ? year : monthOf(today);
+  const before = yearly ? String(Number(year) - 1) : previousMonth(now);
+  const pair = [...new Set([...found, ...(found.length < 2 && words.some((w) => LAST.test(w.low)) ? [before] : [])])];
+  for (const extra of [now, before]) if (pair.length < 2 && !pair.includes(extra)) pair.push(extra);
+  const [a, b] = pair.slice(0, 2).sort();
+  if (b > now) return null;
+  // Идущий месяц или год сравниваем по сегодняшнее число
+  const cut = (d) => b !== now || d.slice(b.length) <= today.slice(b.length);
+  const { lows, chosen } = topic(data, rest, 'expense');
+  const fits = (o) => !lows.length || (chosen.length ? chosen.some((c) => c.id === categoryOf(o)) : lows.every((x) => wordsOf(o.note).some((w) => same(w, x))));
+  const ops = data.operations.filter((o) => isKind(o, 'expense') && o.date <= today && cut(o.date) && fits(o));
+  const sum = (period, id) => ops.filter((o) => o.date.startsWith(period) && (!id || categoryOf(o) === id)).reduce((s, o) => s + worth(o), 0);
+  const label = (x) => (yearly ? `${x} год` : nameOf(x, today));
+  const changes = lows.length ? [] : data.categories.filter((c) => c.type === 'expense').map((c) => [c.name, sum(b, c.id) - sum(a, c.id)]).filter(([, d]) => d).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 3);
+  const about = chosen.map((c) => c.name).join(', ') || rest.map((w) => w.raw).join(' ');
+  const title = `${label(a)} и ${label(b).toLowerCase()}`;
+  const first = data.operations.map((o) => o.date).sort()[0];
+  return {
+    kind: 'answer',
+    title: about ? `${about}: ${title.toLowerCase()}` : title,
+    facts: [[label(a), formatMoney(sum(a))], [label(b), formatMoney(sum(b))], ['Разница', signed(sum(b) - sum(a))], ...changes.map(([name, d]) => [name, signed(d)])],
+    note: [
+      !ops.some((o) => o.date.startsWith(a) || o.date.startsWith(b)) ? 'Записей нет.' : '',
+      b === now ? (yearly ? `${b} год ещё идёт, поэтому оба года — по ${shortDay(today)}.` : `${label(b)} ещё идёт, поэтому оба месяца — по ${Number(today.slice(8))}-е число.`) : '',
+      first && first.slice(0, a.length) >= a && first !== `${a}${yearly ? '-01' : ''}-01` ? `Записи начались ${dayLabel(first)}, раньше сравнивать не с чем.` : '',
+    ].filter(Boolean).join(' '),
+  };
+}
+
 // null — это не вопрос. Иначе { title, facts: [[что, сколько]], note, filter }
 export function parseAsk(data, text, today) {
   const words = split(text);
+  if (COMPARE.test(words[0]?.low ?? '')) return compare(data, words, today);
+  const most = mostOf(data, text, [...words], today);
+  if (most) return most;
   const at = words.findIndex((w) => HOW.test(w.low));
   if (at < 0 || at > 1) return null;
   words.splice(at, 1);
@@ -91,12 +171,7 @@ export function parseAsk(data, text, today) {
   if (mean >= 0) about.splice(mean, 1);
   const when = mean >= 0 ? [] : periods(about, today);
   const what = about.filter((w) => !STOP.test(w.low));
-  const lows = what.flatMap((w) => wordsOf(w.low));
-  const list = data.categories.filter((c) => c.type === type);
-  const whole = lows.length ? list.find((c) => lows.every((x) => wordsOf(c.name).some((w) => same(w, x)))) : null;
-  // «на еду и транспорт» — несколько категорий сразу
-  const each = lows.map((x) => list.find((c) => wordsOf(c.name).some((w) => same(w, x))));
-  const chosen = whole ? [whole] : lows.length && each.every(Boolean) ? [...new Set(each)] : [];
+  const { lows, chosen } = topic(data, what, type);
   const category = chosen.length > 0;
   const fits = (o) => !lows.length || (category ? chosen.some((c) => c.id === categoryOf(o)) : lows.every((x) => wordsOf(o.note).some((w) => same(w, x))));
   const ops = data.operations.filter((o) => isKind(o, type) && o.date <= today && fits(o));

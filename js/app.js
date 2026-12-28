@@ -659,7 +659,7 @@ const actions = {
   // Разбирает строку и открывает заполненную форму
   onQuick() {
     // «Готово» на клавиатуре в поле с именем — это «Записать», а не новый разбор строки
-    if (view.quick.offer && document.activeElement?.id === 'offerName') return actions.onOffer();
+    if (view.quick.offer && ['offerName', 'offerTimes'].includes(document.activeElement?.id)) return actions.onOffer();
     const draft = parseQuick(shown(), view.quick.text, today());
     view.quick.error = draft ? '' : 'Напишите, на что и сколько, например: кофе 85.';
     if (!draft) {
@@ -1549,7 +1549,7 @@ window.addEventListener('hashchange', async () => {
 
 // Не перерисовываем под руками: ввод и клавиатура сбились бы
 const refresh = () => {
-  if (!DRAFTS[route().page.id] && !['search', 'password', 'quick', 'offerName', 'mono-token', 'cloud-url', 'cloud-join'].includes(document.activeElement?.id) && !view.bank.plan && !view.bank.setup) render();
+  if (!DRAFTS[route().page.id] && !['search', 'password', 'quick', 'offerName', 'offerTimes', 'mono-token', 'cloud-url', 'cloud-join'].includes(document.activeElement?.id) && !view.bank.plan && !view.bank.setup) render();
 };
 
 // Приложение живёт в памяти днями: после полуночи нужны новая дата и новый месяц

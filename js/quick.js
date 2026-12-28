@@ -1,5 +1,6 @@
 // Быстрый ввод: «такси 240 вчера» → черновик операции. Сам ничего не записывает.
 // sure — поняли однозначно, форму можно не показывать. Чего не понял, остаётся в комментарии.
+import { takePercent, takeQuantity, withPercent } from './reckon.js';
 import { addDays, isDate, previousMonth } from './dates.js';
 import { isInvest } from './stats.js';
 import { fits } from './data.js';
@@ -129,6 +130,17 @@ function minusOf(found) {
 }
 
 export function takeAmount(words) {
+  // Количество и проценты считаем сами, дальше это обычная сумма
+  const percent = takePercent(words);
+  const quantity = takeQuantity(words);
+  const sum = plainAmount(words);
+  if (!sum || sum.several || (!percent && !quantity)) return sum;
+  const counted = percent && withPercent(sum.minor, percent);
+  return { ...sum, sum: sum.sum ?? quantity ?? undefined, ...counted, only: false };
+}
+
+const COUNTED = /^(шт|штук[аи]?|раза?|рази|разів|месяц(а|ев)?|мес|місяц(і|ів|я)|недел[иьюя]|тижн(і|ів)|лет|года?|человека?|кг|литр(а|ов)?|литра|дней|дня)\.?$/;
+function plainAmount(words) {
   const found = [];
   for (let i = 0; i < words.length; i++) {
     const m = NUMBER.exec(words[i].low);
@@ -164,6 +176,10 @@ export function takeAmount(words) {
     found.push({ at: i, count, minor, currency, grouped, plus: plus === '+', minus: found.length > 0 && (/^[-−–]$/.test(plus) || Boolean(words[i].minus) || LESS.test(words[i - 1]?.low ?? '')) });
     i += count - 1;
   }
+  // «85, 3 шт», «500 2 раза в неделю»: количество и срок — не деньги, если сумма названа отдельно
+  const money = found.filter((x) => !COUNTED.test(words[x.at + x.count]?.low ?? '') || x.currency);
+  const counted = money.length > 0 && money.length < found.length;
+  if (counted) found.splice(0, found.length, ...money);
   const less = minusOf(found);
   if (less) {
     for (const x of [...found].reverse()) {
@@ -184,7 +200,7 @@ export function takeAmount(words) {
   const best = found.findLast((x) => x.currency) ?? found.at(-1);
   if (!best) return null;
   words.splice(best.at, best.count);
-  return { ...best, several: found.length > 1 && !best.currency, only: found.length === 1 && !best.grouped };
+  return { ...best, several: found.length > 1 && !best.currency, only: found.length === 1 && !best.grouped && !counted };
 }
 
 // --- Счёт ---
@@ -356,7 +372,8 @@ export function split(text) {
   const words = [];
   let minus = false;
   // «640-100» и «640 - 100» — вычитание, а «кофе - 85» — просто тире
-  for (const piece of text.trim().replace(/(\s\d+(?:[.,]\d{1,2})?)[-−–](\d+(?:[.,]\d{1,2})?)(?=\s|$)/g, '$1 -$2').split(/\s+/)) {
+  for (const piece of text.trim().replace(/(\s\d+(?:[.,]\d{1,2})?)[-−–](\d+(?:[.,]\d{1,2})?)(?=\s|$)/g, '$1 -$2')
+    .replace(/(\d)\s+%/g, '$1%').replace(/(\d)\s*[*×]\s*(?=\d)/g, '$1х').replace(/(\d)\s+[xх]\s*(?=\d)/gi, '$1х').split(/\s+/)) {
     const raw = piece.replace(/^[«"(]+|[»"),;:!?]+$/g, '');
     const end = /[,;]["»)]*$/.test(piece) || /^[+&]$/.test(piece);
     const dash = /^[-−–]$/.test(raw) && /\d$/.test(words.at(-1)?.low ?? '');
@@ -460,6 +477,6 @@ export function quickHint(draft) {
     draft.type !== 'transfer' && !draft.categoryId && 'категорию',
     draft.type === 'transfer' && !draft.toAccountId && 'счёт, на который переводите',
   ].filter(Boolean);
-  const several = draft.sum ? `${draft.sum.includes(' − ') ? 'Посчитал' : 'Сложил'}: ${draft.sum}.` : draft.several ? `Чисел несколько, сумма — ${draft.several}.` : '';
+  const several = draft.sum ? `${/[−×%]/.test(draft.sum) ? 'Посчитал' : 'Сложил'}: ${draft.sum}.` : draft.several ? `Чисел несколько, сумма — ${draft.several}.` : '';
   return [several, ...(missing.length ? [`Не понял ${missing.join(' и ')} — укажите в форме.`] : [draft.how, 'Проверьте и сохраните.'])].filter(Boolean).join(' ');
 }
