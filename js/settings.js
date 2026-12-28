@@ -36,7 +36,7 @@ export const DEFAULTS = {
   regular: { no: [] }, // повторяющиеся траты, которые просили не предлагать
   work: { days: 21, income: null }, // рабочих дней в месяце и доход; пусто — считаем сами
   pause: { seen: null }, // перерывы, начавшиеся до этого дня включительно, уже обсудили
-  budget: { total: null, day: 1, carry: null }, // общий лимит; с какого числа месяц; с какого месяца переносим остаток
+  budget: { total: null, day: 1, carry: null, start: null }, // общий лимит; с какого числа месяц; с какого месяца переносим остаток; день, когда лимиты появились посреди месяца
   main: { accountId: null }, // чем платят чаще; пусто — как в последней записи
   monthEnd: { closed: null }, // месяц, итог которого закрыли
   week: { closed: null }, // понедельник, в который закрыли итог недели
@@ -77,7 +77,7 @@ const RULES = {
   regular: (v) => isIds(v.no),
   work: (v) => Number.isInteger(v.days) && v.days >= 1 && v.days <= 31 && (v.income === null || isSum(v.income)),
   pause: (v) => isDay(v.seen),
-  budget: (v) => (v.total === null || isSum(v.total)) && Number.isInteger(v.day) && v.day >= 1 && v.day <= 31 && (v.carry === null || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.carry)),
+  budget: (v) => (v.total === null || isSum(v.total)) && Number.isInteger(v.day) && v.day >= 1 && v.day <= 31 && (v.carry === null || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.carry)) && isDay(v.start),
   main: (v) => isId(v.accountId),
   week: (v) => isDay(v.closed),
   monthEnd: (v) => v.closed === null || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.closed),

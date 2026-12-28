@@ -2,7 +2,7 @@
 import { addDays, dayOf, monthOf, nextDate } from './dates.js';
 import { SCHEMA, emptyData } from './data.js';
 import { KEY } from './store.js';
-import { putSetting } from './settings.js';
+import { putSetting, setting } from './settings.js';
 import { putLimits } from './edit.js';
 
 const DEMO = 'iron-budget:demo'; // живёт до закрытия приложения
@@ -69,7 +69,7 @@ export function demoData(today) {
     debts: [{ id: 'demo-debt', name: 'Друг', direction: 'owed', amount: 150000, currency: 'UAH', date: addDays(today, 9), note: '', repaid: [] }],
   };
   const limits = new Map([['Еда', 7500], ['Транспорт', 1800], ['Дом', 9000], ['Развлечения', 1800], ['Связь', 300], ['Одежда', 2000]].map(([name, sum]) => [kind(name).id, sum * 100]));
-  data = putLimits(limits)(data);
+  data = putSetting('budget', { ...setting(data, 'budget'), total: 2600000 })(putLimits(limits)(data));
   data = putSetting('main', { accountId: card.id })(data);
   return putSetting('wish:demo', { name: 'Наушники', amount: 420000, added: addDays(today, -9), wait: 30, state: 'open' })(data);
 }

@@ -7,6 +7,7 @@ import { FEATURES, NEWCOMER, newcomer } from './features.js';
 import { buildLimits, limitsDraft, need, putLimits, usedBy } from './edit.js';
 import { calc, parseMoney } from './money.js';
 import { daysIn, monthOf, nextDate } from './dates.js';
+import { buildPlan, withLimits } from './period.js';
 import { homeCard } from './home-view.js';
 import { putSetting, setting } from './settings.js';
 
@@ -20,6 +21,7 @@ export const startDraft = (data) => ({
   more: false, // раскрыты ли все функции
   limits: limitsDraft(data),
   main: 'a2', // чем платят чаще
+  total: '',
   salary: '',
   payday: '',
 });
@@ -62,12 +64,14 @@ export function nextStep(data, draft) {
   }
   if (all[draft.step] === 'money') {
     salaryOf(draft);
-    if (has(draft, 'budget')) buildLimits(data, draft.limits);
+    if (has(draft, 'budget')) { wholeOf(data, draft); buildLimits(data, draft.limits); }
   }
   return true;
 }
 
 // Правка данных целиком
+const wholeOf = (data, draft, today = '2000-01-01') => buildPlan(data, { total: draft.total, day: '1', carry: 'off' }, today);
+
 export function buildStart(data, draft, today) {
   checkAccounts(draft);
   const salary = salaryOf(draft);
@@ -76,12 +80,14 @@ export function buildStart(data, draft, today) {
   const income = salary && source ? [{ id: crypto.randomUUID(), archived: false, type: 'income', name: 'Зарплата', amount: salary.amount, accountId: main, categoryId: source.id, every: 'month', next: nextPayday(salary.day, today), day: salary.day }] : [];
   const chosen = new Map(draft.accounts.map((a) => [a.id, a]));
   const limits = draft.off.includes('budget') ? new Map() : buildLimits(data, draft.limits);
-  return (current) => newcomer(putSetting('main', { accountId: main })(putLimits(limits)({
+  const plan = draft.off.includes('budget') ? null : wholeOf(data, draft, today);
+  const budget = plan ? putSetting('budget', plan) : (x) => x;
+  return withLimits((current) => budget(newcomer(putSetting('main', { accountId: main })(putLimits(limits)({
     ...current,
     payments: [...current.payments.filter((p) => !income.some((x) => x.id === p.id)), ...income],
     accounts: current.accounts.filter((a) => chosen.get(a.id)?.on !== false || usedBy(current, a.id))
       .map((a) => (chosen.get(a.id)?.on ? { ...a, name: chosen.get(a.id).name.trim(), start: parseMoney(chosen.get(a.id).start) ?? 0 } : a)),
-  })), draft.off);
+  })), draft.off)), today);
 }
 
 const toggle = (doc, id, title, on, change) => {
@@ -141,12 +147,13 @@ function limitFields(doc, { data, draft }) {
     const rest = all.filter((c) => !first.includes(c));
     const fields = (list) => list.map((c) => field(doc, draft.limits.values, c.id, `${c.name}, ₴`, { id: `limit-${c.id}`, inputmode: 'decimal', placeholder: 'Без лимита' }));
     // Вписанное, а с ним и ошибка, не должно оказаться спрятанным
-    const open = !first.length || rest.some((c) => draft.limits.values[c.id]);
+    const open = all.some((c) => draft.limits.values[c.id]);
     return [
       el(doc, 'h2', {}, 'Сколько тратить в месяц'),
-      text(doc, 'Задайте лимит там, где хотите себя ограничить, остальное оставьте пустым. Приложение посчитает, сколько можно потратить сегодня.'),
-      ...fields(first),
-      rest.length ? el(doc, 'details', { class: 'filters', ...(open ? { open: '' } : {}) }, el(doc, 'summary', {}, 'Ещё категории'), fields(rest)) : null,
+      text(doc, 'На всё сразу: еду, дорогу, жильё, развлечения. Приложение посчитает, сколько можно потратить сегодня.'),
+      field(doc, draft, 'total', 'Всего на месяц, ₴', { id: 'start-total', inputmode: 'decimal', placeholder: 'Например, 20000' }),
+      el(doc, 'details', { class: 'filters', ...(open ? { open: '' } : {}) }, el(doc, 'summary', {}, 'Лимиты по категориям'),
+        text(doc, 'По желанию: где хотите ограничить себя отдельно.'), fields([...first, ...rest])),
     ];
 }
 

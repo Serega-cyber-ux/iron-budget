@@ -14,7 +14,7 @@ const offIn = (data) => setting(data, 'features').off;
 test('у новичка выключены лишние функции, у остальных — ничего', () => {
   assert.deepEqual(NEWCOMER, OFF);
   assert.deepEqual(startDraft(emptyData()).off, OFF);
-  const next = validateData(buildStart(emptyData(), startDraft(emptyData()))(emptyData()));
+  const next = validateData(buildStart(emptyData(), startDraft(emptyData()), '2026-12-21')(emptyData()));
   assert.deepEqual(offIn(next), OFF);
   assert.ok(isOn(next, 'budget') && isOn(next, 'bank'));
   assert.deepEqual(offIn(validateData(newcomer(emptyData()))), OFF);

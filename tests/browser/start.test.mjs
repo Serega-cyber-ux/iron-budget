@@ -34,8 +34,8 @@ test('первый запуск: пройти до конца, всё запис
   await click(page, 'Назад');
   assert.ok(!(await page.getByRole('checkbox', { name: 'Долги' }).isChecked()), 'выбор помнится');
   await click(page, 'Дальше');
-  assert.deepEqual(await page.locator('form .field:visible').evaluateAll((list) => list.map((x) => x.textContent)), ['Зарплата, ₴', 'Какого числа', 'Еда, ₴', 'Транспорт, ₴', 'Развлечения, ₴']);
-  await page.getByText('Ещё категории').click();
+  assert.deepEqual(await page.locator('form .field:visible').evaluateAll((list) => list.map((x) => x.textContent)), ['Зарплата, ₴', 'Какого числа', 'Всего на месяц, ₴']);
+  await page.getByText('Лимиты по категориям').click();
   await page.locator('#limit-e3').fill('много');
   await click(page, 'Готово');
   await page.getByRole('alert').getByText('Дом').waitFor();
