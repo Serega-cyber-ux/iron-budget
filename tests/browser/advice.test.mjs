@@ -26,7 +26,8 @@ test('подписка предлагается, добавляется одни
   await page.locator('#offers').getByRole('button', { name: 'Добавить' }).click();
   await message(page, 'Платёж «Netflix» добавлен');
   assert.equal(await page.locator('#offers').count(), 0);
-  assert.equal(await plain(page.locator('#per-month')), '199 ₴');
+  await page.getByRole('link', { name: /Netflix.*199/ }).waitFor();
+  assert.equal(await page.locator('#per-month').count(), 0, 'один платёж в итогах не повторяем');
   await undo(page);
   await message(page, 'Отменено');
   await page.locator('#offers').getByRole('button', { name: 'Не предлагать' }).click();

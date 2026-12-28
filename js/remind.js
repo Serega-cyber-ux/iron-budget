@@ -5,7 +5,8 @@ import { MONTHS, addDays, monthOf, previousMonth, toDate } from './dates.js';
 import { formatMoney } from './money.js';
 import { debtLeft, terms } from './plans.js';
 import { savingReminders } from './saving.js';
-import { inMonth, totals } from './stats.js';
+import { inMonth, isKind, totals } from './stats.js';
+import { budgetLimits, limitTotal, periodOf, within } from './period.js';
 
 const AHEAD = 60; // дней
 const LIMIT = 300; // сервер принимает не больше 600 за раз
@@ -58,20 +59,24 @@ function words(items, before, named) {
 
 // Когда лимит подошёл к концу: Map день → [{ name, over }]. День берём из самих трат,
 // поэтому об одном и том же не напоминаем каждый раз заново
-function limitDays(data, month) {
+function limitDays(data, period) {
   const days = new Map();
-  const ops = inMonth(data, month).filter((o) => o.type === 'expense' && !o.debt).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  for (const c of data.categories.filter((x) => x.type === 'expense' && x.limit && !x.archived)) {
+  const ops = within(data, period).filter((o) => isKind(o, 'expense')).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const total = limitTotal(data, period);
+  const list = budgetLimits(data, period).filter((x) => !x.category.archived)
+    .map((x) => ({ name: x.category.name, limit: x.limit, fits: (o) => o.categoryId === x.category.id }));
+  if (total?.whole) list.push({ name: 'Всего на месяц', limit: total.limit, fits: () => true });
+  for (const { name, limit, fits } of list) {
     let spent = 0;
     let near;
     let over;
     for (const o of ops) {
-      if (o.categoryId !== c.id) continue;
+      if (!fits(o)) continue;
       spent += o.base;
-      if (spent >= c.limit * NEAR) near ??= o.date;
-      if (spent > c.limit) over ??= o.date;
+      if (spent >= limit * NEAR) near ??= o.date;
+      if (spent > limit) over ??= o.date;
     }
-    for (const date of new Set([near, over].filter(Boolean))) days.set(date, [...(days.get(date) ?? []), { name: c.name, over: date === over }]);
+    for (const date of new Set([near, over].filter(Boolean))) days.set(date, [...(days.get(date) ?? []), { name, over: date === over }]);
   }
   return days;
 }
@@ -116,10 +121,11 @@ export function reminders(data, settings, now) {
     }
   }
   if (settings.limits !== 'off') {
+    const period = periodOf(data, today);
     // Утром следующего дня: в самом приложении предупреждение видно сразу
-    for (const [day, items] of limitDays(data, monthOf(today))) {
+    for (const [day, items] of limitDays(data, period)) {
       const date = addDays(day, 1);
-      if (monthOf(date) !== monthOf(day)) continue;
+      if (date > period.to) continue;
       const { title, body } = limitWords(items, settings.limits === 'full');
       list.push({ id: `limit@${date}`, at: moment(date, settings.time), title: title.slice(0, 200), body: body.slice(0, 300) });
     }

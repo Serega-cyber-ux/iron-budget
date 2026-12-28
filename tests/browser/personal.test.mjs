@@ -204,15 +204,15 @@ test('главный экран и панель: переставить, скр�
   assert.ok(!titles.includes('Крупные траты'));
 
   await go(page, 'order-nav');
-  await page.getByRole('checkbox', { name: 'Цели' }).uncheck();
+  await page.getByRole('checkbox', { name: 'Планы' }).uncheck();
   assert.equal(await page.getByRole('checkbox', { name: 'Ещё' }).count(), 0);
   await click(page, 'Выше: Ещё');
   await click(page, 'Сохранить');
   await message(page, 'панель');
   const links = () => page.locator('#nav a').allTextContents();
   assert.deepEqual(await links(), ['Обзор', 'Операции', 'Добавить', 'Бюджет', 'Ещё']);
-  await page.locator('.menu').getByRole('link', { name: 'Цели' }).click();
-  await page.getByRole('heading', { name: 'Накопления' }).waitFor();
+  await page.locator('.menu').getByRole('link', { name: 'Планы' }).click();
+  await page.getByRole('heading', { name: 'Копилка' }).waitFor();
   assert.equal(await page.locator('#nav a[aria-current]').textContent(), 'Ещё');
   await tab(page, 'more');
   await click(page, 'Отменить');

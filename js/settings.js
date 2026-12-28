@@ -35,6 +35,7 @@ export const DEFAULTS = {
   features: { off: [] }, // выключенные функции
   regular: { no: [] }, // повторяющиеся траты, которые просили не предлагать
   pause: { seen: null }, // перерывы, начавшиеся до этого дня включительно, уже обсудили
+  budget: { total: null, day: 1, carry: null }, // общий лимит; с какого числа месяц; с какого месяца переносим остаток
   main: { accountId: null }, // чем платят чаще; пусто — как в последней записи
   monthEnd: { closed: null }, // месяц, итог которого закрыли
   week: { closed: null }, // понедельник, в который закрыли итог недели
@@ -74,6 +75,7 @@ const RULES = {
   features: (v) => isIds(v.off),
   regular: (v) => isIds(v.no),
   pause: (v) => isDay(v.seen),
+  budget: (v) => (v.total === null || isSum(v.total)) && Number.isInteger(v.day) && v.day >= 1 && v.day <= 31 && (v.carry === null || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.carry)),
   main: (v) => isId(v.accountId),
   week: (v) => isDay(v.closed),
   monthEnd: (v) => v.closed === null || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.closed),
@@ -93,7 +95,7 @@ const isTemplate = (v) => typeof v.name === 'string' && Boolean(v.name) && ['exp
   && Number.isSafeInteger(v.amount) && v.amount >= 0 && Object.hasOwn(CURRENCIES, v.currency)
   && isId(v.accountId) && isId(v.toAccountId) && isId(v.categoryId) && typeof v.note === 'string';
 
-// Раздел «Цели»: план откладывать, отметки об отложенном и список покупок (см. saving.js)
+// Раздел «Планы»: план откладывать, отметки об отложенном и список покупок (см. saving.js)
 export const SAVE = 'save';
 export const MARK = 'put:';
 export const WISH = 'wish:';

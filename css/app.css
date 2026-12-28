@@ -358,6 +358,13 @@ li[data-side="repeat"][data-ready]::before { color: var(--income); }
 .op.pick { cursor: pointer; }
 .op.pick input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
 
+.card p + h2, .card p + .chips { margin-top: 18px; }
+.card .button { text-align: center; }
+/* Карточки внутри «Копилки»: без своей рамки, через линию */
+.joined > .card { margin: 0; padding: 14px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.joined > .card::before, .joined > .card::after { content: none; }
+.joined > .card + .card, .joined > .card + .list { margin-top: 14px; border-top: 1px solid var(--line); }
+.joined > .card > h2 { font-size: calc(15px * var(--size)); }
 .menu .op { min-height: 48px; }
 .menu .op::after { content: '›'; color: var(--muted); font-size: calc(20px * var(--size)); }
 
