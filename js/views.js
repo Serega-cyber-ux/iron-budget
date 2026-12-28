@@ -18,8 +18,8 @@ import {
   isInvest, missingRates, monthFacts, months, rateOf, search, summary, totals,
 } from './stats.js';
 import { bankCard, firstCard, homeCard } from './home-view.js';
-import { allowance, limitState } from './budget.js';
-import { budgetLimits, isOwnMonth, limitTotal, lost, periodFor, periodOf, periodWords } from './period.js';
+import { allowance, limitState, partial } from './budget.js';
+import { budgetLimits, daysOf, isOwnMonth, limitTotal, lost, periodFor, periodOf, periodWords } from './period.js';
 import { dayChart } from './chart.js';
 import { forecast } from './forecast.js';
 import { link } from './sections.js';
@@ -427,21 +427,23 @@ function daily(doc, data, today, actions = null) {
   const a = allowance(data, today);
   if (!a) return null;
   const over = a.today < 0;
+  const some = partial(data, today);
   const doubt = doubts(doc, data, today, actions);
   const end = a.until ? shortDay(a.until) : 'конца месяца';
   const [reason, label, href] = a.why ? ZERO[a.why.id](a.why, end) : [];
   return el(doc, 'section', { class: 'card hero' },
     el(doc, 'div', { class: 'gauge' },
-      el(doc, 'div', {}, el(doc, 'h2', {}, over ? 'Сегодня сверх нормы' : 'Сегодня ещё можно'),
+      el(doc, 'div', {}, el(doc, 'h2', {}, `${over ? 'Сегодня сверх нормы' : 'Сегодня ещё можно'}${some ? `${some.words.startsWith('по ') ? '' : ':'} ${some.words}` : ''}`),
         el(doc, 'p', { class: 'big', id: 'allowance' }, bigMoney(doc, Math.abs(a.today)))),
       ring(doc, over ? 1 : a.norm ? a.today / a.norm : 0, 'accounts', over ? 'over' : '')),
     a.why ? el(doc, 'p', { id: 'zero' }, `${reason}${a.spentToday ? ` Сегодня потрачено ${formatMoney(a.spentToday)}.` : ''}`) : null,
     a.why && (href !== '#ahead' || isOn(data, 'payments')) ? linkButton(doc, label, href, 'plain') : null,
-    a.why ? null : text(doc, `Норма на день ${formatMoney(a.norm)}, потрачено ${formatMoney(a.spentToday)}.${a.planned ? ` Платежи до ${end} уже вычтены: ${formatMoney(a.planned)}.` : ''}`),
+    a.why ? null : text(doc, `Норма на день ${formatMoney(a.norm)}, потрачено ${formatMoney(a.spentToday)}.${some?.outside ? ` Без лимита сегодня ещё ${formatMoney(some.outside)}.` : ''}${a.planned ? ` Платежи до ${end} уже вычтены: ${formatMoney(a.planned)}.` : ''}`),
     // На «Обзоре» место одно: когда сумма неточная, важнее сказать об этом, а «Дальше» видно в «Бюджете»
-    a.next === null || a.why || (!actions && doubt.length) ? null : text(doc, `Дальше — по ${formatMoney(a.next)} в день, дней: ${a.days - 1}.`),
+    a.next === null || a.why || (!actions && (doubt.length || some?.outside)) ? null : text(doc, `Дальше — по ${formatMoney(a.next)} в день, дней: ${a.days - 1}.`),
     a.spare ? text(doc, `До ${end} в запасе ещё ${formatMoney(a.spare)}. Норму держим обычной: лишнее лучше отложить, чем потратить за день.`) : null,
     a.byMoney && !a.why ? text(doc, `Денег на счетах${a.saved ? ' без отложенного' : ''} меньше, чем осталось по лимитам, поэтому считаем от остатка.`) : null,
+    some && actions ? [text(doc, `Сумма на день — только про ${some.names.length > 1 ? 'категории' : 'категорию'} с лимитом: ${some.names.join(', ')}. Остальные траты в неё не входят.`), linkButton(doc, 'Учитывать все траты', '#limits', 'plain')] : null,
     ...doubt);
 }
 
@@ -481,7 +483,7 @@ function weekCard(doc, { data, today }, actions) {
     by === null ? null : text(doc, by ? `На ${formatMoney(Math.abs(by))} ${by < 0 ? 'меньше' : 'больше'}, чем неделей раньше.` : 'Столько же, сколько неделей раньше.'),
     w.unknown ? text(doc, `Дней без записей: ${w.unknown}, поэтому сумма может быть неполной.`) : null,
     el(doc, 'dl', { class: 'facts' }, w.top.map((x) => fact(doc, x.category.name, formatMoney(x.total))),
-      w.perDay === null ? null : fact(doc, `Можно в день до ${isOwnMonth(data) ? shortDay(periodOf(data, today).to) : 'конца месяца'}`, formatMoney(w.perDay), 'week-next')),
+      w.perDay === null ? null : fact(doc, `Можно в день${partial(data, today) ? ' по лимитам' : ''} до ${isOwnMonth(data) ? shortDay(periodOf(data, today).to) : 'конца месяца'}`, formatMoney(w.perDay), 'week-next')),
     button(doc, 'Закрыть итог', actions.onWeekClose, 'plain'));
 }
 
@@ -518,6 +520,8 @@ function budget(doc, state, actions, section) {
     monthSwitch(doc, state, actions, own ? periodWords(period) : undefined),
     rest,
     period.key === periodOf(data, today).key ? daily(doc, data, today, actions) : null,
+    period.full ? card(doc, 'Месяц неполный', text(doc, `Вы начали ${shortDay(period.from)}, поэтому лимиты здесь — за дни до ${shortDay(period.to)}: ${daysOf(period)} из ${period.full}. Дальше они будут целыми.`),
+      button(doc, 'Считать месяц целиком', actions.onWholeMonth, 'plain')) : null,
     card(doc, 'Лимиты на месяц', el(doc, 'ul', { class: 'list', id: 'limits-list' },
       limitRow(doc, totalRow(total)),
       list.map((x) => limitRow(doc, x, actions))),

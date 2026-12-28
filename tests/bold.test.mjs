@@ -53,14 +53,14 @@ const bill = { id: 'p', name: 'Аренда', type: 'expense', amount: 900000, c
 test('могу ли купить: каждый ответ и его числа', () => {
   const data = world();
   const { today } = allowance(data, TODAY);
-  const verdict = (d, sum) => canBuy(d, sum, TODAY).verdict;
+  const verdict = (d, sum) => canBuy(d, sum, TODAY, 'food').verdict;
   assert.equal(verdict(data, today), 'today');
   assert.deepEqual([verdict(data, 50000), verdict(data, 250000), verdict(data, 400000), verdict(data, 1000100)], ['slow', 'slow', 'over', 'no']);
   // В конце месяца есть запас: норма не меняется
-  assert.deepEqual([canBuy(data, 50000, '2026-12-30').verdict, canBuy(data, 50000, '2026-12-30').perDay], ['yes', 10000]);
-  const slow = canBuy(data, 250000, TODAY);
+  assert.deepEqual([canBuy(data, 50000, '2026-12-30', 'food').verdict, canBuy(data, 50000, '2026-12-30', 'food').perDay], ['yes', 10000]);
+  const slow = canBuy(data, 250000, TODAY, 'food');
   assert.deepEqual([slow.was > slow.now, slow.now], [true, 6000]);
-  assert.equal(canBuy(data, 400000, TODAY).over, 90000);
+  assert.equal(canBuy(data, 400000, TODAY, 'food').over, 90000);
   assert.equal(canBuy(data, 1000100, TODAY).missing, 100);
   const busy = canBuy(world({ payments: [bill] }), 200000, TODAY);
   assert.deepEqual([busy.verdict, busy.held, busy.missing], ['busy', 900000, 100000]);

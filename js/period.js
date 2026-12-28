@@ -5,7 +5,7 @@ import { moneyInput, parseMoney } from './money.js';
 import { FormError, currencyOf } from './edit.js';
 import { baseOf } from './plans.js';
 import { unknownDays } from './pause.js';
-import { setting } from './settings.js';
+import { putSetting, setting } from './settings.js';
 import { byCategory, inMonth, limits, rateOf, totals } from './stats.js';
 import { savePlan, saveTarget } from './saving.js';
 
@@ -20,15 +20,32 @@ function periodAt(day, key) {
 }
 const startDay = (data) => setting(data, 'budget').day;
 
+// Лимиты появились посреди месяца: он начинается с этого дня, и лимит на него — только за оставшиеся дни
+function at(data, key) {
+  const period = periodAt(startDay(data), key);
+  const { start } = setting(data, 'budget');
+  return start && start > period.from && start <= period.to ? { ...period, from: start, full: daysOf(period) } : period;
+}
+export const part = (period, limit) => (period.full ? Math.round(limit * daysOf(period) / period.full / 100) * 100 : limit);
+
+// Правка, после которой лимиты появились впервые. Записей в этом месяце раньше не было — считаем его с сегодня
+export const withLimits = (edit, today) => (data) => {
+  const next = edit(data);
+  const period = periodOf(next, today);
+  if (limitTotal(data, periodOf(data, today)) || !limitTotal(next, period) || today === period.from
+    || next.operations.some((o) => o.date >= period.from && o.date < today)) return next;
+  return putSetting('budget', { ...setting(next, 'budget'), start: today })(next);
+};
+
 export function periodOf(data, date) {
   const month = periodAt(startDay(data), monthOf(date));
-  return date >= month.from ? month : periodAt(startDay(data), previousMonth(month.key));
+  return at(data, date >= month.from ? month.key : previousMonth(month.key));
 }
 
 // Какой период показать, когда в приложении выбран месяц: у идущего — тот, где сегодня
 export function periodFor(data, month, today) {
   const now = periodOf(data, today);
-  return periodAt(startDay(data), now.key === monthOf(today) ? month : previousMonth(month));
+  return at(data, now.key === monthOf(today) ? month : previousMonth(month));
 }
 
 export const isOwnMonth = (data) => startDay(data) !== 1;
@@ -39,14 +56,14 @@ export const within = (data, { from, to }) => data.operations.filter((o) => o.da
 function before(data, period) {
   const { carry } = setting(data, 'budget');
   const key = previousMonth(period.key);
-  return carry && key >= carry ? periodAt(startDay(data), key) : null;
+  return carry && key >= carry ? at(data, key) : null;
 }
 const add = (x, carried) => ({ ...x, limit: x.limit + carried, carried, left: x.limit + carried - x.spent });
 
 export function budgetLimits(data, period, ops = within(data, period)) {
   const past = before(data, period);
-  const rest = new Map(past ? limits(data, within(data, past)).map((x) => [x.category.id, Math.max(0, x.left)]) : []);
-  return limits(data, ops).map((x) => add({ ...x, limit: x.category.limit }, rest.get(x.category.id) ?? 0));
+  const rest = new Map(past ? limits(data, within(data, past)).map((x) => [x.category.id, Math.max(0, part(past, x.category.limit) - x.spent)]) : []);
+  return limits(data, ops).map((x) => add({ ...x, limit: part(period, x.category.limit) }, rest.get(x.category.id) ?? 0));
 }
 
 // Всего: общий лимит на все траты, а без него — сумма лимитов категорий
@@ -54,8 +71,8 @@ export function limitTotal(data, period) {
   const { total } = setting(data, 'budget');
   if (total) {
     const past = before(data, period);
-    const rest = past ? Math.max(0, total - totals(within(data, past)).expense) : 0;
-    return { whole: true, ...add({ limit: total, spent: totals(within(data, period)).expense }, rest) };
+    const rest = past ? Math.max(0, part(past, total) - totals(within(data, past)).expense) : 0;
+    return { whole: true, ...add({ limit: part(period, total), spent: totals(within(data, period)).expense }, rest) };
   }
   const list = budgetLimits(data, period);
   if (!list.length) return null;
@@ -86,7 +103,7 @@ export function buildPlan(data, draft, today) {
   const old = setting(data, 'budget');
   const day = Number(draft.day);
   const { key } = periodOf({ ...data, settings: [{ id: 'budget', value: { ...old, day } }] }, today);
-  const next = { total: total || null, day, carry: draft.carry === 'on' ? old.carry ?? key : null };
+  const next = { total: total || null, day, carry: draft.carry === 'on' ? old.carry ?? key : null, start: day === old.day ? old.start : null };
   return Object.keys(next).every((k) => next[k] === old[k]) ? null : next;
 }
 

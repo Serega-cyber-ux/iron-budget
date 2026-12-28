@@ -49,8 +49,8 @@ import {
   addToGoal, buildDebt, buildGoal, buildLoan, buildPayment, buildRepay, removeDebt, debtDraft, goalDraft, repayOperation, paymentDraft, recordPayment, skipPayment,
 } from './plans.js';
 import { buildCheck, checkDraft } from './check.js';
-import { budgetLimits, buildPlan, incomeOf, limitTotal, periodOf, planDraft, suggestFromIncome } from './period.js';
-import { allowance, averages, limitState, suggestLimit } from './budget.js';
+import { budgetLimits, buildPlan, incomeOf, limitTotal, periodOf, planDraft, suggestFromIncome, withLimits } from './period.js';
+import { allowance, averages, limitState, partial, suggestLimit } from './budget.js';
 import {
   FormError, accountChoices, accountDraft, accountOf, autofill, buildAccount, buildAccountRate, buildCategory, buildLimits, buildOperation,
   buildRates, categoryDraft, limitsDraft, operationDraft, positive, put, putLimits, ratesDraft, remove,
@@ -432,7 +432,10 @@ function limitNews(o) {
 function todayNews(o) {
   if (!isOn(store.data, 'budget') || o.type !== 'expense' || o.debt || o.date > today() || o.date < periodOf(store.data, today()).from) return '';
   const a = allowance(store.data, today());
-  return a ? `. ${a.today < 0 ? 'Сегодня сверх нормы' : 'Сегодня ещё можно'} ${formatMoney(Math.abs(a.today))}` : '';
+  if (!a) return '';
+  const some = partial(store.data, today());
+  if (some && !some.limited.has(o.categoryId)) return '. Категория без лимита, в сумму на день не входит';
+  return `. ${a.today < 0 ? 'Сегодня сверх нормы' : 'Сегодня ещё можно'} ${formatMoney(Math.abs(a.today))}${some ? ` (${some.words})` : ''}`;
 }
 const news = (o) => limitNews(o) + todayNews(o) + steelNews(o);
 function steelNews(o) {
@@ -676,9 +679,9 @@ const actions = {
     }
   }),
   onBuyRecord() {
-    const { name, amount } = draftOf(route());
+    const { name, amount, categoryId } = draftOf(route());
     openAdd({ ...operationDraft(shown(), null, today()), type: 'expense', currency: 'UAH', accountId: accountChoices(shown()).find((a) => a.currency === 'UAH' && !isInvest(a) && a.id === mainAccount(store.data)?.id)?.id ?? accountChoices(shown()).find((a) => a.currency === 'UAH' && !isInvest(a))?.id ?? '',
-      amount: moneyInput(calc(amount)), note: name.trim(), hint: 'Проверьте сумму, выберите категорию и сохраните расход.' });
+      amount: moneyInput(calc(amount)), note: name.trim(), ...(categoryId ? { categoryId } : {}), hint: categoryId ? 'Проверьте и сохраните расход.' : 'Проверьте сумму, выберите категорию и сохраните расход.' });
   },
   onBuyWait: () => save(
     (draft) => ({ id: `${WISH}${newId()}`, value: buildWish({ name: draft.name, amount: draft.amount, wait: '30' }, null, today()) }),
@@ -837,10 +840,10 @@ const actions = {
     ({ account, rate }) => change(`Счёт «${account.name}» сохранён`, (data) => rate(put('accounts', account)(data)), 'accounts')),
   onSaveCategory: () => save(
     (draft, id) => buildCategory(store.data, draft, find('categories', id), newId()),
-    (c) => change(`Категория «${c.name}» сохранена`, put('categories', c), 'categories')),
+    (c) => change(`Категория «${c.name}» сохранена`, withLimits(put('categories', c), today()), 'categories')),
   onSaveLimits: () => save(
     (draft) => ({ byId: buildLimits(store.data, draft), plan: buildPlan(store.data, draft, today()) }),
-    ({ byId, plan }) => change('Лимиты сохранены', (data) => (plan ? putSetting('budget', plan) : (x) => x)(putLimits(byId)(data)), 'budget')),
+    ({ byId, plan }) => change('Лимиты сохранены', withLimits((data) => (plan ? putSetting('budget', plan) : (x) => x)(putLimits(byId)(data)), today()), 'budget')),
   onSuggestIncome() {
     const draft = draftOf(route());
     const income = calc(draft.income);
@@ -1139,6 +1142,7 @@ const actions = {
     go('more');
     return { text: 'Код выключен.' };
   }),
+  onWholeMonth: () => run(() => planChange('Месяц считается целиком', (data) => putSetting('budget', { ...setting(data, 'budget'), start: null })(data))),
   onLockAfter(focusId) {
     lock.setAfter(document.getElementById(focusId).value);
   },

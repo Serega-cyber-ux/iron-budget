@@ -1,5 +1,5 @@
 // «Могу ли я это купить?», цена в днях работы.
-import { HRYVNIA, allowance, room } from './budget.js';
+import { HRYVNIA, allowance, partial, room } from './budget.js';
 import { need, positive } from './edit.js';
 import { isOn } from './features.js';
 import { forecast } from './forecast.js';
@@ -12,12 +12,13 @@ import { daysWord } from './pause.js';
 export const buyDraft = (data, today) => {
   const { days, income } = setting(data, 'work');
   const usual = income ?? incomeOf(data, today);
-  return { name: '', amount: '', work: { income: usual ? moneyInput(usual) : '', days: String(days) } };
+  return { name: '', amount: '', categoryId: '', chosen: false, work: { income: usual ? moneyInput(usual) : '', days: String(days) } };
 };
 
 // verdict: 'today' — хватает из сегодняшней суммы, 'yes' — норма не меняется, 'slow' — можно, но придётся ужаться,
-// 'over' — деньги есть, но это выше лимитов, 'busy' — деньги уже заняты, 'no' — денег не хватает
-export function canBuy(data, amount, today) {
+// 'over' — деньги есть, но это выше лимитов, 'busy' — деньги уже заняты, 'no' — денег не хватает.
+// categoryId — на что покупка: с лимитом категории сравниваем, только когда она известна
+export function canBuy(data, amount, today, categoryId = '') {
   const r = room(data, today);
   const has = r.money + r.saved + r.held;
   const base = { amount, left: r.money - amount, until: r.period.to, saved: r.saved, held: r.held };
@@ -28,6 +29,16 @@ export function canBuy(data, amount, today) {
   if (amount > has) return { ...base, verdict: 'no', has, ...short(amount - has) };
   if (amount > r.money) return { ...base, verdict: 'busy', ...short(amount - r.money) };
   const a = isOn(data, 'budget') ? allowance(data, today) : null;
+  const limit = a && r.list.find((x) => x.category.id === categoryId);
+  if (limit) {
+    const free = limit.left - r.plan.filter((x) => x.payment.categoryId === categoryId).reduce((sum, x) => sum + x.base, 0);
+    if (amount > free) return { ...base, verdict: 'over', over: amount - Math.max(0, free), name: limit.category.name };
+  }
+  // Лимиты есть, но покупка мимо них: важно, чтобы после неё хватило на то, что по лимитам
+  if (a && !limit && partial(data, today)) {
+    const rest = r.money - amount;
+    return rest < r.left ? { ...base, verdict: 'slow', forLimits: rest, planned: r.left, picked: Boolean(categoryId) } : { ...base, verdict: 'yes', picked: Boolean(categoryId) };
+  }
   if (!a) {
     const f = forecast(data, today);
     return f.left !== undefined && f.left - amount < 0 && f.left > 0

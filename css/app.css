@@ -165,7 +165,7 @@ h2 { margin: 0 0 8px; font-size: calc(17px * var(--size)); font-weight: min(var(
 .facts div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; }
 .facts div + div { border-top: 1px solid var(--line); }
 .facts dt { color: var(--muted); }
-.facts dd { margin: 0; text-align: right; }
+.facts dd { margin: 0; text-align: right; white-space: nowrap; }
 
 .button {
   width: 100%;

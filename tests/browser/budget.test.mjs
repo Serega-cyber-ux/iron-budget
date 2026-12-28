@@ -13,7 +13,7 @@ test('новый человек задаёт лимиты, тратит и ви�
   await page.getByLabel('Еда').fill('x');
   await click(page, 'Сохранить');
   await page.getByRole('alert').getByText('«Еда»: лимит').waitFor();
-  await page.getByLabel('Еда').fill('110');
+  await page.getByLabel('Еда').fill('310');
   await click(page, 'Сохранить');
   await page.locator('#message', { hasText: 'Лимиты сохранены' }).waitFor();
   await page.getByText('На счетах не осталось денег').waitFor();
@@ -28,7 +28,7 @@ test('новый человек задаёт лимиты, тратит и ви�
   }
   assert.match(await read(page.locator('#message')), /⚠ До лимита 10 ₴/);
   await tab(page, 'overview');
-  // 110 ₴ на 11 дней (21–31 декабря): норма 10, потрачено 100
+  // 310 ₴ на месяц, начали 21-го: за 11 дней — 110 ₴, норма 10, потрачено 100
   await page.getByRole('heading', { name: 'Сегодня сверх нормы' }).waitFor();
   assert.equal(await read(page.locator('#allowance')), '90 ₴');
   assert.match(await read(page.locator('#warnings')), /Еда.*Почти исчерпан, осталось 10 ₴/);

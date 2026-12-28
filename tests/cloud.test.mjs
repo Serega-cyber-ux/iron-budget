@@ -190,7 +190,7 @@ const setup = (d, accounts, limits = {}, off = []) => {
   draft.accounts.forEach((a, i) => Object.assign(a, { on: Boolean(accounts[i]) }, accounts[i] && { name: accounts[i][0], start: accounts[i][1] ?? '' }));
   Object.assign(draft.limits.values, limits);
   draft.off = off;
-  return d.store.change('Начальная настройка', buildStart(d.store.data, draft));
+  return d.store.change('Начальная настройка', buildStart(d.store.data, draft, '2026-12-21'));
 };
 const money = ({ store }) => store.data.accounts.map((a) => [a.name, accountBalances(store.data).get(a.id)]).sort((a, b) => b[1] - a[1]);
 const PHONE = [['Наличные', '500'], ['Карта monobank', '10000'], ['Накопления', '50000']];

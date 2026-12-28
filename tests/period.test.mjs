@@ -97,11 +97,11 @@ test('форма: пусто — ничего не записываем; про�
   assert.equal(buildPlan(data, planDraft(data), '2026-12-21'), null);
   assert.throws(() => buildPlan(data, { ...planDraft(data), total: 'сто' }, '2026-12-21'), /Всего на месяц/);
   const plan = buildPlan(data, { ...planDraft(data), total: '20 000', day: '5', carry: 'on' }, '2027-01-02');
-  assert.deepEqual(plan, { total: 2000000, day: 5, carry: '2026-12' });
+  assert.deepEqual(plan, { total: 2000000, day: 5, carry: '2026-12', start: null });
   const next = validateData(putSetting('budget', plan)(data));
   assert.deepEqual(fromBackup(toBackup(next, new Date())).settings, next.settings);
   assert.equal(buildPlan(next, { ...planDraft(next) }, '2027-03-10'), null, 'не меняли — не записываем');
-  for (const bad of [{ day: 0 }, { day: 32 }, { total: 1.5 }, { total: -1 }, { carry: '2026-13' }]) assert.throws(() => validateData(putSetting('budget', bad)(data)), undefined, JSON.stringify(bad));
+  for (const bad of [{ day: 0 }, { day: 32 }, { total: 1.5 }, { total: -1 }, { carry: '2026-13' }, { start: '2026-13-01' }]) assert.throws(() => validateData(putSetting('budget', bad)(data)), undefined, JSON.stringify(bad));
 });
 
 test('подсказка от дохода: минус то, что откладываем; категории — по обычным тратам, но не больше общего', () => {

@@ -32,7 +32,18 @@ export function room(data, today) {
   const money = balance(data) - saved - held;
   const available = total ? Math.min(left, money) : money;
   const days = daysLeft(today, period);
-  return { period, list, total, held, left, saved, money, available, days };
+  return { period, list, total, plan, held, left, saved, money, available, days };
+}
+
+// Лимиты есть только у части категорий: о чём сумма на день и сколько сегодня ушло мимо неё. null — учтено всё
+export function partial(data, today) {
+  const { list, total } = room(data, today);
+  if (!total || total.whole) return null;
+  const limited = new Set(list.map((x) => x.category.id));
+  if (data.categories.every((c) => c.type !== 'expense' || c.archived || limited.has(c.id))) return null;
+  const ops = within(data, { from: today, to: today }).filter((o) => !o.plan && !limited.has(o.categoryId));
+  const names = list.map((x) => x.category.name);
+  return { limited, names, outside: totals(ops).expense, words: names.join(', ').length <= 18 ? names.join(', ') : `по лимитам (${names.length})` };
 }
 
 // Сколько можно тратить в день до конца идущего месяца бюджета.

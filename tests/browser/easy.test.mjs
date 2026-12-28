@@ -31,7 +31,7 @@ test('новичок: польза, зарплата, первая трата о
   await click(page, 'Готово');
   await page.getByRole('alert').getByText(/какого числа/).waitFor();
   await page.locator('#payday').fill('5');
-  await page.locator('#limit-e1').fill('6200');
+  await page.locator('#start-total').fill('6200');
   await click(page, 'Готово');
   await message(page, 'Готово');
   await page.getByRole('heading', { name: 'Запишите первую трату' }).waitFor();

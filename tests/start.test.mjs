@@ -16,7 +16,7 @@ test('настройка: счета, функции и лимиты запис�
   assert.equal(nextStep(data, draft), false);
   draft.limits.values.e1 = '6000';
   assert.equal(nextStep(data, draft), true);
-  const next = validateData(buildStart(data, draft)(data));
+  const next = validateData(buildStart(data, draft, '2026-12-21')(data));
   assert.deepEqual(names(next), [['Наличные', 150050], ['Карта monobank', 0]]);
   assert.equal(next.categories[0].limit, 600000);
   assert.ok(!isOn(next, 'debts') && isOn(next, 'budget'));
@@ -27,7 +27,7 @@ test('без бюджета шаг с лимитами пропускается'
   const draft = { ...startDraft(data), step: 1, off: ['budget', 'payments'] };
   draft.limits.values.e1 = 'ерунда';
   assert.equal(nextStep(data, draft), true);
-  assert.ok(buildStart(data, draft)(data).categories.every((c) => c.limit === null));
+  assert.ok(buildStart(data, draft, '2026-12-21')(data).categories.every((c) => c.limit === null));
 });
 
 test('ошибки объяснены, шаг не меняется; счёт с записями не удаляется', () => {
@@ -39,5 +39,5 @@ test('ошибки объяснены, шаг не меняется; счёт с
     assert.equal(draft.step, 0);
   }
   const busy = { ...data, operations: [{ id: '1', type: 'expense', date: '2026-12-01', amount: 1, currency: 'UAH', base: 1, accountId: 'a3', toAccountId: null, categoryId: 'e1', note: '' }] };
-  validateData(buildStart(data, startDraft(data))(busy));
+  validateData(buildStart(data, startDraft(data), '2026-12-21')(busy));
 });

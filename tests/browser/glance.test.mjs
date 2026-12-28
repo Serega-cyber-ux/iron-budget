@@ -60,7 +60,7 @@ test('1-го числа: итог месяца вместо пустых сра�
   assert.equal(await page.locator('#versus').count(), 0);
   await page.locator('#early', { hasText: '4-го числа' }).waitFor();
   await click(page, 'Подробнее');
-  assert.equal(await page.locator('#month').textContent(), 'Декабрь 2026');
+  await page.locator('#month', { hasText: 'Декабрь 2026' }).waitFor(); // страница сменяется не сразу
   await tab(page, 'overview');
   await click(page, 'Закрыть итог');
   await message(page, 'Итог месяца закрыт');
