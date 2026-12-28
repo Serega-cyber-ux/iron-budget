@@ -108,6 +108,7 @@ test('без прошлого периода нет «было 0» и сравн
 
   // Прошлый месяц есть, но этой категории в нём не было
   data.operations.push({ ...data.operations[0], id: 'nov', categoryId: 'fun', date: '2026-11-10' });
+  data.operations.push({ ...data.operations[0], id: 'oct', categoryId: 'fun', date: '2026-10-10' }); // ноябрь записан целиком
   await tab(page, 'more');
   await load(page, data);
   await tab(page, 'overview');

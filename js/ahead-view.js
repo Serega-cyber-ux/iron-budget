@@ -4,9 +4,12 @@ import { card, fact, linkButton, text } from './ui.js';
 import { formatMoney } from './money.js';
 import { dayLabel, monthLabel, shortDay } from './dates.js';
 import { ahead } from './ahead.js';
-import { paymentLine } from './plans-view.js';
+import { findRegular } from './regular.js';
+import { offerList, paymentLine } from './plans-view.js';
 
-export function aheadPage(doc, { data, today }) {
+export function aheadPage(doc, { data, today }, actions) {
+  const income = offerList(doc, data, findRegular(data, today).filter((x) => x.payment.type === 'income'), actions, 'Учитывать этот доход?');
+  const offer = income && el(doc, 'section', { class: 'card', id: 'ahead-income' }, income);
   const a = ahead(data, today);
   const row = (name, value) => (value ? fact(doc, name, formatMoney(value, 'UAH', { plus: true })) : null);
   const list = (items) => (items.length ? el(doc, 'ul', { class: 'list' }, items) : null);
@@ -19,12 +22,13 @@ export function aheadPage(doc, { data, today }) {
     list(m.items.map((x) => paymentLine(doc, data, x.payment, x.date <= today ? `${shortDay(x.date)}, ждёт записи` : shortDay(x.date)))));
   // Пока ничего не запланировано, три карточки с нулями ни о чём не говорят
   if (!data.payments.some((p) => !p.archived) && !a.months.some((m) => m.future)) {
-    return [card(doc, 'Пока ничего не запланировано',
+    return [offer, card(doc, 'Пока ничего не запланировано',
       text(doc, `Например: «Страховка, ${formatMoney(400000)}, 15 марта». Приложение вычтет её из суммы на день, покажет, сколько останется, и спросит в нужный день, заплатили ли вы.`),
       linkButton(doc, 'Запланировать трату', '#payment/new-once'))];
   }
   return [
     linkButton(doc, 'Запланировать трату', '#payment/new-once'),
+    offer,
     a.months.map(month),
     a.later.length ? card(doc, 'Позже', list(a.later.map((p) => paymentLine(doc, data, p, dayLabel(p.next))))) : null,
     card(doc, 'Как посчитано',

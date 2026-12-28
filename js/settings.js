@@ -34,6 +34,7 @@ export const DEFAULTS = {
   nav: { order: [], hidden: [] },
   features: { off: [] }, // выключенные функции
   regular: { no: [] }, // повторяющиеся траты, которые просили не предлагать
+  small: { no: [] }, // что человек убрал из «мелочи»
   prices: { seen: [] }, // подорожания, о которых уже сказали
   work: { days: 21, income: null }, // рабочих дней в месяце и доход; пусто — считаем сами
   pause: { seen: null }, // перерывы, начавшиеся до этого дня включительно, уже обсудили
@@ -76,6 +77,7 @@ const RULES = {
   overview: (v) => isIds(v.order) && isIds(v.hidden),
   features: (v) => isIds(v.off),
   regular: (v) => isIds(v.no),
+  small: (v) => isIds(v.no),
   prices: (v) => isIds(v.seen),
   work: (v) => Number.isInteger(v.days) && v.days >= 1 && v.days <= 31 && (v.income === null || isSum(v.income)),
   pause: (v) => isDay(v.seen),

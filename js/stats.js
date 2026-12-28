@@ -96,7 +96,10 @@ export function comparison(data, month, today) {
   const early = partial && dayOf(today) < 4;
   const last = partial ? Math.min(dayOf(today), daysIn(previous)) : daysIn(previous);
   const upTo = (ops) => (partial ? ops.filter((o) => dayOf(o.date) <= dayOf(today)) : ops);
-  return { early, previous, last, full: last === daysIn(previous), now: upTo(inMonth(data, month)), before: upTo(inMonth(data, previous)) };
+  // Записи начались посреди прошлого месяца: «расход вырос на 425%» было бы неправдой
+  const first = data.operations.reduce((a, o) => (!a || o.date < a ? o.date : a), '');
+  const since = first > `${previous}-03` && monthOf(first) === previous ? first : null;
+  return { early, since, previous, last, full: last === daysIn(previous), now: upTo(inMonth(data, month)), before: upTo(inMonth(data, previous)) };
 }
 
 // Расход по дням месяца: [сумма за 1-е, за 2-е, …]
