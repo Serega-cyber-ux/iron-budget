@@ -1,6 +1,6 @@
 {
   "version": "1.35.0",
-  "id": "1.35.0-d5b4d649e9a2",
+  "id": "1.35.0-c268db4f5fde",
   "files": {
     "css/app.css": "24124d250bc32ebcb158a76c8a80f7faa811fbc79792ddcd0cb2ad798f35aca1",
     "icons/icon-180.png": "fa27aa55e5d2b80a84c89a478e35a0c4f17434d12e0fde1bd6215cdce1c995ee",
@@ -11,7 +11,7 @@
     "js/ahead-view.js": "149bc7635f8bf4ff660c72d82f3149944889605f05138365ea716e0f1c02d60d",
     "js/ahead.js": "601060ea86890e5ebe6c6e90e7bf329058afa7d4aa32788b934b14d4faa29f12",
     "js/app.js": "6bf88f964dd2d7e57e7bffe5d83a544ffafbbe5ebbd8622c395a7269c274dc39",
-    "js/ask.js": "1728cce5f7325db71f98371e6f528e0814cee6838a60c50b9040f31954424fd4",
+    "js/ask.js": "90b474b4574df92f64accec245250a76bc05fabbd723f800118706498265326f",
     "js/bank-view.js": "a2e4f6f17b75e2ed6ddb4e4b104bdd48f83c19a3f92f786aa2318e9f7f2e0fb8",
     "js/bank.js": "c5c7cf4c28e33b8d35bf84201f72d62aafb26b4aba9ba5add9f5f06243ac0960",
     "js/boot.js": "699a92b6cc88ad5fd22322d70d595b5561ce88d3d965fa0501354df315e5dbdd",

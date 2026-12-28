@@ -1,5 +1,5 @@
 // Вопрос в строке быстрого ввода: «сколько потратил на кофе» — ответ сразу, без отчётов и фильтров.
-import { MONTHS, addDays, monthOf, previousMonth, shortDay } from './dates.js';
+import { MONTHS, addDays, dayLabel, daysIn, monthOf, previousMonth, shortDay } from './dates.js';
 import { allowance } from './budget.js';
 import { formatMoney } from './money.js';
 import { isOn } from './features.js';
@@ -16,6 +16,7 @@ const DEBT = /^(должен|должна|должны|винен|винна|в�
 const STOP = /^(а|ну|я|ми|мы|мне|мені|у|меня|мене|на|за|в|во|с|со|из|з|по|и|та|і|всего|вообще|уже|вже|денег|грошей|гривен|гривень|мой|моя|был|было|рублей|это|этот|этом|эту|этой|цей|цьому|цього|год|году|года|рік|році|року|месяц|месяце|месяца|місяць|місяці|місяця|время|час|весь|всё|все)$/;
 const NAMED = [/^(январ|січ)/, /^(феврал|лют)/, /^(март|марта|берез)/, /^(апрел|квіт)/, /^(май|мая|мае|трав)/, /^(июн|черв)/, /^(июл|лип)/, /^(август|серп)/, /^(сентябр|верес)/, /^(октябр|жовт)/, /^(ноябр|листопад)/, /^(декабр|груд)/];
 const LAST = /^(прошл|минул)/;
+const MEAN = /^(средн|середн)/;
 
 const nameOf = (month, today) => `${MONTHS[month.slice(5) - 1]}${month.slice(0, 4) === today.slice(0, 4) ? '' : ` ${month.slice(0, 4)}`}`;
 const inMonth = (month, today) => [nameOf(month, today), (d) => monthOf(d) === month];
@@ -27,6 +28,20 @@ function periods(words, today) {
   const has = (rule) => words.some((w) => rule.test(w.low));
   if (cut(/^(сегодня|сьогодні)$/)) return [['Сегодня', (d) => d === today]];
   if (cut(/^(вчера|вчора)$/)) return [['Вчера', (d) => d === addDays(today, -1)]];
+  // «за последние 3 месяца», «за 30 дней»
+  cut(/^(последн|останн)/);
+  const many = words.findIndex((w, i) => /^\d{1,3}$/.test(w.low) && /^(месяц|місяц|дн|день|недел|тижн)/.test(words[i + 1]?.low ?? ''));
+  if (many >= 0) {
+    const [count, unit] = words.splice(many, 2);
+    const n = Number(count.low);
+    let start = addDays(today, 1 - n * (/^(недел|тижн)/.test(unit.low) ? 7 : 1));
+    if (/^(месяц|місяц)/.test(unit.low)) {
+      let month = monthOf(today);
+      for (let i = 0; i < n; i += 1) month = previousMonth(month);
+      start = addDays(`${month}-${String(Math.min(Number(today.slice(8)), daysIn(month))).padStart(2, '0')}`, 1);
+    }
+    return [[`С ${start.slice(0, 4) === today.slice(0, 4) ? shortDay(start) : dayLabel(start)}`, (d) => d >= start]];
+  }
   const last = cut(LAST);
   if (cut(/^(недел|тижд|тижн)/)) {
     const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7) - (last ? 7 : 0));
@@ -72,19 +87,36 @@ export function parseAsk(data, text, today) {
   if (!has(EARNED) && !has(SPENT)) return has(LEFT) ? { kind, title: 'Остаток', facts: [['Сейчас', formatMoney(balance({ ...data, operations: data.operations.filter((o) => o.date <= today) }))]], note: '' } : null;
 
   const about = words.filter((w) => !SPENT.test(w.low) && !EARNED.test(w.low));
-  const when = periods(about, today);
+  const mean = about.findIndex((w) => MEAN.test(w.low));
+  if (mean >= 0) about.splice(mean, 1);
+  const when = mean >= 0 ? [] : periods(about, today);
   const what = about.filter((w) => !STOP.test(w.low));
   const lows = what.flatMap((w) => wordsOf(w.low));
-  const category = lows.length ? data.categories.find((c) => c.type === type && lows.every((x) => wordsOf(c.name).some((w) => same(w, x)))) : null;
-  const fits = (o) => !lows.length || (category ? categoryOf(o) === category.id : lows.every((x) => wordsOf(o.note).some((w) => same(w, x))));
+  const list = data.categories.filter((c) => c.type === type);
+  const whole = lows.length ? list.find((c) => lows.every((x) => wordsOf(c.name).some((w) => same(w, x)))) : null;
+  // «на еду и транспорт» — несколько категорий сразу
+  const each = lows.map((x) => list.find((c) => wordsOf(c.name).some((w) => same(w, x))));
+  const chosen = whole ? [whole] : lows.length && each.every(Boolean) ? [...new Set(each)] : [];
+  const category = chosen.length > 0;
+  const fits = (o) => !lows.length || (category ? chosen.some((c) => c.id === categoryOf(o)) : lows.every((x) => wordsOf(o.note).some((w) => same(w, x))));
   const ops = data.operations.filter((o) => isKind(o, type) && o.date <= today && fits(o));
   const named = what.map((w) => w.raw).join(' ');
+  const sum = (some) => some.reduce((s, o) => s + worth(o), 0);
+  const title = [type === 'income' ? 'Доход' : 'Расход', chosen.map((c) => c.name).join(', ') || named].filter(Boolean).join(': ');
+  if (mean >= 0) {
+    // Только целые месяцы: первый мог начаться с середины, нынешний ещё идёт. Не больше года
+    const first = data.operations.map((o) => o.date).sort()[0];
+    const full = [];
+    for (let m = previousMonth(monthOf(today)); first && full.length < 12 && (m > monthOf(first) || `${m}-01` === first); m = previousMonth(m)) full.push(m);
+    return full.length ? { kind, title, facts: [['В среднем за месяц', formatMoney(Math.round(sum(ops.filter((o) => full.includes(monthOf(o.date)))) / full.length))]], note: `Целых месяцев с записями: ${full.length}.` }
+      : { kind, title, facts: [], note: 'Среднее появится, когда закончится первый целый месяц с записями.' };
+  }
   const within = ops.filter((o) => when.some(([, inside]) => inside(o.date)));
   return {
     kind,
-    title: [type === 'income' ? 'Доход' : 'Расход', category?.name ?? named].filter(Boolean).join(': '),
-    facts: when.map(([label, inside]) => [label, formatMoney(ops.filter((o) => inside(o.date)).reduce((s, o) => s + worth(o), 0))]),
+    title,
+    facts: when.map(([label, inside]) => [label, formatMoney(sum(ops.filter((o) => inside(o.date))))]),
     note: !within.length ? (named && !category ? `Записей со словом «${named}» нет.` : 'Записей нет.') : `Записей: ${within.length}.${lows.length && !category ? ' Искал по комментариям.' : ''}`,
-    ...(within.length ? { filter: { type, period: 'all', ...(category ? { categoryId: category.id } : { text: named }) } } : {}),
+    ...(within.length && chosen.length < 2 ? { filter: { type, period: 'all', ...(category ? { categoryId: chosen[0].id } : { text: named }) } } : {}),
   };
 }
