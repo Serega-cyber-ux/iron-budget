@@ -127,7 +127,7 @@ export function quickBar(doc, { data, quick = { text: '', error: '' } }, actions
   if (!isOn(data, 'quick')) return null;
   const line = field(doc, quick, 'text', 'Быстрый ввод', { id: 'quick', enterkeyhint: 'go', maxlength: '200', placeholder: 'Например, такси 240 вчера' });
   return el(doc, 'form', { class: 'card quick', novalidate: '', submit: (e) => { e.preventDefault(); actions.onQuick(); } },
-    el(doc, 'div', {}, line, el(doc, 'button', { class: 'button', type: 'submit', 'aria-label': 'Разобрать строку' }, icon(doc, 'M9 6l6 6-6 6'))),
+    el(doc, 'div', {}, line, el(doc, 'a', { class: 'quick-help', id: 'quick-help', href: '#phrases' }, 'Что умеет?'), el(doc, 'button', { class: 'button', type: 'submit', 'aria-label': 'Разобрать строку' }, icon(doc, 'M9 6l6 6-6 6'))),
     quick.error ? el(doc, 'p', { class: 'error', role: 'alert' }, quick.error) : null,
     quick.offer ? offerBox(doc, data, quick.offer, actions) : null,
     quick.ask ? el(doc, 'div', { id: 'pay-with', role: 'group', 'aria-label': 'Чем платите чаще?' },

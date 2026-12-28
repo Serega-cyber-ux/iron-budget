@@ -38,6 +38,7 @@ import { investLine, investPage } from './invest-view.js';
 import { investedIn } from './invest.js';
 import { savedMarks } from './saving.js';
 import { cushionPage, markPage, putPage, restFacts, saveCard, savePage, wishPage } from './saving-view.js';
+import { personPage, phrasesPage } from './person-view.js';
 import { debtForm, dueCard, goalForm, goalsCard, paymentForm, plans } from './plans-view.js';
 import { leftNow } from './check.js';
 import { categoryChoices } from './edit.js';
@@ -155,7 +156,7 @@ function monthBlocks(doc, state, actions, month, top) {
   const ops = inMonth(data, month);
   const now = totals(ops);
   const versus = comparison(data, month, today);
-  const past = versus.early ? [] : versus.before;
+  const past = versus.early || versus.since ? [] : versus.before;
   const [thisTime, lastTime] = [totals(versus.now), totals(past)];
   const facts = monthFacts(data, month, today);
   const days = spentByDay(data, month);
@@ -182,7 +183,7 @@ function monthBlocks(doc, state, actions, month, top) {
       el(doc, 'div', { class: 'tiles' },
         el(doc, 'section', { class: 'card' }, uiTile(doc, 'down'), el(doc, 'h2', {}, 'Доход'), tileSum(doc, 'income', now.income), change(doc, thisTime.income, lastTime.income, 'income-change')),
         el(doc, 'section', { class: 'card' }, uiTile(doc, 'up'), el(doc, 'h2', {}, 'Расход'), tileSum(doc, 'expense', now.expense), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
-      lastTime.income || lastTime.expense ? el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`) : versus.early && versus.before.length ? el(doc, 'p', { class: 'hint', id: 'early' }, 'Сравнение с прошлым месяцем появится 4-го числа.') : null,
+      lastTime.income || lastTime.expense ? el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`) : versus.since ? el(doc, 'p', { class: 'hint', id: 'since' }, `Записи начались ${shortDay(versus.since)}, поэтому сравнивать с прошлым месяцем пока не с чем.`) : versus.early && versus.before.length ? el(doc, 'p', { class: 'hint', id: 'early' }, 'Сравнение с прошлым месяцем появится 4-го числа.') : null,
       restFacts(doc, data, month),
     ],
     chart: () => (now.expense ? card(doc, 'Расходы по дням', dayChart(doc, days, month,
@@ -498,12 +499,16 @@ function riseCard(doc, { data, today }, actions) {
 function smallCard(doc, { data, today }, actions) {
   const s = smalls(data, today);
   if (!s) return null;
-  const top = s.rows[0].year;
+  const top = s.rows[0]?.year;
   return card(doc, 'На что уходит мелочь',
     text(doc, `Траты до 300 ₴, которые часто повторяются. Суммы ${s.since ? `с ${dayLabel(s.since)}` : 'за последние 12 месяцев'}.`),
     el(doc, 'ul', { class: 'list', id: 'small' }, s.rows.map((r) => el(doc, 'li', {}, el(doc, 'a', { class: 'row', href: '#operations', click: () => actions.onFilter({ type: 'expense', period: 'all', ...r.filter }) },
       beside(doc, tile(doc, r.category), scale(doc, r.name, formatMoney(r.year), r.year / top, `${timesWord(r.times)} · за 30 дней ${formatMoney(r.month)}`)))))),
-    s.rows.length > 1 ? el(doc, 'dl', { class: 'facts' }, fact(doc, 'Вместе', formatMoney(s.year), 'small-total')) : null);
+    s.rows.length > 1 ? el(doc, 'dl', { class: 'facts' }, fact(doc, 'Вместе', formatMoney(s.year), 'small-total')) : null,
+    s.rows.length ? el(doc, 'details', { class: 'filters', id: 'not-small' }, el(doc, 'summary', {}, 'Это не мелочь?'),
+      text(doc, 'Нажмите, что убрать из этого списка. Сами записи останутся.'),
+      el(doc, 'div', { class: 'examples' }, s.rows.map((r) => button(doc, r.name, () => actions.onNotSmall(r), 'plain')))) : null,
+    s.hidden ? button(doc, `Вернуть убранные: ${s.hidden}`, () => actions.onSmallBack(), 'plain') : null);
 }
 const timesWord = (n) => `${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'раза' : 'раз'}`;
 
@@ -639,6 +644,7 @@ function more(doc, state, actions) {
       ['order-overview', 'Главный экран', 'layout'],
       ['order-nav', 'Панель разделов', 'panel'],
       ['features', 'Функции приложения', 'features', setting(data, 'features').off.length ? `выключено: ${setting(data, 'features').off.length}` : null],
+      isOn(data, 'quick') && ['phrases', 'Что умеет строка', 'ask'],
       lockShown && ['lock', 'Код на экран', 'lock', state.lock.on ? 'включён' : 'выключен'],
       state.cloud?.on && syncRow,
       state.push.on && pushRow,
@@ -669,6 +675,8 @@ const VIEWS = {
   payment: paymentForm,
   ahead: aheadPage,
   debt: debtForm,
+  person: personPage,
+  phrases: phrasesPage,
   add: (doc, state, actions, page) => {
     const [line, ...rest] = operationForm(doc, state, actions, page);
     return [line, templatesCard(doc, state, actions), ...rest];

@@ -25,6 +25,7 @@ import { parseDebt } from './lend.js';
 import { nameOfCurrency, parseExchange } from './exchange.js';
 import { parseAsk } from './ask.js';
 import { parseOffer } from './offer.js';
+import { peopleOf, personDraft, settle } from './person.js';
 import { sawRise } from './price.js';
 import { buildTemplate, draftLike, templateDraft, templatesOf, useTemplate } from './templates.js';
 import { arrangeItems } from './personal-view.js';
@@ -51,7 +52,7 @@ import { categoryOf, isInvest, balance, months, noFilter } from './stats.js';
 import { closeMonth } from './month-end.js';
 import { savedMarks } from './saving.js';
 import {
-  addToGoal, buildDebt, buildGoal, buildLoan, buildPayment, buildRepay, removeDebt, debtDraft, goalDraft, repayOperation, paymentDraft, recordPayment, skipPayment,
+  addToGoal, closeEarly, buildDebt, buildGoal, buildLoan, buildPayment, buildRepay, removeDebt, debtDraft, goalDraft, repayOperation, paymentDraft, recordPayment, skipPayment,
 } from './plans.js';
 import { buildCheck, checkDraft } from './check.js';
 import { budgetLimits, buildPlan, incomeOf, limitTotal, periodOf, planDraft, suggestFromIncome, withLimits } from './period.js';
@@ -159,6 +160,7 @@ const DRAFTS = {
   limits: () => ({ ...limitsDraft(store.data), ...planDraft(store.data), income: usualIncome() }),
   goal: (id) => goalDraft(find('goals', id)),
   payment: (id) => paymentDraft(shown(), find('payments', id), today(), id === 'new-once' ? 'once' : undefined),
+  person: (key) => personDraft(store.data, peopleOf(store.data).find((p) => p.key === key), today()),
   debt: (id) => debtDraft(find('debts', id), today(), shown()),
   account: (id) => ({ ...accountDraft(store.data.accounts.find((a) => a.id === id)), ...(id === 'new-invest' ? { kind: 'invest' } : {}) }),
   check: () => checkDraft(shown()),
@@ -542,6 +544,7 @@ function openAdd(draft) {
 }
 
 // Долг из строки «дал в долг Саше 500»: форма долга или возврата, уже заполненная
+let nextFocus = ''; // куда поставить курсор на следующей странице
 let nextDraft = null;
 function openDebt({ debt, draft }) {
   const key = `debt/${debt?.id ?? 'new'}`;
@@ -853,6 +856,12 @@ const actions = {
   },
   onHomeSeen: () => close(HOME_KEY),
   onBankOffer: () => close(BANK_KEY),
+  // Пример со страницы «Что умеет строка»: ставим в строку, записывает человек
+  onPhrase(line) {
+    view.quick = { text: line, error: '' };
+    location.hash = setting(store.data, 'overview').hidden.includes('quick') ? 'add' : 'overview';
+    nextFocus = 'quick';
+  },
   onExample(line) {
     view.quick = { text: line, error: '' };
     render();
@@ -999,6 +1008,19 @@ const actions = {
   onRepay: () => save(
     (draft, id) => buildRepay(store.data, draft, find('debts', id), newId(), newId()),
     ({ sum, debt, edit }) => change(`Возврат: ${debt.name}, ${formatMoney(sum, debt.currency)}`, edit, 'goals'), 'repay'),
+  onSettle: () => save(
+    (draft, key) => {
+      const person = peopleOf(store.data).find((p) => p.key === key);
+      if (!person) throw new FormError('Эти долги уже закрыты.');
+      return settle(store.data, person, draft, newId);
+    },
+    ({ label, edit }) => change(label, edit, 'goals')),
+  onCloseEarly: (p) => run(() => {
+    const { operation, edit } = closeEarly(p, today(), newId(), store.data);
+    return change(`«${p.name}» закрыто: ${describe(operation)}`, edit, 'goals', () => limitNews(operation));
+  }),
+  onNotSmall: (r) => run(() => planChange(`«${r.name}» убрано из мелочи`, (data) => putSetting('small', { no: [...setting(data, 'small').no, r.key] })(data))),
+  onSmallBack: () => run(() => planChange('Список мелочи снова полный', putSetting('small', { no: [] }))),
   onAskRepay(id) {
     draftOf(route()).repay.removing = id;
     render();
@@ -1545,6 +1567,12 @@ window.addEventListener('hashchange', async () => {
   if (route().page.id === 'overview') view.month = view.chosen ?? monthOf(today());
   render();
   toTop();
+  if (nextFocus) {
+    const input = document.getElementById(nextFocus);
+    nextFocus = '';
+    input?.focus();
+    input?.scrollIntoView({ block: 'center' });
+  }
 });
 
 // Не перерисовываем под руками: ввод и клавиатура сбились бы

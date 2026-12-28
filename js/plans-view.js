@@ -4,6 +4,7 @@ import { PLANS, link } from './sections.js';
 import { arrange, setting } from './settings.js';
 import { investCard } from './invest-view.js';
 import { cushionCard, quietCard, restCard, saveCard, steelCard, wishCard } from './saving-view.js';
+import { peopleOf } from './person.js';
 import { findRegular, perMonth } from './regular.js';
 import { beside, button, card, fact, linkButton, scale, text, tile, uiTile } from './ui.js';
 import { chips, currencyChips, dateField, field, form, missing, pairs, select, withTiles } from './forms.js';
@@ -14,7 +15,7 @@ import { dayLabel, shortDay } from './dates.js';
 import { savePlan } from './saving.js';
 import { isOn } from './features.js';
 import { ahead } from './ahead.js';
-import { CHOOSE, askAccount, askBack, debtLeft, debtOperations, isLent, repayOperation, debtTotals, duePayments, goalCurrency, goalState, soonPayments } from './plans.js';
+import { CHOOSE, askAccount, askBack, debtLeft, partsLeft, debtOperations, isLent, repayOperation, debtTotals, duePayments, goalCurrency, goalState, soonPayments } from './plans.js';
 
 const signed = (p) => formatMoney(p.type === 'expense' ? -p.amount : p.amount, currencyOf(p), { plus: true });
 
@@ -114,11 +115,29 @@ function paymentFacts(doc, data, today) {
   return rows.length ? el(doc, 'dl', { class: 'facts' }, rows) : null;
 }
 
+// Похоже на регулярные: предлагаем, записывает человек
+export function offerList(doc, data, offers, actions, title = 'Похоже на регулярные') {
+  return offers.length ? el(doc, 'div', { id: 'offers' }, el(doc, 'h2', {}, title),
+    el(doc, 'ul', { class: 'list' }, offers.flatMap((x) => [
+      el(doc, 'li', {}, el(doc, 'div', { class: 'op' }, sign(doc, data, x.payment),
+        el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, x.payment.name), el(doc, 'small', {}, `подряд месяцев: ${x.times}, дальше ${dayLabel(x.payment.next)}`)),
+        el(doc, 'div', { class: 'amount' }, el(doc, 'b', { class: x.payment.type }, signed(x.payment))))),
+      el(doc, 'li', { class: 'pair' },
+        button(doc, 'Добавить', () => actions.onAddRegular(x)),
+        button(doc, 'Не предлагать', () => actions.onNotRegular(x), 'plain')),
+    ]))) : null;
+}
+
+export const debtRow = (doc, d, today) => line(doc, link('debt', d.id), uiTile(doc, d.direction === 'owe' ? 'up' : 'down'), d.name, debtNote(d, today), formatMoney(debtLeft(d) || d.amount, currencyOf(d)));
+const personRow = (doc, p, today) => (p.debts.length > 1
+  ? line(doc, link('person', p.key), uiTile(doc, p.net < 0 ? 'up' : p.net ? 'down' : 'debt'), p.name, `${p.net > 0 ? 'вам должны' : p.net ? 'вы должны' : 'в расчёте'} · долгов: ${p.debts.length}`, formatMoney(Math.abs(p.net), p.currency))
+  : debtRow(doc, p.debts[0], today));
+
 export function plans(doc, state, actions) {
   const { data, today } = state;
   const list = (items) => (items.length ? el(doc, 'ul', { class: 'list' }, items) : null);
   const offers = isOn(data, 'payments') ? findRegular(data, today) : [];
-  const debtRow = (d) => line(doc, link('debt', d.id), uiTile(doc, d.direction === 'owe' ? 'up' : 'down'), d.name, debtNote(d, today), formatMoney(debtLeft(d) || d.amount, currencyOf(d)));
+  const people = peopleOf(data);
   const closed = data.debts.filter((d) => !debtLeft(d));
   const cards = {
     save: () => saveCard(doc, state, actions),
@@ -135,26 +154,18 @@ export function plans(doc, state, actions) {
     payments: () => card(doc, 'Будущие платежи',
       data.payments.length ? null : text(doc, 'Страховка, поездка, подписки. Приложение учтёт их в сумме на день и посчитает, сколько останется.'),
       list([...data.payments].sort((a, b) => a.archived - b.archived || (a.next < b.next ? -1 : 1))
-        .map((p) => paymentLine(doc, data, p, p.archived ? 'приостановлен' : `${PERIODS[p.every]} · ${dayLabel(p.next)}${p.times ? ` · осталось ${p.times}` : ''}`))),
+        .map((p) => paymentLine(doc, data, p, p.archived ? 'приостановлен' : `${PERIODS[p.every]} · ${dayLabel(p.next)}${p.times ? ` · осталось ${p.times}, это ${formatMoney(partsLeft(p).sum, currencyOf(p))}` : ''}`))),
       paymentFacts(doc, data, today),
       data.payments.some((p) => !p.archived) ? linkButton(doc, 'Сколько останется', '#ahead') : null,
       linkButton(doc, 'Запланировать трату', link('payment', 'new-once'), 'plain'),
       linkButton(doc, 'Добавить регулярный платёж', link('payment', 'new'), 'plain'),
-      offers.length ? el(doc, 'div', { id: 'offers' }, el(doc, 'h2', {}, 'Похоже на регулярные'),
-        el(doc, 'ul', { class: 'list' }, offers.flatMap((x) => [
-          el(doc, 'li', {}, el(doc, 'div', { class: 'op' }, sign(doc, data, x.payment),
-            el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, x.payment.name), el(doc, 'small', {}, `подряд месяцев: ${x.times}, дальше ${dayLabel(x.payment.next)}`)),
-            el(doc, 'div', { class: 'amount' }, el(doc, 'b', { class: 'expense' }, signed(x.payment))))),
-          el(doc, 'li', { class: 'pair' },
-            button(doc, 'Добавить', () => actions.onAddRegular(x)),
-            button(doc, 'Не предлагать', () => actions.onNotRegular(x), 'plain')),
-        ]))) : null),
+      offerList(doc, data, offers, actions)),
     debts: () => card(doc, 'Долги',
       data.debts.length
         ? text(doc, `Я должен ${debtSum(data, 'owe')} · мне должны ${debtSum(data, 'owed')}`)
         : text(doc, 'Кто кому должен и сколько осталось вернуть.'),
-      list(data.debts.filter((d) => debtLeft(d)).map(debtRow)),
-      closed.length ? el(doc, 'details', { class: 'filters', id: 'closed-debts' }, el(doc, 'summary', {}, `Закрытые: ${closed.length}`), list(closed.map(debtRow))) : null,
+      list(people.map((p) => personRow(doc, p, today))),
+      closed.length ? el(doc, 'details', { class: 'filters', id: 'closed-debts' }, el(doc, 'summary', {}, `Закрытые: ${closed.length}`), list(closed.map((d) => debtRow(doc, d, today)))) : null,
       linkButton(doc, 'Добавить долг', link('debt', 'new'), 'plain')),
   };
   return [
@@ -210,6 +221,11 @@ export function paymentForm(doc, state, actions, page) {
       select(doc, draft, 'every', 'Как часто', Object.entries(PERIODS), () => actions.onDraftChange('every')),
       dateField(doc, draft, 'next', once ? 'Когда' : 'Следующий срок', state.today),
       once ? null : field(doc, draft, 'times', 'Сколько раз ещё (пусто — без конца)', { inputmode: 'numeric' })),
+    payment && partsLeft(payment) && payment.type === 'expense' ? card(doc, 'Осталось заплатить',
+      el(doc, 'p', { class: 'sum' }, formatMoney(partsLeft(payment).sum, currencyOf(payment))),
+      text(doc, `Платежей: ${payment.times}, последний — ${dayLabel(partsLeft(payment).last)}.`),
+      button(doc, 'Закрыть досрочно', () => actions.onCloseEarly(payment), 'plain'),
+      text(doc, 'Весь остаток запишется в расходы сегодня, платёж исчезнет из «Планов».')) : null,
     payment ? card(doc, null,
       once && !payment.archived ? null : button(doc, payment.archived ? 'Включить снова' : 'Приостановить', () => actions.onPause(payment), 'plain'),
       button(doc, 'Удалить', () => actions.onRemovePlan('payments', payment), 'plain'),

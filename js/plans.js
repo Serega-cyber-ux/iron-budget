@@ -150,6 +150,20 @@ export const skipPayment = (p) => (p.every === 'once' ? remove('payments', p.id)
 // Записали — одним платежом меньше. Последний платёж рассрочки больше не нужен
 const paid = (p) => (p.times === 1 ? remove('payments', p.id) : skipPayment(p.times ? { ...p, times: p.times - 1 } : p));
 
+// Сколько ещё платить по рассрочке и когда последний раз; у бесконечного платежа — null
+export function partsLeft(p) {
+  if (!p.times || p.every === 'once') return null;
+  let last = p.next;
+  for (let i = 1; i < p.times; i += 1) last = nextDate(last, p.every, p.day);
+  return { sum: p.amount * p.times, last };
+}
+
+// Закрыть раньше срока: весь остаток — одной записью сегодня
+export function closeEarly(p, today, id, data) {
+  const { operation } = recordPayment({ ...p, amount: partsLeft(p).sum, next: today }, today, id, data);
+  return { operation, edit: (current) => remove('payments', p.id)(put('operations', operation)(current)) };
+}
+
 // Операция — на день срока, а если платят заранее — на сегодня
 export function recordPayment(p, today, id, data) {
   const currency = currencyOf(p);

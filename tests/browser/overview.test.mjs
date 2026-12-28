@@ -9,6 +9,7 @@ test('обзор: сравнение, график, переход к опера
   const { page, errors } = await open(t, { viewport: { width: 375, height: 812 }, hasTouch: true });
   const data = sample();
   data.operations.push({ ...data.operations[1], id: 'nov', date: '2026-11-10', amount: 50000, base: 50000 });
+  data.operations.push({ ...data.operations[1], id: 'oct', date: '2026-10-10' }); // ноябрь записан целиком: сравнивать честно
   await load(page, data);
   await tab(page, 'overview');
   // 1–21 декабря: 373,45; 1–21 ноября: 500
