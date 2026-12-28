@@ -34,6 +34,7 @@ export const DEFAULTS = {
   nav: { order: [], hidden: [] },
   features: { off: [] }, // выключенные функции
   regular: { no: [] }, // повторяющиеся траты, которые просили не предлагать
+  work: { days: 21, income: null }, // рабочих дней в месяце и доход; пусто — считаем сами
   pause: { seen: null }, // перерывы, начавшиеся до этого дня включительно, уже обсудили
   budget: { total: null, day: 1, carry: null }, // общий лимит; с какого числа месяц; с какого месяца переносим остаток
   main: { accountId: null }, // чем платят чаще; пусто — как в последней записи
@@ -74,6 +75,7 @@ const RULES = {
   overview: (v) => isIds(v.order) && isIds(v.hidden),
   features: (v) => isIds(v.off),
   regular: (v) => isIds(v.no),
+  work: (v) => Number.isInteger(v.days) && v.days >= 1 && v.days <= 31 && (v.income === null || isSum(v.income)),
   pause: (v) => isDay(v.seen),
   budget: (v) => (v.total === null || isSum(v.total)) && Number.isInteger(v.day) && v.day >= 1 && v.day <= 31 && (v.carry === null || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.carry)),
   main: (v) => isId(v.accountId),

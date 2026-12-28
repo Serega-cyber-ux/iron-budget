@@ -25,8 +25,8 @@ export const bankCard = (doc, { bankOffer }, actions) => (bankOffer ? el(doc, 's
   el(doc, 'div', { class: 'pair' }, linkButton(doc, 'Посмотреть', '#bank'), button(doc, 'Не нужно', actions.onBankOffer, 'plain'))) : null);
 
 const EXAMPLES = ['кофе 85', 'такси 140', 'продукты 320'];
-export const firstCard = (doc, quick, actions) => el(doc, 'section', { class: 'card', id: 'first' }, el(doc, 'h2', {}, 'Запишите первую трату'),
+export const firstCard = (doc, quick, actions, demo = false) => el(doc, 'section', { class: 'card', id: 'first' }, el(doc, 'h2', {}, 'Запишите первую трату'),
   text(doc, quick ? 'Напишите в строке выше, на что и сколько. Или нажмите пример и поправьте сумму.' : 'Хватит суммы и категории.'),
   quick ? el(doc, 'div', { class: 'examples' }, EXAMPLES.map((x) => button(doc, x, () => actions.onExample(x), 'plain'))) : null,
   linkButton(doc, quick ? 'Открыть форму' : 'Добавить операцию', '#add', quick ? 'plain' : ''),
-  el(doc, 'div', { class: 'small-links' }, linkButton(doc, 'Загрузить из файла', '#more', 'quiet')));
+  el(doc, 'div', { class: 'small-links' }, linkButton(doc, 'Загрузить из файла', '#more', 'quiet'), demo ? null : button(doc, 'Посмотреть пример', actions.onDemo, 'quiet')));

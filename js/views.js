@@ -39,7 +39,8 @@ import { cushionPage, markPage, putPage, restFacts, saveCard, savePage, wishPage
 import { debtForm, dueCard, goalForm, goalsCard, paymentForm, plans } from './plans-view.js';
 import { leftNow } from './check.js';
 import { categoryChoices } from './edit.js';
-import { accountForm, accountList, checkForm, categoryForm, categoryList, limitsForm, operationForm, quickBar, select, TYPES } from './forms.js';
+import { buyPage } from './buy-view.js';
+import { accountForm, accountList, checkForm, categoryForm, categoryList, limitsForm, operationForm, quickBar, quickTools, select, TYPES } from './forms.js';
 
 function monthSwitch(doc, { data, month, today }, { onMonth }, label = monthLabel(month)) {
   const all = [...new Set([...months(data, today), month])].sort();
@@ -138,7 +139,8 @@ function firstDay(doc, state, actions) {
       empty ? linkButton(doc, 'Указать, сколько денег сейчас', '#accounts', 'plain') : null),
     isOn(data, 'budget') ? daily(doc, data, today) : null,
     quick,
-    firstCard(doc, Boolean(quick), actions),
+    quick && quickTools(doc, state, actions),
+    firstCard(doc, Boolean(quick), actions, state.demo),
     homeCard(doc, state, actions),
     templatesCard(doc, state, actions),
     dueCard(doc, state, actions),
@@ -233,7 +235,7 @@ function overview(doc, state, actions) {
   const blocks = {
     ...monthBlocks(doc, state, actions, month, 3),
     balance: () => el(doc, 'section', { class: `card ${main ? '' : 'hero'}`.trim() }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, bigMoney(doc, balance(data))), balanceNow(doc, data, today), accounts(doc, data, 0, SEEN), cashBelow(doc, data, today), moneyMore(doc, data, accounts(doc, data, SEEN))),
-    quick: () => quickBar(doc, state, actions),
+    quick: () => (isOn(data, 'quick') ? [quickBar(doc, state, actions), quickTools(doc, state, actions)] : null),
     templates: () => templatesCard(doc, state, actions),
     due: () => dueCard(doc, state, actions),
     last: () => lastCard(doc, state, actions),
@@ -656,6 +658,7 @@ const VIEWS = {
   put: putPage,
   mark: markPage,
   wish: wishPage,
+  buy: buyPage,
   rates: ratesForm,
   look: lookPage,
   lock: lockPage,

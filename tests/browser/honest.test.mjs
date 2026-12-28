@@ -22,13 +22,13 @@ test('брошенная запись: видно, что это чернови�
   const { page, errors } = await open(t, PHONE);
   await load(page, data());
   await tab(page, 'overview');
-  await type(page, 'шаурма сто');
+  await type(page, 'шаурма много');
   await page.locator('#note').waitFor();
   assert.equal(await page.locator('#resumed').count(), 0, 'только что начатую черновиком не зовём');
   await tab(page, 'operations');
   await tab(page, 'add');
   await page.locator('#resumed').waitFor();
-  assert.equal(await page.locator('#note').inputValue(), 'шаурма сто', 'введённое не потерялось');
+  assert.equal(await page.locator('#note').inputValue(), 'шаурма много', 'введённое не потерялось');
   await click(page, 'Начать заново');
   await page.locator('#resumed').waitFor({ state: 'detached' });
   assert.deepEqual([await page.locator('#note').inputValue(), await page.locator('#amount').inputValue(), await page.locator('#quick').inputValue()], ['', '', '']);

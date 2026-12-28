@@ -7,16 +7,21 @@ const count = (n) => (n ? `Сохранено записей: ${n}` : '');
 export const FEATURES = [
   { id: 'budget', title: 'Бюджет', sign: 'accounts', about: 'Лимиты по категориям и сколько можно потратить сегодня.', kept: (data) => count(data.categories.filter((c) => c.limit).length) },
   { id: 'quick', title: 'Быстрый ввод', sign: 'quick', about: 'Строка «такси 240 вчера»: приложение само заполнит форму.' },
+  { id: 'voice', title: 'Ввод голосом', sign: 'voice', about: 'Подсказка у строки быстрого ввода: надиктуйте трату через микрофон на клавиатуре.' },
+  { id: 'receipt', title: 'Чек по фото', sign: 'receipt', about: 'Сумма и дата из QR-кода на кассовом чеке. Фото остаётся на устройстве.' },
   { id: 'templates', title: 'Шаблоны', sign: 'repeat', about: 'Кофе, проезд, обед — запись одним нажатием.', kept: (data) => count(data.settings.filter((s) => s.id.startsWith(TEMPLATE)).length) },
   { id: 'save', title: 'Откладывать каждый месяц', sign: 'save', about: 'Сумма на месяц: сколько уже отложено и сколько осталось.', kept: (data) => count(data.settings.filter((s) => s.id === SAVE || s.id.startsWith(MARK)).length) },
   { id: 'goals', title: 'Цели', sign: 'target', about: 'Накопления: сколько уже есть и сколько откладывать.', kept: (data) => count(data.goals.length) },
   { id: 'invest', title: 'Инвестиции', sign: 'income', about: 'Валюта, акции и вклады: деньги не потрачены, видно, сколько они стоят.' },
   { id: 'cushion', title: 'Подушка безопасности', sign: 'shield', about: 'На сколько месяцев хватит отложенного.' },
   { id: 'wishes', title: 'Хочу купить', sign: 'wish', about: 'Список желаний с паузой, чтобы не покупать сгоряча.', kept: (data) => count(data.settings.filter((s) => s.id.startsWith(WISH)).length) },
+  { id: 'buy', title: 'Могу ли я это купить?', sign: 'ask', about: 'Впишите цену: приложение скажет, хватит ли денег и что станет с суммой на день.' },
+  { id: 'work', title: 'Цена в днях работы', sign: 'clock', about: 'Рядом с желаниями и покупками видно, сколько за них работать.' },
   { id: 'payments', title: 'Будущие платежи', sign: 'due', about: 'Разовые траты, подписки и счета: сколько уйдёт и что останется.', kept: (data) => count(data.payments.length) },
   { id: 'debts', title: 'Долги', sign: 'debt', about: 'Кто кому должен и сколько осталось.', kept: (data) => count(data.debts.length) },
   { id: 'quiet', title: 'Дни без трат', sign: 'quiet', about: 'Сколько дней прошло без расходов и сколько подряд.' },
   { id: 'rest', title: 'Сколько остаётся', sign: 'income', about: 'Доход минус расход по месяцам.' },
+  { id: 'steel', title: 'Закалка', sign: 'steel', about: 'Карточка в «Планах»: чем больше дней ведёте учёт, тем крепче металл.' },
   { id: 'week', title: 'Итоги недели и месяца', sign: 'chart', about: 'На «Обзоре» в начале недели и месяца: сколько потрачено за прошлые и на что.' },
   { id: 'year', title: 'Статистика за год', sign: 'chart', about: 'Месяцы, сравнение с прошлым годом и куда уходят деньги.' },
   { id: 'currency', title: 'Валюты', sign: 'rates', about: 'Доллар и евро по вашему курсу. Уже созданные счета и записи в валюте продолжают считаться.' },
@@ -29,7 +34,7 @@ export const FEATURES = [
 export const isOn = (data, id) => !setting(data, 'features').off.includes(id);
 // Новичку сразу показываем меньше. start — выбор стартовый: при первой встрече с устройством,
 // где уже есть данные, он уступает (см. meet.js). После правки в «Функциях» отметка пропадает
-export const NEWCOMER = ['invest', 'cushion', 'wishes', 'quiet'];
+export const NEWCOMER = ['invest', 'cushion', 'wishes', 'quiet', 'work', 'steel'];
 export const newcomer = (data, off = NEWCOMER) => putSetting('features', { off, start: true })(data);
 export const switched = (data, id, on) => {
   const off = setting(data, 'features').off.filter((x) => x !== id);
@@ -41,7 +46,7 @@ export const available = (data, page) => !page.needs || page.needs.some((id) => 
 
 // Раздел называется по тому, что в нём осталось
 function planTitle(data) {
-  const left = PLANS.filter((id) => isOn(data, id));
+  const left = PLANS.filter((id) => id !== 'steel' && isOn(data, id));
   const alone = { goals: 'Цели', payments: 'Платежи', debts: 'Долги', save: 'Копилка', cushion: 'Подушка', invest: 'Вложения', wishes: 'Покупки' };
   return (left.length === 1 && alone[left[0]]) || 'Планы';
 }

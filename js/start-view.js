@@ -158,7 +158,8 @@ export function startPage(doc, state, actions) {
   return [
     draft.step ? null : card(doc, 'Узнайте, сколько можно потратить сегодня',
       text(doc, 'Записывайте траты — приложение посчитает, сколько осталось до конца месяца и куда уходят деньги.'),
-      el(doc, 'p', { class: 'hint' }, 'Без регистрации: данные остаются на этом устройстве. Настройка займёт минуту.')),
+      el(doc, 'p', { class: 'hint' }, 'Без регистрации: данные остаются на этом устройстве. Настройка займёт минуту.'),
+      button(doc, 'Посмотреть на примере', actions.onDemo, 'plain')),
     draft.step ? null : homeCard(doc, state, actions, true),
     el(doc, 'form', { class: 'card', novalidate: '', submit: (e) => { e.preventDefault(); actions.onStartNext(); } },
       el(doc, 'p', { class: 'hint', id: 'step' }, `Шаг ${draft.step + 1} из ${all.length}`),

@@ -8,10 +8,10 @@ import { merge } from '../js/merge.js';
 import { putSetting, setting } from '../js/settings.js';
 import { sample } from './sample.mjs';
 
-const OFF = ['invest', 'cushion', 'wishes', 'quiet'];
+const OFF = ['invest', 'cushion', 'wishes', 'quiet', 'work', 'steel'];
 const offIn = (data) => setting(data, 'features').off;
 
-test('у новичка выключены четыре функции, у остальных — ничего', () => {
+test('у новичка выключены лишние функции, у остальных — ничего', () => {
   assert.deepEqual(NEWCOMER, OFF);
   assert.deepEqual(startDraft(emptyData()).off, OFF);
   const next = validateData(buildStart(emptyData(), startDraft(emptyData()))(emptyData()));
@@ -20,7 +20,7 @@ test('у новичка выключены четыре функции, у ос�
   assert.deepEqual(offIn(validateData(newcomer(emptyData()))), OFF);
   assert.deepEqual(offIn(readBackup(toBackup(sample(), new Date())).data), [], 'старая копия');
   assert.deepEqual(startDraft(putSetting('features', { off: ['debts'] })(emptyData())).off, ['debts'], 'свой выбор');
-  assert.deepEqual(switched(next, 'quiet', true), { off: ['invest', 'cushion', 'wishes'] });
+  assert.deepEqual(switched(next, 'quiet', true), { off: ['invest', 'cushion', 'wishes', 'work', 'steel'] });
 });
 
 test('новый телефон не выключает функции там, где уже есть данные', () => {

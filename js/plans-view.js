@@ -3,7 +3,7 @@ import { el } from './shell.js';
 import { PLANS, link } from './sections.js';
 import { arrange, setting } from './settings.js';
 import { investCard } from './invest-view.js';
-import { cushionCard, quietCard, restCard, saveCard, wishCard } from './saving-view.js';
+import { cushionCard, quietCard, restCard, saveCard, steelCard, wishCard } from './saving-view.js';
 import { findRegular, perMonth } from './regular.js';
 import { beside, button, card, fact, linkButton, scale, text, tile, uiTile } from './ui.js';
 import { chips, currencyChips, dateField, field, form, missing, pairs, select, withTiles } from './forms.js';
@@ -127,6 +127,7 @@ export function plans(doc, state, actions) {
     wishes: () => wishCard(doc, state),
     quiet: () => quietCard(doc, state, actions),
     rest: () => restCard(doc, state),
+    steel: () => steelCard(doc, state),
     goals: () => card(doc, 'Накопления',
       data.goals.length ? null : text(doc, 'Задайте цель и сумму, приложение посчитает, сколько откладывать в месяц.'),
       list(goalRows(doc, data, today)),
