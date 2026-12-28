@@ -3,7 +3,7 @@ import { PINNED, el, icon } from './shell.js';
 import { link } from './sections.js';
 import { checkCategories, leftNow } from './check.js';
 import { button, card, fact, linkButton, text, tile } from './ui.js';
-import { COLORS, ICONS } from './icons.js';
+import { COLORS, ICONS, UI_ICONS } from './icons.js';
 import {
   noRate,
   accountChoices, accountOf, arrivesIn, autofill, categoryChoices, currencyFixed, frequentFirst, limitCategories, plansWith, usedBy, usesCurrency,
@@ -104,8 +104,21 @@ export function quickBar(doc, { data, quick = { text: '', error: '' } }, actions
   const line = field(doc, quick, 'text', 'Быстрый ввод', { id: 'quick', enterkeyhint: 'go', maxlength: '200', placeholder: 'Например, такси 240 вчера' });
   return el(doc, 'form', { class: 'card quick', novalidate: '', submit: (e) => { e.preventDefault(); actions.onQuick(); } },
     el(doc, 'div', {}, line, el(doc, 'button', { class: 'button', type: 'submit', 'aria-label': 'Разобрать строку' }, icon(doc, 'M9 6l6 6-6 6'))),
-    quick.error ? el(doc, 'p', { class: 'error', role: 'alert' }, quick.error) : null);
+    quick.error ? el(doc, 'p', { class: 'error', role: 'alert' }, quick.error) : null,
+    quick.voice ? el(doc, 'p', { class: 'hint', id: 'voice-hint', role: 'status' }, 'Нажмите микрофон на клавиатуре и скажите, например: «такси двести сорок вчера». Потом — стрелку.') : null);
 }
+
+// Другие способы: каждый — отдельная функция, выключенные не видны
+export function quickTools(doc, { data }, actions) {
+  const make = (tag, id, sign, title, attrs) => el(doc, tag, { class: 'tool', id, ...attrs }, icon(doc, UI_ICONS[sign]), el(doc, 'span', {}, title));
+  const list = [
+    isOn(data, 'voice') && make('button', 'tool-voice', 'voice', 'Голосом', { type: 'button', click: actions.onVoice }),
+    isOn(data, 'receipt') && receiptButton(doc, actions, (input) => el(doc, 'label', { class: 'tool', id: 'tool-receipt' }, icon(doc, UI_ICONS.receipt), el(doc, 'span', {}, 'По чеку'), input)),
+    isOn(data, 'buy') && make('a', 'tool-buy', 'ask', 'Могу купить?', { href: '#buy' }),
+  ].filter(Boolean);
+  return list.length ? el(doc, 'div', { class: 'tools' }, list) : null;
+}
+const receiptButton = (doc, actions, wrap) => wrap(el(doc, 'input', { type: 'file', id: 'receipt', accept: 'image/*', 'aria-label': 'Фото QR-кода с чека', change: (e) => actions.onReceipt(e.target.files[0]) }));
 
 // На «Добавить» главное — форма, строка свёрнута. Кто убрал её с «Обзора», видит её здесь открытой
 function quickFold(doc, state, actions) {
@@ -114,7 +127,7 @@ function quickFold(doc, state, actions) {
   const { data, draft, quick = {} } = state;
   const open = draft.quickOpen ?? Boolean(quick.error || (quick.text && !draft.from) || setting(data, 'overview').hidden.includes('quick'));
   return el(doc, 'details', { class: 'filters quick-fold', ...(open ? { open: '' } : {}), toggle: (e) => { draft.quickOpen = e.target.open; } },
-    el(doc, 'summary', {}, 'Записать одной строкой'), bar);
+    el(doc, 'summary', {}, ['Записать одной строкой', isOn(data, 'voice') && 'голосом', isOn(data, 'receipt') && 'по чеку'].filter(Boolean).join(', ')), bar, quickTools(doc, state, actions));
 }
 
 // Посчитать прямо в поле: на цифровой клавиатуре iPhone знаков нет

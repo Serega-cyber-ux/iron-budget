@@ -48,7 +48,7 @@ test('первый запуск: пройти до конца, всё запис
   await page.reload();
   await title(page, 'Обзор');
   const off = await page.evaluate(() => JSON.parse(localStorage.getItem('iron-budget:data')).data.settings.find((s) => s.id === 'features').value.off);
-  assert.deepEqual(off.sort(), ['cushion', 'debts', 'goals', 'invest', 'quiet', 'save', 'wishes']);
+  assert.deepEqual(off.sort(), ['cushion', 'debts', 'goals', 'invest', 'quiet', 'save', 'steel', 'wishes', 'work']);
   await tab(page, 'budget');
   await page.getByText('Лимиты на месяц').waitFor();
   assert.deepEqual(errors, []);

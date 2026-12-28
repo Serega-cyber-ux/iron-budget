@@ -2,6 +2,10 @@ import { calm, pauseDates, markQuiet, pauseNow, sawPause } from './pause.js';
 import { doubtKey, doubts } from './doubt.js';
 import { BANK_KEY, HOME_KEY, homeHint, wantsBank } from './home.js';
 import { buildSplit, emptyPart, isSplit } from './split.js';
+import { buildWork, buyDraft } from './buy.js';
+import { levelUp } from './steel.js';
+import { parseReceipt, readReceipt } from './receipt.js';
+import { demoStorage, inDemo, memoryIdb, setDemo } from './demo.js';
 import { closeWeek } from './week.js';
 import { routeFromHash } from './sections.js';
 import { PINNED, renderSaveBar, renderMessage, renderNav } from './shell.js';
@@ -11,7 +15,7 @@ import { screenInfo, startKeyboardWatch, startViewportGuard } from './viewport.j
 import { createStore, idbStorage, KEY } from './store.js';
 import { DataError, readBackup, toBackup } from './data.js';
 import { difference, merge } from './merge.js';
-import { DEFAULTS, TEMPLATE, THEME, WISH, arrange, arranged, putSetting, setting, visible } from './settings.js';
+import { DEFAULTS, TEMPLATE, THEME, WISH, arrange, arranged, mainAccount, putSetting, setting, visible } from './settings.js';
 import { analyzeStyle, applyLook, cleanOverrides, contrast, derivePalette, readThemeCode, systemDark, themeCode, tokens } from './look.js';
 import { PALETTES, PRESETS } from './themes.js';
 import { VERSION } from './version.js';
@@ -61,18 +65,20 @@ const messageBox = document.getElementById('message');
 const nav = document.getElementById('nav');
 const saveBar = document.getElementById('save-bar');
 const shell = document.getElementById('shell');
-const local = safeLocalStorage();
+// В примере всё живёт в памяти: до настоящих записей, кода и подключений он не дотягивается
+const demo = inDemo(window);
+const local = demo ? demoStorage(toDate(new Date())) : safeLocalStorage();
 const lock = createLock({ local });
 // Замок откладывает запись на миг, и при закрытии она может не успеть. Поэтому он нужен,
 // только когда открыта ещё одна вкладка: вкладки здороваются при запуске
 let neighbours = false;
-const channel = window.BroadcastChannel && new BroadcastChannel('iron-budget');
+const channel = !demo && window.BroadcastChannel ? new BroadcastChannel('iron-budget') : null;
 channel?.addEventListener('message', ({ data }) => {
   neighbours = true;
   if (data === 'hi') channel.postMessage('here');
 });
 channel?.postMessage('hi');
-const store = createStore({ local, idb: idbStorage(window.indexedDB), locks: () => (neighbours ? navigator.locks : null) });
+const store = createStore({ local, idb: demo ? memoryIdb() : idbStorage(window.indexedDB), locks: () => (neighbours ? navigator.locks : null) });
 const push = createPush({ win: window, local, list: (settings, now) => (isOn(store.data, 'push') ? reminders(active(store.data), settings, now) : []) });
 const mono = createMono({ win: window, local });
 const live = createRates({ win: window });
@@ -156,6 +162,7 @@ const DRAFTS = {
   put: () => putDraft(store.data, today()),
   cushion: () => cushionDraft(store.data),
   invest: () => investDraft(store.data),
+  buy: () => buyDraft(store.data, today()),
   wish: (id) => wishDraft(wishesOf(store.data).find((w) => w.id === id)),
   template: (item) => templateDraft(shown(), item, today()),
   table: () => tableDraft(view.month, today()),
@@ -241,6 +248,7 @@ function render() {
     lock,
     push,
     fresh: store.fresh,
+    demo,
     swipeHint: touch && !seen(SWIPE_KEY),
     home: seen(HOME_KEY) ? null : homeHint(window),
     bankOffer: !mono.on && !seen(BANK_KEY) && wantsBank(store.data, today()),
@@ -280,7 +288,7 @@ function calmError({ target }) {
   const box = target.closest('form, section');
   if (!box) return;
   const draft = draftOf(route());
-  const owners = [draft, draft?.add, draft?.repay, draft?.limits, view.quick, view.themeForm, view.bank, view.bank.setup, view.cloud].filter(Boolean);
+  const owners = [draft, draft?.add, draft?.repay, draft?.limits, draft?.work, view.quick, view.themeForm, view.bank, view.bank.setup, view.cloud].filter(Boolean);
   for (const note of box.querySelectorAll('.error[role="alert"]')) {
     const place = note.id.endsWith('-error') ? note.id.slice(0, -'-error'.length) : '';
     if (place && ![target.id, target.name].includes(place)) continue;
@@ -339,7 +347,7 @@ async function run(action) {
 // Если данные не прочитались, список напоминаний на сервере не трогаем: пустой стёр бы его
 let trusted = false;
 function updateReminders() {
-  if (trusted) push.sync().catch(() => {}); // причина сохранится и видна в «Уведомлениях»
+  if (trusted && !demo) push.sync().catch(() => {}); // причина сохранится и видна в «Уведомлениях»
 }
 
 // Просим браузер не удалять данные при нехватке места
@@ -426,7 +434,12 @@ function todayNews(o) {
   const a = allowance(store.data, today());
   return a ? `. ${a.today < 0 ? 'Сегодня сверх нормы' : 'Сегодня ещё можно'} ${formatMoney(Math.abs(a.today))}` : '';
 }
-const news = (o) => limitNews(o) + todayNews(o);
+const news = (o) => limitNews(o) + todayNews(o) + steelNews(o);
+function steelNews(o) {
+  if (!isOn(store.data, 'steel')) return '';
+  const level = levelUp(remove('operations', o.id)(store.data), store.data, today());
+  return level ? `. Новый уровень закалки: «${level}»!` : '';
+}
 
 // Подсказки, закрытые на этом устройстве
 const seen = (key) => { try { return Boolean(local.getItem(key)); } catch { return false; } };
@@ -638,6 +651,39 @@ const actions = {
     render();
     toTop();
   },
+  onDemo() {
+    try { setDemo(window, true); } catch { view.message = { text: 'Пример не открылся: браузер запретил временное хранилище.' }; return render(); }
+    go('overview');
+    location.reload();
+  },
+  onVoice() {
+    view.quick.voice = true;
+    render();
+    document.getElementById('quick').focus();
+  },
+  onReceipt: (file) => file && run(async () => {
+    try {
+      const { amount, date, dated } = parseReceipt(await readReceipt(window, file), today());
+      const started = route().page.id === 'add' ? draftOf(route()) : operationDraft(shown(), null, today());
+      openAdd({ ...started, type: 'expense', debt: undefined, currency: 'UAH', amount: moneyInput(amount), date, error: '',
+        accountId: accountChoices(shown()).find((a) => a.id === started.accountId && a.currency === 'UAH' && !isInvest(a))?.id ?? accountChoices(shown()).find((a) => a.currency === 'UAH' && !isInvest(a))?.id ?? '',
+        categoryId: started.type === 'expense' ? started.categoryId : '',
+        hint: `Из чека: ${formatMoney(amount)}, ${dated ? dayLabel(date) : 'дату в коде не нашёл, поставил сегодня'}. Выберите категорию и сохраните.` });
+      return null;
+    } catch (e) {
+      if (!(e instanceof FormError)) throw e;
+      return { text: e.message };
+    }
+  }),
+  onBuyRecord() {
+    const { name, amount } = draftOf(route());
+    openAdd({ ...operationDraft(shown(), null, today()), type: 'expense', currency: 'UAH', accountId: accountChoices(shown()).find((a) => a.currency === 'UAH' && !isInvest(a) && a.id === mainAccount(store.data)?.id)?.id ?? accountChoices(shown()).find((a) => a.currency === 'UAH' && !isInvest(a))?.id ?? '',
+      amount: moneyInput(calc(amount)), note: name.trim(), hint: 'Проверьте сумму, выберите категорию и сохраните расход.' });
+  },
+  onBuyWait: () => save(
+    (draft) => ({ id: `${WISH}${newId()}`, value: buildWish({ name: draft.name, amount: draft.amount, wait: '30' }, null, today()) }),
+    ({ id, value }) => change(`«${value.name}» — в списке желаний на 30 дней`, putSetting(id, value), 'goals')),
+  onWork: () => save((draft) => buildWork(draft), (value) => change('Цена в днях работы настроена', putSetting('work', value), 'buy'), 'work'),
   onStartJoin() {
     view.cloud = { ...noCloud(), open: true, how: 'join' };
     location.hash = 'sync';
@@ -1306,6 +1352,22 @@ const actions = {
     });
   }),
 };
+
+// Своё сюда не загружаем и никуда не подключаемся: после выхода это пропало бы
+if (demo) {
+  const own = () => run(() => ({ text: 'Это пример. Нажмите «Выйти» вверху, чтобы сделать это со своими записями.' }));
+  for (const name of ['onFile', 'onExport', 'onTable', 'onBankFile', 'onMonoConnect', 'onCloudOpen', 'onCloudStart', 'onPushOn', 'onSyncFile', 'onSyncSave', 'onSaveLock']) {
+    if (!actions[name]) throw new Error(name);
+    actions[name] = own;
+  }
+  const bar = document.getElementById('demo');
+  bar.removeAttribute('hidden');
+  bar.querySelector('button').addEventListener('click', () => {
+    setDemo(window, false);
+    go('overview');
+    location.reload();
+  });
+}
 
 async function testPush() {
   await push.test();

@@ -1,12 +1,15 @@
 // Экраны карточек из saving.js.
 import { el } from './shell.js';
 import { link } from './sections.js';
-import { beside, button, card, fact, linkButton, scale, text, uiTile } from './ui.js';
+import { daysWord } from './pause.js';
+import { beside, button, card, fact, linkButton, ring, scale, text, uiTile } from './ui.js';
 import { chips, dateField, field, form, missing, pairs, select } from './forms.js';
 import { accountChoices } from './edit.js';
 import { CURRENCIES, formatMoney } from './money.js';
 import { dayLabel, monthLabel, monthOf, shortDay } from './dates.js';
 import { isOn } from './features.js';
+import { workPrice } from './buy.js';
+import { LEVELS, steelState } from './steel.js';
 import {
   WAITS, cushionState, fillPut, markOf, monthRest, putChoices, quietState, restState, saveCurrency, savePlan, saveSources, saveState, usualSpend, wishReady, wishesOf,
 } from './saving.js';
@@ -186,9 +189,10 @@ export function wishCard(doc, { data, today }) {
     dropped ? text(doc, `Передумали и не потратили: ${formatMoney(dropped)}`) : null,
     list.length ? el(doc, 'ul', { class: 'list' }, list.map((w) => el(doc, 'li', {}, el(doc, 'a', { class: 'op', href: link('wish', w.id) },
       uiTile(doc, 'wish'),
-      el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, w.name), el(doc, 'small', {}, wishNote(w, today))),
+      el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, w.name), el(doc, 'small', {}, [wishNote(w, today), w.state === 'open' && workPrice(data, w.amount, today)].filter(Boolean).join(' · '))),
       el(doc, 'div', { class: 'amount' }, el(doc, 'b', {}, formatMoney(w.amount))))))) : null,
-    linkButton(doc, 'Добавить желание', link('wish', 'new'), 'plain'));
+    linkButton(doc, 'Добавить желание', link('wish', 'new'), 'plain'),
+    isOn(data, 'buy') ? linkButton(doc, 'Могу ли я это купить?', '#buy', 'plain') : null);
 }
 
 export function wishPage(doc, state, actions, page) {
@@ -202,6 +206,7 @@ export function wishPage(doc, state, actions, page) {
         button(doc, 'Купить', () => actions.onBuyWish(wish)),
         button(doc, 'Передумать', () => actions.onWish(wish, 'no'), 'plain')),
       isOn(data, 'goals') ? button(doc, 'Копить на это', () => actions.onWishGoal(wish), 'plain') : null,
+      workPrice(data, wish.amount, today) ? text(doc, `Это ${workPrice(data, wish.amount, today)}.`) : null,
       text(doc, '«Купить» откроет заполненную форму расхода.')) : null,
     wish && !open ? card(doc, wish.state === 'no' ? 'Передумали' : 'Куплено', button(doc, 'Вернуть в список', () => actions.onWish(wish, 'open'), 'plain')) : null,
     form(doc, draft, actions.onSaveWish, page.back,
@@ -224,6 +229,20 @@ export function quietCard(doc, { data, today }, actions) {
       fact(doc, 'Подряд сейчас', String(s.streak), 'quiet-streak')),
     s.unknown ? text(doc, `Дней без записей: ${s.unknown}. Были ли в них траты, неизвестно, поэтому они не считаются.`) : null,
     s.done ? text(doc, '✓ Сегодня без трат') : s.today ? button(doc, 'Сегодня без трат', actions.onQuietDay, 'plain') : null);
+}
+
+// --- Закалка ---
+
+export function steelCard(doc, { data, today }) {
+  const s = steelState(data, today);
+  return el(doc, 'section', { class: 'card', id: 'steel-card' },
+    el(doc, 'div', { class: 'gauge' },
+      el(doc, 'div', {}, el(doc, 'h2', {}, 'Закалка'), el(doc, 'p', { class: 'big', id: 'steel-level' }, s.level.name)),
+      ring(doc, s.share, 'steel')),
+    text(doc, `Дней учёта: ${s.days}. ${s.next ? `До уровня «${s.next.name}» — ещё ${daysWord(s.left)}.` : 'Это высший уровень.'}`),
+    el(doc, 'details', { class: 'filters' }, el(doc, 'summary', {}, 'Все уровни'),
+      facts(doc, ...LEVELS.map((l, i) => fact(doc, `${i <= s.at ? '✓ ' : ''}${l.name}`, l.from ? daysWord(l.from) : 'начало'))),
+      text(doc, 'День засчитывается, если в нём есть запись или отметка «Сегодня без трат». Пропуски уровень не снижают.')));
 }
 
 // --- Сколько остаётся ---

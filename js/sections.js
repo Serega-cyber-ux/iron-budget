@@ -1,6 +1,6 @@
 // Разделы и их порядок в панели.
 // Карточки раздела «Планы» в обычном порядке; каждая — отдельная функция
-export const PLANS = ['save', 'goals', 'cushion', 'invest', 'wishes', 'payments', 'debts', 'quiet', 'rest'];
+export const PLANS = ['save', 'goals', 'cushion', 'invest', 'wishes', 'payments', 'debts', 'quiet', 'rest', 'steel'];
 
 export const SECTIONS = [
   {
@@ -31,7 +31,8 @@ export const SECTIONS = [
   {
     id: 'goals',
     title: 'Планы',
-    needs: PLANS,
+    // Одной «Закалки» мало: кто выключил все карточки, раздел обратно не получит
+    needs: PLANS.filter((id) => id !== 'steel'),
     icon: 'M5 21V4h13l-3 4.5L18 13H5',
   },
   {
@@ -59,6 +60,7 @@ const PAGES = [
   { id: 'mark', title: 'Отложено', parent: 'operations', back: 'operations', needs: ['save'] },
   { id: 'invest', title: 'Инвестиции', parent: 'goals', back: 'goals', needs: ['invest'] },
   { id: 'cushion', title: 'Подушка безопасности', parent: 'goals', back: 'goals', needs: ['cushion'] },
+  { id: 'buy', title: 'Могу ли я это купить?', parent: 'overview', back: 'overview', needs: ['buy'] },
   { id: 'wish', title: 'Хочу купить', parent: 'goals', back: 'goals', needs: ['wishes'] },
   { id: 'order-plans', title: 'Карточки раздела', parent: 'goals', back: 'goals', arrange: 'plans' },
   { id: 'accounts', title: 'Счета', parent: 'more', back: 'more' },

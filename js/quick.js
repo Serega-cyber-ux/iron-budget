@@ -6,6 +6,7 @@ import { fits } from './data.js';
 import { accountChoices, categoryChoices, operationDraft } from './edit.js';
 import { moneyInput, parseMoney } from './money.js';
 import { mainAccount } from './settings.js';
+import { spoken } from './spoken.js';
 
 const plain = (s) => s.toLowerCase().replaceAll('ё', 'е');
 const ENDINGS = /(ами|ями|ого|его|ому|ему|ыми|ими|ой|ей|ою|ею|ам|ям|ах|ях|ом|ем|ым|им|ых|их|ые|ие|ий|ый|ая|яя|ую|юю|ов|ев|ия|ии|ию|[аяоеыиуюьйії])$/;
@@ -299,7 +300,7 @@ function split(text) {
 
 // Пустая строка — null
 export function parseQuick(data, text, today) {
-  const words = split(text);
+  const words = spoken(split(text));
   if (!words.length) return null;
   const all = words.map((w) => w.low);
   const date = takeDate(words, today);

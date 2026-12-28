@@ -24,7 +24,8 @@ test('страница запрещает запросы на чужие адр�
 test('все модули предзагружаются, чтобы не ждать их по очереди', async () => {
   const html = await read('index.html');
   for (const path of Object.keys((await buildRelease()).files).filter((p) => p.endsWith('.js'))) {
-    assert.ok(html.includes(`="${path}"`), path);
+    // Чтение чеков нужно редко, поэтому запуск не задерживает
+    assert.equal(html.includes(`="${path}"`), !path.startsWith('js/vendor/'), path);
   }
 });
 
