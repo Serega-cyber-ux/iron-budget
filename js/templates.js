@@ -50,8 +50,8 @@ export function useTemplate(data, template, today, id) {
 // item: номер шаблона, 'new', 'from-номер операции' или 'like-Кофе'
 export function templateDraft(data, item, today) {
   const make = (source, name) => ({
-    name, type: source.type, amount: source.amount, currency: source.currency, accountId: source.accountId,
-    toAccountId: source.toAccountId, categoryId: source.categoryId, note: source.note,
+    name, type: source.type === 'refund' ? 'income' : source.type, amount: source.amount, currency: source.currency, accountId: source.accountId,
+    toAccountId: source.toAccountId, categoryId: source.type === 'refund' ? '' : source.categoryId, note: source.note,
   });
   if (item === 'new') return make(operationDraft(data, null, today), '');
   if (item.startsWith('like-')) {

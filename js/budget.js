@@ -1,5 +1,5 @@
 // Расчёты бюджета: общий лимит, а без него — только категории с лимитом.
-import { balance, isInvest, limits, totals } from './stats.js';
+import { balance, categoryOf, isInvest, limits, totals } from './stats.js';
 import { monthRest, savePlan } from './saving.js';
 import { planned } from './plans.js';
 import { averages, budgetLimits, daysLeft, daysOf, isOwnMonth, limitTotal, periodOf, within } from './period.js';
@@ -41,9 +41,9 @@ export function partial(data, today) {
   if (!total || total.whole) return null;
   const limited = new Set(list.map((x) => x.category.id));
   if (data.categories.every((c) => c.type !== 'expense' || c.archived || limited.has(c.id))) return null;
-  const ops = within(data, { from: today, to: today }).filter((o) => !o.plan && !limited.has(o.categoryId));
+  const ops = within(data, { from: today, to: today }).filter((o) => !o.plan && !limited.has(categoryOf(o)));
   const names = list.map((x) => x.category.name);
-  return { limited, names, outside: totals(ops).expense, words: names.join(', ').length <= 18 ? names.join(', ') : `по лимитам (${names.length})` };
+  return { limited, names, outside: Math.max(0, totals(ops).expense), words: names.join(', ').length <= 18 ? names.join(', ') : `по лимитам (${names.length})` };
 }
 
 // Сколько можно тратить в день до конца идущего месяца бюджета.
@@ -52,7 +52,8 @@ export function allowance(data, today) {
   const { period, list, total, held, left, saved, money, available, days } = room(data, today);
   if (!total) return null;
   const ops = within(data, { from: today, to: today }).filter((o) => !o.plan);
-  const spentToday = total.whole ? totals(ops).expense : limits(data, ops).reduce((s, x) => s + x.spent, 0);
+  // Вернули больше, чем потратили сегодня: лишнее делится на все оставшиеся дни, а не достаётся одному
+  const spentToday = Math.max(0, total.whole ? totals(ops).expense : limits(data, ops).reduce((s, x) => s + x.spent, 0));
   // Вниз до целой гривны, чтобы сумма по дням не превысила остаток
   const perDay = (sum, n) => Math.floor(Math.max(0, sum) / n / HRYVNIA) * HRYVNIA;
   // Неистраченные за месяц лимиты — не повод потратить всё в последний день

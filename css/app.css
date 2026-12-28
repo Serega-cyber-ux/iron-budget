@@ -595,6 +595,8 @@ input, select, textarea { font: inherit; font-size: max(16px, 1em); }
 .chips.segments div { flex-wrap: nowrap; gap: 4px; padding: 4px; border: var(--border) solid var(--line); border-radius: calc(var(--radius-small) + 4px); background: var(--raised); }
 .chips.segments label { flex: 1; min-width: 0; }
 .chips.segments label > span { justify-content: center; padding: 4px 6px; overflow-wrap: normal; white-space: nowrap; font-size: min(1em, 4.4vw); border-color: transparent; background: none; }
+/* Четыре вида в строке: на узком экране буквы чуть меньше, чтобы не касались краёв */
+.chips.segments label:first-child:nth-last-child(4) > span, .chips.segments label:first-child:nth-last-child(4) ~ label > span { padding-inline: 2px; font-size: min(1em, 3.9vw); }
 .chips.segments input:checked + span { background: linear-gradient(180deg, var(--button), var(--button-deep)); box-shadow: 0 6px 16px -8px var(--glow); color: var(--on-accent); }
 
 /* Страница оформления */

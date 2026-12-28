@@ -22,6 +22,7 @@ import { VERSION } from './version.js';
 import { active, isOn, newcomer, sectionsOf, switched } from './features.js';
 import { parseQuick, payWith } from './quick.js';
 import { parseDebt } from './lend.js';
+import { nameOfCurrency, parseExchange } from './exchange.js';
 import { buildTemplate, draftLike, templateDraft, templatesOf, useTemplate } from './templates.js';
 import { arrangeItems } from './personal-view.js';
 import { START_KEY, buildStart, nextStep, startDraft } from './start-view.js';
@@ -43,7 +44,7 @@ import {
 import { buildInvest, investDraft, pickCategory, putWorth } from './invest.js';
 import { dayLabel, monthOf, toDate } from './dates.js';
 import { calc, formatMoney, moneyInput } from './money.js';
-import { isInvest, balance, months, noFilter } from './stats.js';
+import { categoryOf, isInvest, balance, months, noFilter } from './stats.js';
 import { closeMonth } from './month-end.js';
 import { savedMarks } from './saving.js';
 import {
@@ -412,8 +413,8 @@ function save(build, commit, part) {
 }
 
 function describe(o) {
-  const name = store.data.categories.find((c) => c.id === o.categoryId)?.name;
-  return `${o.debt ? 'долг' : name ?? 'перевод'}, ${o.amount ? formatMoney(o.amount, o.currency) : 'без суммы'}, ${dayLabel(o.date)}`;
+  const name = store.data.categories.find((c) => c.id === categoryOf(o))?.name;
+  return `${o.debt ? 'долг' : o.refund ? `возврат «${name}»` : name ?? 'перевод'}, ${o.amount ? formatMoney(o.amount, o.currency) : 'без суммы'}, ${dayLabel(o.date)}`;
 }
 
 // Правка из карточки платежей: остаёмся на той же странице
@@ -546,6 +547,22 @@ function openDebt({ debt, draft }) {
   location.hash = `debt/${encodeURIComponent(debt?.id ?? 'new')}`;
 }
 
+// «Купил 50 долларов»: форма обмена, а если счёта в валюте ещё нет — предлагаем его завести
+function openExchange({ draft, need: currency }) {
+  if (draft) return openAdd(draft);
+  view.message = {
+    text: `Это обмен, а не трата: деньги остаются вашими. Чтобы записать, нужен счёт, где лежат ${nameOfCurrency(currency)}.`,
+    action: 'Добавить счёт',
+    run: () => {
+      const title = nameOfCurrency(currency);
+      nextDraft = { 'account/new': { ...accountDraft(), name: title[0].toUpperCase() + title.slice(1), currency } };
+      location.hash = 'account/new';
+      return null;
+    },
+  };
+  return render();
+}
+
 function ready(draft) {
   autofill(store.data, draft);
   return draft.sure && (draft.currency === 'UAH' || Boolean(draft.base)) && !doubts(store.data, buildOperation(store.data, draft, null, newId()), null, today()).length;
@@ -564,7 +581,7 @@ async function saveQuick(draft, main = null) {
   view.quick = { text: '', error: '' };
   view.filter = noFilter();
   return {
-    ...undoable(`Записано: ${formatMoney(o.amount, o.currency)}, ${name('categories', o.categoryId)}, ${name('accounts', o.accountId)}, ${dayLabel(o.date)}${news(o)}${main ? `. Основной счёт — «${name('accounts', main)}», поменять можно в «Счетах»` : ''}`),
+    ...undoable(`Записано: ${o.refund ? 'возврат ' : ''}${formatMoney(o.amount, o.currency)}, ${name('categories', categoryOf(o))}, ${name('accounts', o.accountId)}, ${dayLabel(o.date)}${news(o)}${main ? `. Основной счёт — «${name('accounts', main)}», поменять можно в «Счетах»` : ''}`),
     ...editButton(o),
   };
 }
@@ -636,6 +653,8 @@ const actions = {
       document.getElementById('quick').focus({ preventScroll: true });
       return;
     }
+    const exchange = parseExchange(shown(), view.quick.text, today());
+    if (exchange) return openExchange(exchange);
     const debt = parseDebt(shown(), view.quick.text, today());
     if (debt) return openDebt(debt);
     if (ready(draft)) return run(() => saveQuick(draft));
@@ -850,7 +869,7 @@ const actions = {
   onPickCategory: (list, categoryId) => run(() => {
     view.pick = null;
     const ids = new Set(list.map((o) => o.id));
-    return change(`Категория «${find('categories', categoryId).name}», записей: ${ids.size}`, (data) => ({ ...data, operations: data.operations.map((o) => (ids.has(o.id) ? { ...o, categoryId } : o)) }), 'operations');
+    return change(`Категория «${find('categories', categoryId).name}», записей: ${ids.size}`, (data) => ({ ...data, operations: data.operations.map((o) => (ids.has(o.id) ? { ...o, [o.refund ? 'refund' : 'categoryId']: categoryId } : o)) }), 'operations');
   }),
   onSwipe(id, side) {
     try { local.setItem(SWIPE_KEY, '1'); } catch { /* подскажем ещё раз */ }
@@ -858,6 +877,7 @@ const actions = {
     if (!o) return;
     if (side === 'delete') run(() => change(`Удалено: ${describe(o)}`, remove('operations', id), 'operations'));
     else if (o.debt) { view.message = { text: 'Запись о долге не повторяется. Новый долг добавьте в «Планах».' }; render(); }
+    else if (o.refund) { view.message = { text: 'Возврат не повторяется. Новый запишите строкой, например «возврат куртка 1200».' }; render(); }
     else actions.onRepeat(o);
   },
   onDeleteOperation: () => run(() => {
@@ -1335,7 +1355,7 @@ const actions = {
   // Та же категория — всем строкам с таким же описанием
   onBankCategory(row) {
     for (const r of view.bank.plan.rows) {
-      if (r.operation.type === row.operation.type && r.operation.note === row.operation.note) Object.assign(r, { sure: true }).operation.categoryId = row.operation.categoryId;
+      if (r.operation.type === row.operation.type && Boolean(r.operation.refund) === Boolean(row.operation.refund) && r.operation.note === row.operation.note) Object.assign(Object.assign(r, { sure: true }).operation, { categoryId: row.operation.categoryId, ...(row.operation.refund ? { refund: row.operation.refund } : {}) });
     }
     render();
   },

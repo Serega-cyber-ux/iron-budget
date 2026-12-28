@@ -14,7 +14,7 @@ test('год: открыть с главного, выбрать месяц и �
   await page.locator('#year', { hasText: '2026' }).waitFor();
   await settle(page);
   assert.ok(await page.evaluate(() => { const c = document.getElementById('content'); return c.scrollWidth <= c.clientWidth; }));
-  await page.getByText('с 1 января по 21 декабря').waitFor();
+  await page.getByText('с 10 мая по 21 декабря: раньше записей не было').waitFor();
   const chart = page.locator('#month-of-years');
   assert.match(await page.locator('#month-of-year').textContent(), /^Декабрь 2026/);
   await chart.scrollIntoViewIfNeeded();

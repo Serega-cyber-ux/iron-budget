@@ -97,7 +97,7 @@ function move(list, side, other, id, at) {
   side.changes = { ...changes, [`${list}/${newId}`]: Math.abs(was ?? 0) || 1 };
   other.changes[`${list}/${id}`] = at;
   side.data[list] = side.data[list].map((x) => (x === item ? { ...x, id: newId } : x));
-  const fields = list === 'accounts' ? ['accountId', 'toAccountId'] : ['categoryId'];
+  const fields = list === 'accounts' ? ['accountId', 'toAccountId'] : ['categoryId', 'refund'];
   const refers = (x) => fields.some((f) => x[f] === id);
   const point = (x) => ({ ...x, ...Object.fromEntries(fields.filter((f) => x[f] === id).map((f) => [f, newId])) });
   const touch = (key) => { side.changes[key] = Math.abs(side.changes[key] ?? 0) + 1; };

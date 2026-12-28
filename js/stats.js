@@ -2,10 +2,17 @@ import { dayOf, daysIn, monthOf, previousMonth } from './dates.js';
 import { moneyInput, toBase } from './money.js';
 import { setting } from './settings.js';
 
-const sum = (ops) => ops.reduce((total, o) => total + o.base, 0);
+// Возврат за покупку приходит на счёт, как доход, но в отчётах уменьшает расход своей категории:
+// в записи refund — номер этой категории
+export const categoryOf = (o) => o.refund ?? o.categoryId;
+export const worth = (o) => (o.refund ? -o.base : o.base);
+const kindOf = (o) => (o.refund ? 'expense' : o.type);
+const sum = (ops) => ops.reduce((total, o) => total + worth(o), 0);
 
 // Деньги, данные или взятые в долг, меняют остаток, но это не доход и не расход
-export const isKind = (o, type) => o.type === type && !o.debt;
+export const isKind = (o, type) => kindOf(o) === type && !o.debt;
+// Сами траты, без возвратов: по ним судим о привычках
+export const isSpent = (o) => isKind(o, 'expense') && !o.refund;
 
 export function totals(ops) {
   const income = sum(ops.filter((o) => isKind(o, 'income')));
@@ -53,15 +60,17 @@ export function months(data, today) {
 
 export function byCategory(data, ops, type) {
   const spent = new Map();
-  for (const o of ops) if (isKind(o, type)) spent.set(o.categoryId, (spent.get(o.categoryId) ?? 0) + o.base);
+  for (const o of ops) if (isKind(o, type)) spent.set(categoryOf(o), (spent.get(categoryOf(o)) ?? 0) + worth(o));
   return data.categories
+    // Вернули больше, чем потратили: в списке расходов такой категории нет, в сумме возврат учтён
     .filter((c) => spent.get(c.id) > 0)
     .map((c) => ({ category: c, total: spent.get(c.id) }))
     .sort((a, b) => b.total - a.total);
 }
 
 export function limits(data, ops) {
-  const spent = new Map(byCategory(data, ops, 'expense').map((x) => [x.category.id, x.total]));
+  const spent = new Map();
+  for (const o of ops) if (isKind(o, 'expense')) spent.set(categoryOf(o), (spent.get(categoryOf(o)) ?? 0) + worth(o));
   return data.categories
     .filter((c) => c.type === 'expense' && c.limit)
     .map((c) => ({ category: c, spent: spent.get(c.id) ?? 0, left: c.limit - (spent.get(c.id) ?? 0) }));
@@ -93,8 +102,8 @@ export function comparison(data, month, today) {
 // Расход по дням месяца: [сумма за 1-е, за 2-е, …]
 export function daily(data, month) {
   const days = Array(daysIn(month)).fill(0);
-  for (const o of inMonth(data, month)) if (isKind(o, 'expense')) days[dayOf(o.date) - 1] += o.base;
-  return days;
+  for (const o of inMonth(data, month)) if (isKind(o, 'expense')) days[dayOf(o.date) - 1] += worth(o);
+  return days.map((x) => Math.max(0, x)); // вернули больше, чем потратили в этот день
 }
 
 export function monthFacts(data, month, today) {
@@ -107,7 +116,7 @@ export function monthFacts(data, month, today) {
     start: until((m) => m < month),
     end: until((m) => m <= month),
     average: month > monthOf(today) ? null : Math.round(spent / passed),
-    top: ops.filter((o) => isKind(o, 'expense') && o.base).sort((a, b) => b.base - a.base).slice(0, 5),
+    top: ops.filter((o) => isSpent(o) && o.base).sort((a, b) => b.base - a.base).slice(0, 5),
   };
 }
 
@@ -117,11 +126,12 @@ export const yearOf = (date) => date.slice(0, 4);
 export const years = (data, today) => [...new Set([yearOf(today), ...data.operations.map((o) => yearOf(o.date))])].sort();
 
 // what — 'expense', 'income' или номер категории
-const matches = (what) => (o) => !o.debt && (o.type === what || o.categoryId === what);
-export function monthly(data, year, what) {
+const matches = (what) => (o) => !o.debt && (kindOf(o) === what || categoryOf(o) === what);
+export const monthly = (data, year, what) => byMonth(data, year, what).map((x) => Math.max(0, x));
+function byMonth(data, year, what) {
   const sums = Array(12).fill(0);
   const fits = matches(what);
-  for (const o of data.operations) if (yearOf(o.date) === year && fits(o)) sums[o.date.slice(5, 7) - 1] += o.base;
+  for (const o of data.operations) if (yearOf(o.date) === year && fits(o)) sums[o.date.slice(5, 7) - 1] += worth(o);
   return sums;
 }
 
@@ -129,7 +139,10 @@ export function monthly(data, year, what) {
 export function yearFacts(data, year, today) {
   const past = String(year - 1).padStart(4, '0');
   const partial = year === yearOf(today);
-  const upTo = (y) => (o) => yearOf(o.date) === y && (!partial || o.date.slice(5) <= today.slice(5));
+  // Записи начались посреди прошлого года: и в этом году берём только с того же дня, иначе всё «выросло» в разы
+  const start = data.operations.filter((o) => o.type !== 'transfer' && !o.debt).map((o) => o.date).sort()[0];
+  const since = start && yearOf(start) === past && start.slice(5) > '01-01' ? start : null;
+  const upTo = (y) => (o) => yearOf(o.date) === y && (!partial || o.date.slice(5) <= today.slice(5)) && (!since || o.date.slice(5) >= since.slice(5));
   const ops = data.operations.filter((o) => yearOf(o.date) === year);
   const now = data.operations.filter(upTo(year));
   const before = data.operations.filter(upTo(past));
@@ -140,16 +153,18 @@ export function yearFacts(data, year, today) {
   // Средний месяц — только по законченным, начиная с первого, где есть записи
   const first = ops.map((o) => monthOf(o.date)).sort()[0];
   const full = first ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).filter((m) => m >= first && m < monthOf(today)) : [];
-  const spent = monthly(data, year, 'expense');
+  const spent = byMonth(data, year, 'expense');
   const costly = Math.max(...spent);
   return {
     early: partial && today.slice(5) < '01-04', past, partial, had, hasPast: before.some((o) => o.type !== 'transfer'),
     whole: totals(ops), now: totals(now), before: totals(before),
+    ahead: ops.some((o) => partial && o.date > today && o.type !== 'transfer' && !o.debt && o.base),
     expenses: byCategory(data, ops, 'expense'),
     more: shifts.filter((x) => x.by > 0).sort((a, b) => b.by - a.by).slice(0, 3),
     less: shifts.filter((x) => x.by < 0).sort((a, b) => a.by - b.by).slice(0, 3),
     average: full.length ? Math.round(full.reduce((sum, m) => sum + spent[m.slice(5) - 1], 0) / full.length) : null,
-    costly: costly ? spent.indexOf(costly) : null,
+    since,
+    costly: costly > 0 ? spent.indexOf(costly) : null,
   };
 }
 
@@ -168,10 +183,10 @@ export function search(data, month, filter) {
   return data.operations.filter((o) => {
     if (!everywhere && monthOf(o.date) !== month) return false;
     if (filter.type && !isKind(o, filter.type)) return false;
-    if (filter.categoryId && (o.debt || o.categoryId !== filter.categoryId)) return false;
+    if (filter.categoryId && (o.debt || categoryOf(o) !== filter.categoryId)) return false;
     if (filter.accountId && o.accountId !== filter.accountId && o.toAccountId !== filter.accountId) return false;
     if (!words.length) return true;
-    const where = plain([o.note, names.get(o.categoryId), names.get(o.accountId), names.get(o.toAccountId),
+    const where = plain([o.refund ? 'возврат' : '', o.note, names.get(categoryOf(o)), names.get(o.accountId), names.get(o.toAccountId),
       moneyInput(o.amount), moneyInput(o.amount).replace(',', '.')].filter(Boolean).join(' '));
     return words.every((w) => where.includes(w));
   });
