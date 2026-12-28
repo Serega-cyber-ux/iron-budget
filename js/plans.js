@@ -75,9 +75,11 @@ export function buildGoal(data, draft, original, id) {
   };
 }
 
-export function addToGoal(goal, amount) {
+// date — запоминаем взнос, чтобы сказать, когда накопится вся сумма
+const HISTORY = 60;
+export function addToGoal(goal, amount, date) {
   need(goal.saved + amount >= 0, 'Нельзя взять больше, чем отложено.');
-  return { ...goal, saved: goal.saved + amount };
+  return { ...goal, saved: goal.saved + amount, ...(date ? { log: [...(goal.log ?? []), { date, amount }].slice(-HISTORY) } : {}) };
 }
 
 // --- Платежи: разовые и регулярные ---

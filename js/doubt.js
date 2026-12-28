@@ -9,7 +9,9 @@ const MUCH = 10000000; // с 100 000 ₴ смотрим, не лишний ли 
 const TIMES = 10;
 
 // original — прежний вид записи, если её правят
-export function doubts(data, operation, original, today) {
+// again — повторяют нарочно, про такую же запись не спрашиваем
+const plain = (s) => s.trim().toLowerCase().replaceAll('ё', 'е');
+export function doubts(data, operation, original, today, again = false) {
   const others = data.operations.filter((o) => o.id !== operation.id);
   const list = [];
   const account = data.accounts.find((a) => a.id === operation.accountId);
@@ -24,6 +26,8 @@ export function doubts(data, operation, original, today) {
     list.push(`Сумма намного больше обычной: ${formatMoney(operation.amount, operation.currency)}.`);
   }
   const { date } = operation;
+  const twin = !original && !again && !operation.debt && others.find((o) => !o.debt && !o.split && ['type', 'date', 'amount', 'currency', 'accountId', 'toAccountId', 'categoryId', 'refund'].every((k) => (o[k] ?? null) === (operation[k] ?? null)) && plain(o.note) === plain(operation.note));
+  if (twin) list.push(`Такая запись уже есть: ${twin.note.trim() ? `${twin.note.trim()}, ` : ''}${formatMoney(twin.amount, twin.currency)}, ${dayLabel(date)}.`);
   if (date !== original?.date) {
     if (date > addDays(today, AHEAD)) list.push(`Дата в будущем: ${dayLabel(date)}.`);
     else if (date < addDays(today, -YEAR) && !others.some((o) => o.date <= date)) list.push(`Дата давняя: ${dayLabel(date)}.`);

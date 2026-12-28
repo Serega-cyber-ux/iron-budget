@@ -14,14 +14,14 @@ import { offlineHint, offlineLabel, hasUpdate } from './offline.js';
 import { CURRENCIES, formatMoney, rateInput } from './money.js';
 import { dayHead, dayLabel, dayOf, greeting, weekday, monthLabel, monthOf, shortDay, toDate } from './dates.js';
 import {
-  accountBalances, balance, byCategory, categoryOf, byDay, comparison, daily as spentByDay, inMonth, isEverywhere, isFiltered,
+  accountBalances, balance, byCategory, categoryOf, biggestChange, byDay, comparison, daily as spentByDay, inMonth, isEverywhere, isFiltered,
   isInvest, missingRates, monthFacts, months, rateOf, search, summary, totals,
 } from './stats.js';
 import { bankCard, firstCard, homeCard } from './home-view.js';
 import { allowance, limitState, partial } from './budget.js';
 import { budgetLimits, daysOf, isOwnMonth, limitTotal, lost, periodFor, periodOf, periodWords } from './period.js';
 import { dayChart } from './chart.js';
-import { forecast } from './forecast.js';
+import { forecast, ordinaryDay } from './forecast.js';
 import { link } from './sections.js';
 import { daysWord, gaps, pauseDates, pauseNow, quietDay } from './pause.js';
 import { weekReport } from './week.js';
@@ -150,6 +150,13 @@ function firstDay(doc, state, actions) {
   ];
 }
 
+// «Больше всего прибавила Еда»: нажал — видно записи
+function whyChanged(doc, data, versus, actions) {
+  const x = biggestChange(data, versus);
+  return x && el(doc, 'span', { id: 'why' }, x.by > 0 ? ' Больше всего прибавилось: ' : ' Больше всего убавилось: ',
+    el(doc, 'a', { class: 'inline', href: '#operations', click: () => actions.onFilter({ type: 'expense', categoryId: x.category.id }) }, `«${x.category.name}», ${x.by > 0 ? '+' : '−'}${formatMoney(Math.abs(x.by))}`), '.');
+}
+
 // Всё про один месяц: и для «Обзора», и для «Отчётов»
 function monthBlocks(doc, state, actions, month, top) {
   const { data, today } = state;
@@ -159,6 +166,7 @@ function monthBlocks(doc, state, actions, month, top) {
   const past = versus.early || versus.since ? [] : versus.before;
   const [thisTime, lastTime] = [totals(versus.now), totals(past)];
   const facts = monthFacts(data, month, today);
+  const ordinary = ordinaryDay(data, month, today);
   const days = spentByDay(data, month);
   const list = (title, type, total, limit = Infinity) => {
     const rows = byCategory(data, ops, type);
@@ -183,7 +191,7 @@ function monthBlocks(doc, state, actions, month, top) {
       el(doc, 'div', { class: 'tiles' },
         el(doc, 'section', { class: 'card' }, uiTile(doc, 'down'), el(doc, 'h2', {}, 'Доход'), tileSum(doc, 'income', now.income), change(doc, thisTime.income, lastTime.income, 'income-change')),
         el(doc, 'section', { class: 'card' }, uiTile(doc, 'up'), el(doc, 'h2', {}, 'Расход'), tileSum(doc, 'expense', now.expense), change(doc, thisTime.expense, lastTime.expense, 'expense-change'))),
-      lastTime.income || lastTime.expense ? el(doc, 'p', { class: 'hint', id: 'versus' }, `«Было» — это ${period}.`) : versus.since ? el(doc, 'p', { class: 'hint', id: 'since' }, `Записи начались ${shortDay(versus.since)}, поэтому сравнивать с прошлым месяцем пока не с чем.`) : versus.early && versus.before.length ? el(doc, 'p', { class: 'hint', id: 'early' }, 'Сравнение с прошлым месяцем появится 4-го числа.') : null,
+      lastTime.income || lastTime.expense ? el(doc, 'p', { class: 'hint' }, el(doc, 'span', { id: 'versus' }, `«Было» — это ${period}.`), whyChanged(doc, data, versus, actions)) : versus.since ? el(doc, 'p', { class: 'hint', id: 'since' }, `Записи начались ${shortDay(versus.since)}, поэтому сравнивать с прошлым месяцем пока не с чем.`) : versus.early && versus.before.length ? el(doc, 'p', { class: 'hint', id: 'early' }, 'Сравнение с прошлым месяцем появится 4-го числа.') : null,
       restFacts(doc, data, month),
     ],
     chart: () => (now.expense ? card(doc, 'Расходы по дням', dayChart(doc, days, month,
@@ -196,6 +204,7 @@ function monthBlocks(doc, state, actions, month, top) {
       fact(doc, 'Остаток на конец', formatMoney(facts.end)),
       investedIn(data, ops) ? fact(doc, 'Вложено за месяц', formatMoney(investedIn(data, ops)), 'month-invested') : null,
       facts.average === null ? null : fact(doc, 'Средний расход в день', formatMoney(facts.average), 'average'),
+      ordinary === null ? null : fact(doc, 'Обычный день, без крупных трат', formatMoney(ordinary), 'ordinary'),
       fact(doc, 'Операций', String(ops.length)))),
   };
 }

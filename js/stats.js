@@ -102,6 +102,19 @@ export function comparison(data, month, today) {
   return { early, since, previous, last, full: last === daysIn(previous), now: upTo(inMonth(data, month)), before: upTo(inMonth(data, previous)) };
 }
 
+// Из-за чего расход изменился: категория с самой большой разницей в ту же сторону. null — новости нет
+const NEWS = 10000; // меньше 100 ₴ — не новость
+export function biggestChange(data, { early, since, now, before }) {
+  if (early || since || !before.length) return null;
+  const by = new Map();
+  for (const [ops, sign] of [[now, 1], [before, -1]]) for (const o of ops) if (isKind(o, 'expense')) by.set(categoryOf(o), (by.get(categoryOf(o)) ?? 0) + sign * worth(o));
+  const total = [...by.values()].reduce((s, x) => s + x, 0);
+  if (Math.abs(total) < NEWS) return null;
+  const [id, diff] = [...by].sort((a, b) => (b[1] - a[1]) * Math.sign(total))[0];
+  const category = data.categories.find((c) => c.id === id);
+  return category && diff * Math.sign(total) >= NEWS ? { category, by: diff } : null;
+}
+
 // Расход по дням месяца: [сумма за 1-е, за 2-е, …]
 export function daily(data, month) {
   const days = Array(daysIn(month)).fill(0);

@@ -677,6 +677,18 @@ const actions = {
     const debt = parseDebt(shown(), view.quick.text, today());
     if (debt) return openDebt(debt);
     if (ready(draft)) return run(() => saveQuick(draft));
+    // Строка понятна, но запись странная: вопрос виден сразу, а не после «Сохранить»
+    if (draft.sure && (draft.currency === 'UAH' || Boolean(draft.base))) {
+      const o = buildOperation(store.data, draft, null, newId());
+      const list = doubts(store.data, o, null, today());
+      if (list.length) {
+        const here = route().page.id === 'add';
+        nextFocus = here ? '' : 'doubt';
+        openAdd({ ...draft, doubt: { key: doubtKey(o), list } });
+        if (here) document.getElementById('doubt')?.scrollIntoView({ block: 'center' });
+        return;
+      }
+    }
     const ask = payWith(shown(), view.quick.text, today());
     if (!ask.length) return openAdd(draft);
     view.quick.ask = ask;
@@ -809,7 +821,7 @@ const actions = {
     });
   },
   onRepeat(operation) {
-    openAdd({ ...draftLike(shown(), operation, today()), hint: 'Копия записи с сегодняшней датой. Проверьте и сохраните.' });
+    openAdd({ ...draftLike(shown(), operation, today()), again: true, hint: 'Копия записи с сегодняшней датой. Проверьте и сохраните.' });
   },
   onTemplate(template) {
     const { operation, draft } = useTemplate(shown(), template, today(), newId());
@@ -895,7 +907,7 @@ const actions = {
       const original = find('operations', id);
       const o = buildOperation(store.data, draft, original, newId());
       const asked = yes && draft.doubt?.key === doubtKey(o);
-      const list = asked ? [] : doubts(store.data, o, original, today());
+      const list = asked ? [] : doubts(store.data, o, original, today(), draft.again);
       draft.doubt = list.length ? { key: doubtKey(o), list } : null;
       const parts = !original && isSplit(draft) ? buildSplit(store.data, draft, newId) : null;
       if (list.length) throw new FormError('', 'doubt');
@@ -990,7 +1002,7 @@ const actions = {
     (draft, id) => buildGoal(store.data, draft, find('goals', id), newId()),
     (g) => change(`Цель «${g.name}» сохранена`, put('goals', g), 'goals')),
   onAddToGoal: (sign) => save(
-    (draft, id) => ({ sum: positive(draft.amount), next: addToGoal(find('goals', id), sign * positive(draft.amount)) }),
+    (draft, id) => ({ sum: positive(draft.amount), next: addToGoal(find('goals', id), sign * positive(draft.amount), today()) }),
     ({ sum, next }) => change(`«${next.name}»: ${sign > 0 ? 'отложено' : 'взято'} ${formatMoney(sum, next.currency)}`, put('goals', next), 'goals'), 'add'),
   onSavePayment: () => save(
     (draft, id) => buildPayment(store.data, draft, find('payments', id), newId()),

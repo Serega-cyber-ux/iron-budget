@@ -398,7 +398,7 @@ function parseAside(data, text, today) {
       }
       // Входит в «Откладывать каждый месяц» — засчитываем и там
       if (planned && ((picked && planned.goal?.id === picked.id) || !picked)) return { label, edit: putAside(current, amount, date, newId()) };
-      return { label, edit: put('goals', addToGoal(picked, amount)) };
+      return { label, edit: put('goals', addToGoal(picked, amount, date)) };
     },
   };
 }
@@ -438,7 +438,7 @@ function parseTake(data, text, today) {
     ...(goal.accountId ? { offerAccount: to, accountLabel: 'На счёт', not: goal.accountId, currency } : {}),
     build(current, x, newId) {
       need(sum.minor <= saved, 'Нельзя взять больше, чем отложено.');
-      if (!goal.accountId) return { label, edit: put('goals', addToGoal(goal, -sum.minor)) };
+      if (!goal.accountId) return { label, edit: put('goals', addToGoal(goal, -sum.minor, date)) };
       need(accountOf(current, x.offerAccount), 'Нет второго счёта в этой валюте.');
       const operation = moveOperation(current, { date, amount: sum.minor, currency, from: goal.accountId, to: x.offerAccount, note: `Взято: ${goal.name}` }, newId(), today);
       return { label, operation, edit: put('operations', operation) };
