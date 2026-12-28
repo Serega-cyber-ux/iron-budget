@@ -42,11 +42,15 @@ export function pushPage(doc, { data, draft, push, lock }, actions, page) {
     return [card(doc, 'Здесь не получится', text(doc, 'Этот браузер не поддерживает уведомления. На iPhone откройте приложение значком с экрана «Домой», а не в Safari.'))];
   }
   return [
-    options(doc, draft, actions, lock, isOn(data, 'budget')),
+    el(doc, 'section', { class: 'card', id: 'push-honest' }, el(doc, 'h2', {}, 'Для опытных: нужен свой сервер'),
+      text(doc, 'Сам телефон не умеет напоминать, пока приложение закрыто: сообщение должен прислать сервер. Общего сервера у Iron Budget нет, чтобы ваши данные никому не достались.'),
+      text(doc, 'Свой сервер настраивают один раз с компьютера, в бесплатном аккаунте Cloudflare. Если он уже работает для WINTER ARC, подойдёт он же.'),
+      text(doc, 'Без сервера ничего не теряется: сроки платежей и долгов видны на «Обзоре», когда вы открываете приложение.')),
     form(doc, draft, actions.onPushOn, page.back,
       el(doc, 'h2', {}, 'Подключение'),
-      text(doc, 'Подойдёт тот же сервер, что у WINTER ARC: ничего нового настраивать не нужно. Скопируйте оттуда адрес.'),
-      field(doc, draft, 'url', 'Адрес сервера', { type: 'url', inputmode: 'url', autocapitalize: 'off', placeholder: 'имя.workers.dev' })),
+      text(doc, 'Вставьте адрес своего сервера, и уведомления включатся.'),
+      field(doc, draft, 'url', 'Адрес сервера', { type: 'url', inputmode: 'url', autocapitalize: 'off', placeholder: 'Вставьте адрес целиком' })),
+    options(doc, draft, actions, lock, isOn(data, 'budget')),
     card(doc, null, text(doc, PRIVACY)),
   ];
 }

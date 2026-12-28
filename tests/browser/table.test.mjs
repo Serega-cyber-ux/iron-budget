@@ -10,7 +10,7 @@ const save = (page) => page.getByRole('button', { name: 'Сохранить та
 test('таблица сохраняется файлом за выбранный период', async (t) => {
   const { page, errors } = await open(t, { viewport: { width: 430, height: 932 } });
   await load(page, sample());
-  await page.getByRole('link', { name: 'Операции в таблицу (CSV)' }).click();
+  await page.getByRole('link', { name: 'Операции для Excel' }).click();
   await page.getByRole('heading', { level: 1, name: 'Таблица операций' }).waitFor();
   const [download] = await Promise.all([page.waitForEvent('download'), save(page)]);
   await page.locator('#message', { hasText: 'Таблица готова, операций: 4' }).waitFor();

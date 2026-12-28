@@ -66,7 +66,7 @@ test('токен: подключить, загрузить, спросить о 
   await page.evaluate(() => { location.hash = 'bank'; });
   await page.locator('#mono-token').fill('не токен');
   await click(page, 'Подключить');
-  await page.getByRole('alert').getByText('не похоже на токен').waitFor();
+  await page.getByRole('alert').getByText('не похоже на ключ').waitFor();
   assert.equal(asked.length, 0);
   await page.locator('#mono-token').fill(TOKEN);
   await click(page, 'Подключить');
@@ -89,7 +89,7 @@ test('токен: подключить, загрузить, спросить о 
   assert.ok(!(await readFile(await download.path(), 'utf8')).includes(TOKEN), 'в копии нет токена');
   await page.evaluate(() => { location.hash = 'bank'; });
   await click(page, 'Отключить');
-  await message(page, 'токен удалён');
+  await message(page, 'ключ удалён');
   assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes(TOKEN));
   assert.deepEqual(errors, []);
 });

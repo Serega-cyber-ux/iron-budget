@@ -4,6 +4,7 @@ import { NEAR } from './budget.js';
 import { MONTHS, addDays, monthOf, previousMonth, toDate } from './dates.js';
 import { formatMoney } from './money.js';
 import { debtLeft, terms } from './plans.js';
+import { quietDay } from './pause.js';
 import { savingReminders } from './saving.js';
 import { inMonth, isKind, totals } from './stats.js';
 import { budgetLimits, limitTotal, periodOf, within } from './period.js';
@@ -110,7 +111,7 @@ export function reminders(data, settings, now) {
   }
   if (settings.daily === 'on') {
     // Сегодня уже что-то записано — напоминать незачем
-    for (let date = data.operations.some((o) => o.date === today) ? addDays(today, 1) : today; date <= last; date = addDays(date, 1)) {
+    for (let date = data.operations.some((o) => o.date === today) || quietDay(data, today) === 'done' ? addDays(today, 1) : today; date <= last; date = addDays(date, 1)) {
       list.push({ id: `daily@${date}`, at: moment(date, settings.dailyTime), title: 'Запишите траты за сегодня', body: 'Если что-то потратили, добавьте, пока помните.' });
     }
   }

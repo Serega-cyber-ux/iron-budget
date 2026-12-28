@@ -125,7 +125,7 @@ export function plans(doc, state, actions) {
     invest: () => investCard(doc, state),
     cushion: () => cushionCard(doc, state),
     wishes: () => wishCard(doc, state),
-    quiet: () => quietCard(doc, state),
+    quiet: () => quietCard(doc, state, actions),
     rest: () => restCard(doc, state),
     goals: () => card(doc, 'Накопления',
       data.goals.length ? null : text(doc, 'Задайте цель и сумму, приложение посчитает, сколько откладывать в месяц.'),

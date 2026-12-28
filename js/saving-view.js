@@ -214,7 +214,7 @@ export function wishPage(doc, state, actions, page) {
 
 // --- Дни без трат ---
 
-export function quietCard(doc, { data, today }) {
+export function quietCard(doc, { data, today }, actions) {
   const s = quietState(data, today);
   if (!s) return card(doc, 'Дни без трат', text(doc, 'Здесь будет видно, сколько дней в месяце прошло без расходов.'));
   return el(doc, 'section', { class: 'card', id: 'quiet-card' }, el(doc, 'h2', {}, 'Дни без трат'),
@@ -223,7 +223,7 @@ export function quietCard(doc, { data, today }) {
       s.before === null ? null : fact(doc, 'В прошлом месяце', String(s.before)),
       fact(doc, 'Подряд сейчас', String(s.streak), 'quiet-streak')),
     s.unknown ? text(doc, `Дней без записей: ${s.unknown}. Были ли в них траты, неизвестно, поэтому они не считаются.`) : null,
-    s.today ? text(doc, 'Сегодня трат пока нет.') : null);
+    s.done ? text(doc, '✓ Сегодня без трат') : s.today ? button(doc, 'Сегодня без трат', actions.onQuietDay, 'plain') : null);
 }
 
 // --- Сколько остаётся ---

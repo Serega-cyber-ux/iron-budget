@@ -5,7 +5,7 @@ import { chips, field } from './forms.js';
 import { formatMoney } from './money.js';
 import { MIN_PASSWORD } from './sync.js';
 
-const PRIVACY = 'Записи шифруются на устройстве, код на сервер не уходит. Сервер видит только сколько записей, их размер и когда они менялись. Токен monobank и код на экран не передаются.';
+const PRIVACY = 'Записи шифруются на устройстве, код на сервер не уходит. Сервер видит только сколько записей, их размер и когда они менялись. Ключ monobank и код на экран не передаются.';
 
 function cloudCards(doc, { cloud, cloudForm: f, push }, actions) {
   if (cloud.on) {
@@ -42,13 +42,13 @@ function cloudCards(doc, { cloud, cloudForm: f, push }, actions) {
   }
   if (!f.open) {
     return [card(doc, 'Автоматически',
-      text(doc, 'Записи сами появляются на всех ваших устройствах через ваш сервер. По умолчанию выключено.'),
+      text(doc, 'Записи сами появляются на всех ваших устройствах через ваш собственный сервер. Это для опытных: сервер нужно один раз настроить с компьютера. Без него переносите записи файлом — ниже.'),
       button(doc, 'Настроить', actions.onCloudOpen, 'plain'))];
   }
   if (!f.url && push.url) f.url = push.url.split('/').pop();
   return [el(doc, 'form', { class: 'card', novalidate: '', submit: (e) => { e.preventDefault(); actions.onCloudStart(); } },
     el(doc, 'h2', {}, 'Автоматически'),
-    field(doc, f, 'url', 'Адрес сервера — подойдёт тот же, что у WINTER ARC', { id: 'cloud-url', type: 'url', inputmode: 'url', autocapitalize: 'off', placeholder: 'имя.workers.dev' }),
+    field(doc, f, 'url', 'Адрес вашего сервера — тот же, что у уведомлений', { id: 'cloud-url', type: 'url', inputmode: 'url', autocapitalize: 'off', placeholder: 'Вставьте адрес целиком' }),
     chips(doc, f, 'how', 'Это устройство', [['create', 'Первое'], ['join', 'Есть код']], actions.onCloudDraw),
     f.how === 'join' ? field(doc, f, 'code', 'Код с другого устройства', { id: 'cloud-join', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', placeholder: 'IB-XXXX-XXXX-XXXX-XXXX-XXXX' }) : null,
     f.how === 'join' ? text(doc, 'Записи с обоих устройств объединятся. Прежние данные можно будет вернуть в «Ещё».') : null,

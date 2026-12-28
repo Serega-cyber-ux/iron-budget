@@ -269,6 +269,8 @@ export function createStore({ local, idb, locks, now = () => new Date(), idbWait
     // Файл с копией сохранён
     markBackup: inTurn(() => write(data, undoList, changes, { at: now().toISOString(), rev: rev + 1 })),
     get undoCount() { return undoList.length; },
+    // Когда копию сохраняли последний раз; rev 0 — ещё ни разу
+    get lastBackup() { return backup?.rev ? { at: backup.at, changed: rev > backup.rev } : null; },
     // Есть правки, которых нет в файле, и файл старше недели
     get backupDue() {
       return Boolean(backup) && rev > backup.rev

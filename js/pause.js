@@ -39,6 +39,13 @@ export function unknownDays(data, today) {
   return (date) => list.some((g) => g.from <= date && date <= g.to);
 }
 
+// Сегодня без трат: null — траты есть, 'ask' — можно отметить, 'done' — уже отмечено
+export function quietDay(data, today) {
+  if (!data.operations.length || data.operations.some((o) => o.date === today && o.type === 'expense' && !o.debt)) return null;
+  return data.settings.some((s) => s.id.startsWith(CALM) && s.value.from <= today && today <= s.value.to) ? 'done' : 'ask';
+}
+export const markQuiet = (today) => putSetting(`${CALM}${today}`, { from: today, to: today });
+
 // О чём спросить сейчас. Сегодняшняя запись пропуск не объясняет, поэтому в тот же день ещё спрашиваем
 export function pauseNow(data, today) {
   const last = gaps(data, today).at(-1);

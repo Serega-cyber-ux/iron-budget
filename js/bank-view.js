@@ -99,9 +99,9 @@ function connected(doc, { data, bank, mono }, actions) {
 
 const connecting = (doc, { bank }, actions) => el(doc, 'form', { class: 'card', novalidate: '', submit: (e) => { e.preventDefault(); actions.onMonoConnect(); } },
   el(doc, 'h2', {}, 'Загружать автоматически'),
-  text(doc, 'Нужен личный токен monobank: откройте в браузере api.monobank.ua, войдите через приложение банка и скопируйте токен.'),
-  field(doc, bank, 'token', 'Токен', { id: 'mono-token', type: 'password', autocapitalize: 'off', spellcheck: 'false' }),
-  text(doc, 'Токен позволяет только смотреть операции, платить с ним нельзя. Он хранится на этом устройстве, не попадает в копии и синхронизацию и уходит только в monobank. Никому его не пересылайте.'),
+  text(doc, 'Нужен личный ключ доступа — банк называет его «токен». Откройте в браузере api.monobank.ua, войдите через приложение банка, скопируйте ключ и вставьте сюда.'),
+  field(doc, bank, 'token', 'Ключ доступа monobank', { id: 'mono-token', type: 'password', autocapitalize: 'off', spellcheck: 'false' }),
+  text(doc, 'Ключ позволяет только смотреть операции, платить с ним нельзя. Он хранится на этом устройстве, не попадает в копии и синхронизацию и уходит только в monobank. Никому его не пересылайте.'),
   bank.error ? el(doc, 'p', { class: 'error', role: 'alert' }, bank.error) : null,
   el(doc, 'button', { class: 'button', type: 'submit' }, 'Подключить'));
 
@@ -111,7 +111,7 @@ export function bankPage(doc, state, actions) {
   return [
     ...(state.mono.on ? connected(doc, state, actions) : [connecting(doc, state, actions)]),
     card(doc, 'Выписка из файла',
-      text(doc, 'В приложении monobank откройте карту, закажите выписку за нужный период в формате CSV и сохраните её в «Файлы». Потом выберите этот файл здесь.'),
+      text(doc, 'В приложении monobank откройте карту, закажите выписку за нужный период, выберите формат CSV (это таблица) и сохраните её в «Файлы». Потом выберите этот файл здесь.'),
       el(doc, 'label', { class: 'button plain' }, 'Выбрать файл', input),
       text(doc, 'Перед записью вы всё увидите. Ту же выписку можно загрузить снова: операции не задвоятся. Файл читается на этом устройстве и никуда не уходит.')),
   ];

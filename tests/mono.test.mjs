@@ -86,7 +86,7 @@ test('ошибки: повтор позже, неверный токен бол�
   answer = 403;
   env.pass(400);
   await env.mono.step(async () => {});
-  assert.match(env.mono.error, /не принял токен/);
+  assert.match(env.mono.error, /не принял ключ/);
   const { length } = env.calls;
   env.pass(4000);
   await env.mono.step(async () => {});

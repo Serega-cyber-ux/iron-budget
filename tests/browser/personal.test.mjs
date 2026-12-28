@@ -64,6 +64,7 @@ test('оформление: видно сразу, сохраняется сам
   assert.ok(await page.locator('#message').isHidden(), 'без изменений и сохранять нечего');
 
   await go(page, 'look');
+  await page.locator('#all-themes').click();
   await click(page, 'Мятный');
   assert.equal(await color(page, 'body'), 'rgb(241, 250, 246)');
   await leave(page);
@@ -105,6 +106,7 @@ test('закрыли приложение на странице оформлен
 test('вкладки оформления: каждая настройка действует, шаг назад, сброс', async (t) => {
   const { page, errors } = await open(t);
   await go(page, 'look');
+  await page.locator('#all-themes').click();
   assert.equal(await page.locator('.theme').count(), 29);
   await page.getByRole('radio', { name: 'Светлые' }).check();
   const light = await page.locator('.theme').count();
@@ -168,6 +170,7 @@ test('вкладки оформления: каждая настройка де�
 test('код темы: скопировать, вставить, неверный не ломает', async (t) => {
   const { page, errors } = await open(t, { permissions: ['clipboard-read', 'clipboard-write'] });
   await go(page, 'look');
+  await page.locator('#all-themes').click();
   await click(page, 'Ретро-волна');
   await click(page, 'Мои темы');
   await click(page, 'Скопировать код');

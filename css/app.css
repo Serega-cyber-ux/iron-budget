@@ -360,6 +360,7 @@ li[data-side="repeat"][data-ready]::before { color: var(--income); }
 
 .card p + h2, .card p + .chips { margin-top: 18px; }
 .card .button { text-align: center; }
+#all-themes { margin: 12px 0; }
 /* Карточки внутри «Копилки»: без своей рамки, через линию */
 .joined > .card { margin: 0; padding: 14px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .joined > .card::before, .joined > .card::after { content: none; }
@@ -571,7 +572,7 @@ input, select, textarea { font: inherit; font-size: max(16px, 1em); }
 /* Переключатель вида: одна полоса */
 .chips.segments div { flex-wrap: nowrap; gap: 4px; padding: 4px; border: var(--border) solid var(--line); border-radius: calc(var(--radius-small) + 4px); background: var(--raised); }
 .chips.segments label { flex: 1; min-width: 0; }
-.chips.segments label > span { justify-content: center; padding: 4px 6px; border-color: transparent; background: none; }
+.chips.segments label > span { justify-content: center; padding: 4px 6px; overflow-wrap: normal; white-space: nowrap; font-size: min(1em, 4.4vw); border-color: transparent; background: none; }
 .chips.segments input:checked + span { background: linear-gradient(180deg, var(--button), var(--button-deep)); box-shadow: 0 6px 16px -8px var(--glow); color: var(--on-accent); }
 
 /* Страница оформления */
