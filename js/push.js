@@ -13,7 +13,7 @@ const TIMEOUT = 15000;
 export function serverAddress(text) {
   const host = text.trim().replace(/^https:\/\//i, '').split('/')[0].toLowerCase();
   if (!/^([a-z0-9-]+\.)+workers\.dev$/.test(host)) {
-    throw new FormError('Адрес должен заканчиваться на workers.dev, например имя.workers.dev. Скопируйте его из WINTER ARC.');
+    throw new FormError('Это не похоже на адрес вашего сервера. Скопируйте его целиком: в конце должно быть workers.dev.');
   }
   return `https:${'//'}${host}`;
 }

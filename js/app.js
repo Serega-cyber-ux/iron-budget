@@ -1,4 +1,4 @@
-import { calm, pauseDates, pauseNow, sawPause } from './pause.js';
+import { calm, pauseDates, markQuiet, pauseNow, sawPause } from './pause.js';
 import { doubtKey, doubts } from './doubt.js';
 import { BANK_KEY, HOME_KEY, homeHint, wantsBank } from './home.js';
 import { buildSplit, emptyPart, isSplit } from './split.js';
@@ -113,6 +113,8 @@ const view = {
   busy: false,
   lookTab: 'templates',
   lookMode: 'all', // какие шаблоны показывать
+  lookAll: false, // раскрыты ли все темы
+  opened: new Set(), // раскрытые части «Ещё»
   lookUndo: [], // шаги на странице оформления
   styleFound: '',
   themeForm: { name: '', code: '' },
@@ -251,6 +253,7 @@ function render() {
     previous: store.previous,
     lastChange: store.lastChange,
     backupDue: store.backupDue,
+    lastBackup: store.lastBackup,
     today: today(),
     item: r.item,
     draft: draftOf(r),
@@ -271,6 +274,22 @@ function toTop() {
   const target = (empty && document.getElementById(empty)) || content;
   target.focus({ preventScroll: true });
 }
+
+// Начали исправлять — красная подпись больше не нужна. Ошибка под полем гаснет от правки этого поля
+function calmError({ target }) {
+  const box = target.closest('form, section');
+  if (!box) return;
+  const draft = draftOf(route());
+  const owners = [draft, draft?.add, draft?.repay, draft?.limits, view.quick, view.themeForm, view.bank, view.bank.setup, view.cloud].filter(Boolean);
+  for (const note of box.querySelectorAll('.error[role="alert"]')) {
+    const place = note.id.endsWith('-error') ? note.id.slice(0, -'-error'.length) : '';
+    if (place && ![target.id, target.name].includes(place)) continue;
+    for (const owner of owners) {
+      for (const key of ['error', 'hintError', 'codeError']) if (owner[key] && owner[key] === note.textContent) { owner[key] = ''; note.remove(); }
+    }
+  }
+}
+for (const type of ['input', 'change']) content.addEventListener(type, calmError);
 
 // Ошибка могла остаться за краем экрана: показываем её вместе с полем
 function showProblem() {
@@ -566,6 +585,7 @@ const actions = {
     return null;
   }),
   onPauseCalm: (pause) => run(() => planChange(`${pauseDates(pause)}: трат не было`, calm(pause, today()))),
+  onQuietDay: () => run(() => planChange('Сегодня без трат', markQuiet(today()))),
   onPauseHide: () => run(() => planChange('Вопрос о перерыве скрыт', sawPause(today()))),
   onMonthClose: () => run(() => planChange('Итог месяца закрыт', closeMonth(today()))),
   onMonthOpen(month) {
@@ -946,6 +966,11 @@ const actions = {
     Object.assign(draftOf(route()), step);
     render();
   },
+  onLookAll() {
+    view.lookAll = !view.lookAll;
+    render();
+    document.getElementById('all-themes').focus({ preventScroll: true });
+  },
   onLookMode(focusId) {
     view.lookMode = focusId.slice('mode-'.length);
     render();
@@ -1206,7 +1231,7 @@ const actions = {
   onMonoOff: () => run(() => {
     mono.disconnect();
     view.bank = noBank();
-    return { text: 'monobank отключён, токен удалён с устройства. Загруженные операции остались.' };
+    return { text: 'monobank отключён, ключ удалён с устройства. Загруженные операции остались.' };
   }),
   // Похожие могли прийти с нескольких карт: разбираем по одному счёту
   onMonoReview: () => run(() => {

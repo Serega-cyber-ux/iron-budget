@@ -52,7 +52,7 @@ export function createMono({ win, local, now = () => Date.now() }) {
     } catch {
       throw new DataError('банк не ответил. Проверьте интернет');
     }
-    if (response.status === 403 || response.status === 401) throw Object.assign(new DataError('банк не принял токен. Создайте новый и подключите снова'), { rejected: true });
+    if (response.status === 403 || response.status === 401) throw Object.assign(new DataError('банк не принял ключ. Создайте новый и подключите снова'), { rejected: true });
     if (response.status === 429) throw new DataError('банк просит подождать минуту');
     if (!response.ok) throw new DataError(`банк ответил ошибкой ${response.status}`);
     const body = await response.json().catch(() => null);
@@ -72,7 +72,7 @@ export function createMono({ win, local, now = () => Date.now() }) {
 
     async connect(text) {
       const token = text.trim();
-      if (!/^[\w-]{20,100}$/.test(token)) throw new FormError('Это не похоже на токен: скопируйте его целиком со страницы банка.');
+      if (!/^[\w-]{20,100}$/.test(token)) throw new FormError('Это не похоже на ключ: скопируйте его целиком со страницы банка.');
       const info = await ask(token, '/personal/client-info');
       const accounts = (info.accounts ?? []).filter((a) => CODES[a.currencyCode]).map((a) => ({
         id: a.id, currency: CODES[a.currencyCode], pan: String(a.maskedPan?.[0] ?? '').slice(-4), kind: a.type === 'fop' ? 'ФОП' : '',

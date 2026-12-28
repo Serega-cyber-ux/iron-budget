@@ -72,14 +72,20 @@ const fonts = (doc, name, label, value, actions) => {
   return el(doc, 'label', { class: 'field' }, el(doc, 'span', {}, label), box);
 };
 
+// Сначала несколько непохожих тем; своя выбранная видна всегда
+const FIRST = ['iron', 'cinematic', 'ocean', 'graphite', 'light', 'paper'];
+const firstThemes = (chosen) => (FIRST.includes(chosen) || !PRESETS[chosen] ? FIRST : [chosen, ...FIRST.slice(0, -1)]);
+
 const TAB = {
-  templates(doc, { draft, lookMode, styleFound }, actions) {
-    const list = Object.entries(PRESETS).filter(([, p]) => lookMode === 'all' || (lookMode === 'dark') === p.dark);
+  templates(doc, { draft, lookMode, lookAll, styleFound }, actions) {
+    const all = Object.keys(PRESETS).length;
+    const list = !lookAll ? firstThemes(draft.preset).map((id) => [id, PRESETS[id]]) : Object.entries(PRESETS).filter(([, p]) => lookMode === 'all' || (lookMode === 'dark') === p.dark);
     const words = { description: draft.description };
     return [
       card(doc, null,
-        chips(doc, { mode: lookMode }, 'mode', `Шаблонов: ${list.length}`, [['all', 'Все'], ['dark', 'Тёмные'], ['light', 'Светлые']], actions.onLookMode),
+        !lookAll ? null : chips(doc, { mode: lookMode }, 'mode', `Шаблонов: ${list.length}`, [['all', 'Все'], ['dark', 'Тёмные'], ['light', 'Светлые']], actions.onLookMode),
         el(doc, 'div', { class: 'themes' }, list.map(([id, p]) => themeCard(doc, `theme-${id}`, p.name, { preset: id }, draft.preset === id, () => actions.onTheme({ preset: id, overrides: {} }, `theme-${id}`)))),
+        el(doc, 'button', { type: 'button', class: 'button plain', id: 'all-themes', 'aria-expanded': String(lookAll), click: actions.onLookAll }, lookAll ? 'Показать меньше' : `Все темы: ${all}`),
         toggle(doc, 'auto', 'Светлая или тёмная — как на устройстве', draft.auto, (on, id) => actions.onTheme({ auto: on }, id))),
       card(doc, 'Описать стиль словами',
         el(doc, 'label', { class: 'field' }, el(doc, 'span', {}, 'Какой вид вы хотите'), area(doc, 'description', words, 'Например: светлый, спокойный, мятные акценты, округлый шрифт')),

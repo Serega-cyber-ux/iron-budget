@@ -23,7 +23,7 @@ import { budgetLimits, isOwnMonth, limitTotal, lost, periodFor, periodOf, period
 import { dayChart } from './chart.js';
 import { forecast } from './forecast.js';
 import { link } from './sections.js';
-import { daysWord, gaps, pauseDates, pauseNow } from './pause.js';
+import { daysWord, gaps, pauseDates, pauseNow, quietDay } from './pause.js';
 import { weekReport } from './week.js';
 import { REPORTS, setting, visible } from './settings.js';
 import { monthReport } from './month-end.js';
@@ -195,12 +195,20 @@ function monthBlocks(doc, state, actions, month, top) {
 }
 
 const RECENT = 3;
+// Привычка записывать каждый день: и пустой день можно отметить одним нажатием
+function quietButton(doc, data, today, actions) {
+  const state = quietDay(data, today);
+  if (!state) return null;
+  return state === 'done' ? el(doc, 'p', { id: 'quiet-done' }, '✓ Сегодня без трат') : button(doc, 'Сегодня без трат', actions.onQuietDay, 'plain');
+}
+
 function lastCard(doc, { data, today }, actions) {
   const ops = data.operations.map((o, i) => [o, i]).filter(([o]) => o.date <= today)
     .sort(([a, i], [b, j]) => (a.date === b.date ? j - i : a.date < b.date ? 1 : -1)).slice(0, RECENT).map(([o]) => o);
   return ops.length ? el(doc, 'section', { class: 'card', id: 'last' },
     el(doc, 'div', { class: 'head' }, el(doc, 'h2', {}, 'Последние операции'), el(doc, 'a', { class: 'tune', href: '#operations', click: () => actions.onFilter({}) }, 'Все')),
-    el(doc, 'ul', { class: 'list' }, ops.map(operationRow(doc, data, (date) => dayHead(date, today).split(',')[0])))) : null;
+    el(doc, 'ul', { class: 'list' }, ops.map(operationRow(doc, data, (date) => dayHead(date, today).split(',')[0]))),
+    quietButton(doc, data, today, actions)) : null;
 }
 
 function reports(doc, state, actions, section) {
@@ -249,7 +257,7 @@ function overview(doc, state, actions) {
   // Главное — первым; кто расставил блоки сам, видит напоминания сверху, как раньше
   const first = own ? 0 : 3;
   const at = (list) => list.map((b) => [blocks[b.id]()].flat());
-  const parts = [...at(shown.slice(0, first)), ...notices.map((x) => [x]), ...at(shown.slice(first)), [linkButton(doc, isOn(data, 'year') ? 'Отчёты за месяц и год' : 'Отчёты за месяц', '#reports', 'plain')]];
+  const parts = [...at(shown.slice(0, first)), ...notices.map((x) => [x]), ...at(shown.slice(first)), shown.some((b) => b.id === 'last') ? [] : [quietButton(doc, data, today, actions)], [linkButton(doc, isOn(data, 'year') ? 'Отчёты за месяц и год' : 'Отчёты за месяц', '#reports', 'plain')]];
   return state.wide ? columns(doc, parts) : parts.flat();
 }
 
@@ -544,11 +552,14 @@ function backup(doc, state, actions) {
       button(doc, 'Отмена', actions.onCancel, 'plain'));
   }
   const input = el(doc, 'input', { type: 'file', id: 'file', accept: '.json,application/json', change: (e) => actions.onFile(e.target.files[0]) });
+  const last = state.lastBackup;
   return card(doc, 'Резервная копия',
     text(doc, 'Данные хранятся только на этом устройстве. Сохраняйте копию в файл, например в «Файлы» или iCloud.'),
+    el(doc, 'p', { id: 'last-backup' }, last ? `Последняя копия: ${dayLabel(toDate(new Date(last.at)))}. ${last.changed ? 'После неё были изменения.' : 'В ней всё, что есть сейчас.'}`
+      : state.data.operations.length ? '⚠ Копию ещё не сохраняли.' : 'Копии пока нет.'),
     button(doc, 'Сохранить в файл', actions.onExport),
     el(doc, 'label', { class: 'button plain' }, 'Загрузить из файла', input),
-    state.data.operations.length ? linkButton(doc, 'Операции в таблицу (CSV)', '#table', 'plain') : null,
+    state.data.operations.length ? linkButton(doc, 'Операции для Excel', '#table', 'plain') : null,
     state.previous ? button(doc, 'Вернуть прежние данные', actions.onRestore, 'plain') : null,
     state.previous ? text(doc, `Прежние данные: операций ${state.previous.data.operations.length}, заменены ${dayLabel(toDate(new Date(state.previous.savedAt)))}.`) : null);
 }
@@ -565,28 +576,36 @@ function more(doc, state, actions) {
   const lockShown = isOn(data, 'lock') || state.lock.on;
   const menu = (items) => el(doc, 'ul', { class: 'list menu' }, items.filter(Boolean).map(([id, title, sign, note]) => el(doc, 'li', {},
     el(doc, 'a', { class: 'op', href: `#${id}` }, sign ? uiTile(doc, sign) : null, el(doc, 'span', { class: 'body' }, title), note ? el(doc, 'small', {}, note) : null))));
+  const pushRow = isOn(data, 'push') && ['push', 'Уведомления', 'bell', state.push.on ? (state.push.error ? 'нет связи' : 'включены') : 'для опытных'];
+  const syncRow = isOn(data, 'sync') && ['sync', 'Синхронизация', 'sync', cloudNote(state.cloud)];
+  // То, что включено, — на виду; остальное не мешает
+  const extra = [
+    isOn(data, 'year') && ['year', 'Статистика за год', 'chart'],
+    isOn(data, 'currency') && ['rates', 'Курсы валют', 'rates'],
+    !state.cloud?.on && syncRow,
+    !state.push.on && pushRow,
+  ].filter(Boolean);
+  const opened = state.opened ?? new Set();
   return [
     hidden.length ? card(doc, 'Разделы', menu(hidden.map((s) => [s.id, s.label ?? s.title]))) : null,
-    card(doc, 'Настройка', menu([
+    card(doc, 'Деньги', menu([
       ['accounts', 'Счета', 'accounts'],
       ['categories', 'Категории', 'categories'],
       ['reports', 'Отчёты', 'chart'],
-      isOn(data, 'year') ? ['year', 'Статистика за год', 'chart'] : null,
-      isOn(data, 'templates') ? ['templates', 'Шаблоны', 'repeat'] : null,
-      isOn(data, 'bank') ? ['bank', 'monobank', 'bank', state.mono?.on ? (state.mono.ask.length ? 'нужен ответ' : state.mono.error ? 'ошибка' : 'включён') : null] : null,
-      isOn(data, 'currency') ? ['rates', 'Курсы валют', 'rates'] : null,
+      isOn(data, 'templates') && ['templates', 'Шаблоны', 'repeat'],
+      isOn(data, 'bank') && ['bank', 'monobank', 'bank', state.mono?.on ? (state.mono.ask.length ? 'нужен ответ' : state.mono.error ? 'ошибка' : 'включён') : null],
     ])),
-    card(doc, 'Под себя', menu([
-      ['features', 'Функции приложения', 'features', setting(data, 'features').off.length ? `выключено: ${setting(data, 'features').off.length}` : null],
+    card(doc, 'Приложение', menu([
       ['look', 'Оформление', 'palette'],
-      isOn(data, 'push') && ['push', 'Уведомления', 'bell', state.push.on ? (state.push.error ? 'нет связи' : 'включены') : 'выключены'],
       ['order-overview', 'Главный экран', 'layout'],
       ['order-nav', 'Панель разделов', 'panel'],
-    ])),
-    lockShown || isOn(data, 'sync') ? card(doc, 'Защита и перенос', menu([
+      ['features', 'Функции приложения', 'features', setting(data, 'features').off.length ? `выключено: ${setting(data, 'features').off.length}` : null],
       lockShown && ['lock', 'Код на экран', 'lock', state.lock.on ? 'включён' : 'выключен'],
-      isOn(data, 'sync') && ['sync', 'Синхронизация', 'sync', cloudNote(state.cloud)],
-    ])) : null,
+      state.cloud?.on && syncRow,
+      state.push.on && pushRow,
+    ])),
+    extra.length ? el(doc, 'details', { class: 'card filters', id: 'more-extra', ...(opened.has('extra') ? { open: '' } : {}), toggle: (e) => opened[e.target.open ? 'add' : 'delete']('extra') },
+      el(doc, 'summary', {}, el(doc, 'h2', {}, 'Дополнительно')), menu(extra)) : null,
     state.lastChange ? card(doc, 'Последнее изменение',
       text(doc, state.lastChange),
       button(doc, 'Отменить', actions.onUndo, 'plain')) : null,
@@ -594,8 +613,8 @@ function more(doc, state, actions) {
     card(doc, 'О приложении', el(doc, 'dl', { class: 'facts' },
       fact(doc, 'Версия', VERSION, 'version'),
       fact(doc, 'Работа без интернета', offlineLabel(state.offline), 'offline')),
-    text(doc, offlineHint(state.offline))),
-    card(doc, 'Ваши данные', text(doc, `${state.push.on ? 'В интернет уходят время и текст напоминаний — на ваш сервер.' : state.mono?.on || state.cloud?.on ? '' : 'Ваши записи никуда не отправляются.'} Курс валют приложение берёт из открытого списка monobank, о вас при этом ничего не передаётся.${state.cloud?.on ? ' Записи синхронизируются через ваш сервер в зашифрованном виде.' : ''}${state.mono?.on ? ' Токен monobank уходит только в банк, чтобы получить операции.' : ''} Копии и файл синхронизации сохраняете вы сами и туда, куда выберете.`)),
+    text(doc, offlineHint(state.offline)),
+    text(doc, `${state.push.on ? 'В интернет уходят время и текст напоминаний — на ваш сервер.' : state.mono?.on || state.cloud?.on ? '' : 'Ваши записи никуда не отправляются.'} Курс валют приложение берёт из открытого списка monobank, о вас при этом ничего не передаётся.${state.cloud?.on ? ' Записи синхронизируются через ваш сервер в зашифрованном виде.' : ''}${state.mono?.on ? ' Токен monobank уходит только в банк, чтобы получить операции.' : ''} Копии и файл синхронизации сохраняете вы сами и туда, куда выберете.`)),
   ];
 }
 
