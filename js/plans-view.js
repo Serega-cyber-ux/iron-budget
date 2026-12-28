@@ -135,7 +135,7 @@ export function plans(doc, state, actions) {
     payments: () => card(doc, 'Будущие платежи',
       data.payments.length ? null : text(doc, 'Страховка, поездка, подписки. Приложение учтёт их в сумме на день и посчитает, сколько останется.'),
       list([...data.payments].sort((a, b) => a.archived - b.archived || (a.next < b.next ? -1 : 1))
-        .map((p) => paymentLine(doc, data, p, p.archived ? 'приостановлен' : `${PERIODS[p.every]} · ${dayLabel(p.next)}`))),
+        .map((p) => paymentLine(doc, data, p, p.archived ? 'приостановлен' : `${PERIODS[p.every]} · ${dayLabel(p.next)}${p.times ? ` · осталось ${p.times}` : ''}`))),
       paymentFacts(doc, data, today),
       data.payments.some((p) => !p.archived) ? linkButton(doc, 'Сколько останется', '#ahead') : null,
       linkButton(doc, 'Запланировать трату', link('payment', 'new-once'), 'plain'),
@@ -208,7 +208,8 @@ export function paymentForm(doc, state, actions, page) {
       chips(doc, draft, 'categoryId', 'Категория', withTiles(doc, categoryChoices(data, draft.type, payment?.categoryId))),
       select(doc, draft, 'accountId', 'Счёт', pairs(accountChoices(data, payment?.accountId)), () => actions.onDraftAccount()),
       select(doc, draft, 'every', 'Как часто', Object.entries(PERIODS), () => actions.onDraftChange('every')),
-      dateField(doc, draft, 'next', once ? 'Когда' : 'Следующий срок', state.today)),
+      dateField(doc, draft, 'next', once ? 'Когда' : 'Следующий срок', state.today),
+      once ? null : field(doc, draft, 'times', 'Сколько раз ещё (пусто — без конца)', { inputmode: 'numeric' })),
     payment ? card(doc, null,
       once && !payment.archived ? null : button(doc, payment.archived ? 'Включить снова' : 'Приостановить', () => actions.onPause(payment), 'plain'),
       button(doc, 'Удалить', () => actions.onRemovePlan('payments', payment), 'plain'),

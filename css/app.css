@@ -329,6 +329,7 @@ a.button { display: flex; align-items: center; justify-content: center; text-dec
 #offer .pair { margin-top: 12px; padding-bottom: 0; }
 #offer .hint { margin-top: 6px; }
 #offer b { color: var(--text); }
+#offer .field + .field { margin-top: 12px; }
 #pause .pair { margin-top: 12px; padding-bottom: 0; }
 .back-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
 .back-row .button { width: auto; min-height: 44px; margin: 0; }

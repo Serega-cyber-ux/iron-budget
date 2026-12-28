@@ -1,2 +1,2 @@
 // Меняется в каждом PR. После правки любых файлов приложения: npm run release
-export const VERSION = '1.35.0';
+export const VERSION = '1.36.0';
