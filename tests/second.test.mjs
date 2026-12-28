@@ -97,7 +97,7 @@ test('рассрочка: сколько осталось и досрочное 
 });
 
 test('«Что умеет строка»: каждый пример правда работает', () => {
-  const data = validateData({ ...base(), goals: [{ id: 'g', name: 'Отпуск', target: 5000000, saved: 100000, accountId: null, date: null }], operations: [op('2026-12-05', 4200000, { type: 'income', categoryId: 'i1' }), op('2026-12-20', 8500, { note: 'кофе' })] });
+  const data = validateData({ ...base(), goals: [{ id: 'g', name: 'Отпуск', target: 5000000, saved: 100000, accountId: null, date: null }], operations: [op('2026-11-05', 4200000, { type: 'income', categoryId: 'i1' }), op('2026-12-05', 4200000, { type: 'income', categoryId: 'i1' }), op('2026-12-20', 8500, { note: 'кофе' })] });
   assert.ok(PHRASES.length >= 4);
   for (const group of PHRASES) for (const { line, kind, about } of group.items) {
     assert.ok(about, line);

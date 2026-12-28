@@ -28,12 +28,28 @@ export function usualPerDay(data, today) {
   const spent = data.operations.filter((o) => isSpent(o) && o.base && o.date <= today);
   const { start, known: days } = window(data, today);
   if (days < ENOUGH) return null;
+  const total = everyday(data, spent.filter((o) => o.date >= start));
+  return Math.round(total / days / HRYVNIA) * HRYVNIA;
+}
+
+// Сколько из этих трат — обычные: без платежей по плану и без крупных разовых
+function everyday(data, ops) {
   const regular = (o) => o.plan || data.payments.some((p) => p.every !== 'once' && p.categoryId === o.categoryId && (p.name === o.note || (p.amount === o.amount && currencyOf(p) === o.currency)));
-  const recent = spent.filter((o) => o.date >= start && !regular(o));
+  const recent = ops.filter((o) => !regular(o));
   const total = recent.reduce((s, o) => s + o.base, 0);
   const usual = middle(recent.map((o) => o.base));
-  const everyday = recent.filter((o) => !(o.base > total / 10 && o.base > usual * 5));
-  return Math.round(everyday.reduce((s, o) => s + o.base, 0) / days / HRYVNIA) * HRYVNIA;
+  return recent.filter((o) => !(o.base > total / 10 && o.base > usual * 5)).reduce((s, o) => s + o.base, 0);
+}
+
+// Средний день месяца без аренды и крупных покупок. null — мало записей или почти то же, что просто средний
+const DIFFERENT = 0.9;
+export function ordinaryDay(data, month, today) {
+  if (month > monthOf(today)) return null;
+  const ops = data.operations.filter((o) => isSpent(o) && o.base && monthOf(o.date) === month && o.date <= today);
+  if (ops.length < ENOUGH) return null;
+  const sum = everyday(data, ops);
+  const all = ops.reduce((s, o) => s + o.base, 0);
+  return sum < all * DIFFERENT ? Math.round(sum / (month === monthOf(today) ? dayOf(today) : daysIn(month)) / HRYVNIA) * HRYVNIA : null;
 }
 
 export function forecast(data, today) {

@@ -151,7 +151,8 @@ export function validateData(data) {
   }
   for (const g of index(data.goals, 'Цели').values()) {
     check(isText(g.name) && g.name && isAmount(g.target) && g.target && isAmount(g.saved)
-      && (g.accountId === null || accounts.has(g.accountId)) && isOptionalDate(g.date) && isCurrency(g.currency), `Цели: ошибка в записи ${g.id}`);
+      && (g.accountId === null || accounts.has(g.accountId)) && isOptionalDate(g.date) && isCurrency(g.currency)
+      && (g.log === undefined || (Array.isArray(g.log) && g.log.every((x) => x && isText(x.date) && isDate(x.date) && Number.isSafeInteger(x.amount)))), `Цели: ошибка в записи ${g.id}`);
   }
   for (const p of index(data.payments, 'Платежи').values()) {
     check(isText(p.name) && p.name && isAmount(p.amount) && p.amount && accounts.has(p.accountId)

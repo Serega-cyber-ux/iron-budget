@@ -4,6 +4,7 @@ import { PLANS, link } from './sections.js';
 import { arrange, setting } from './settings.js';
 import { investCard } from './invest-view.js';
 import { cushionCard, quietCard, restCard, saveCard, steelCard, wishCard } from './saving-view.js';
+import { goalPace, inMonthWords } from './pace.js';
 import { peopleOf } from './person.js';
 import { findRegular, perMonth } from './regular.js';
 import { beside, button, card, fact, linkButton, scale, text, tile, uiTile } from './ui.js';
@@ -47,11 +48,25 @@ export function dueCard(doc, { data, today }, actions) {
       soon.map((p) => row(p, `скоро, ${dayLabel(p.next)}`))));
 }
 
-function goalNote(goal, s) {
+function goalNote(data, goal, s, today) {
   if (!s.left) return '✓ Накоплено';
   if (s.late) return `⚠ Срок прошёл, осталось ${formatMoney(s.left, s.currency)}`;
-  return `Осталось ${formatMoney(s.left, s.currency)}${s.perMonth ? ` · по ${formatMoney(s.perMonth, s.currency)} в месяц до ${dayLabel(goal.date)}` : ''}`;
+  const pace = goalPace(data, goal, today);
+  const soon = pace ? ` · такими темпами накопите ${inMonthWords(pace.month)}${pace.late ? ', позже срока' : ''}` : '';
+  return `Осталось ${formatMoney(s.left, s.currency)}${s.perMonth ? ` · по ${formatMoney(s.perMonth, s.currency)} в месяц до ${dayLabel(goal.date)}` : ''}${soon}`;
 }
+
+function paceCard(doc, data, goal, today) {
+  const s = goalState(data, goal, today);
+  if (!s.left) return null;
+  const pace = goalPace(data, goal, today);
+  const sum = (n) => formatMoney(n, s.currency);
+  return card(doc, 'Когда накопите',
+    pace ? el(doc, 'p', { class: 'sum', id: 'pace' }, `${pace.late ? '⚠ ' : ''}${upper(inMonthWords(pace.month))}`) : null,
+    text(doc, pace ? `Осталось ${sum(s.left)}. В среднем вы откладываете ${sum(pace.perMonth)} в месяц.` : `Осталось ${sum(s.left)}. Отложите хотя бы раз, и здесь будет, когда накопится вся сумма.`),
+    s.perMonth ? text(doc, `Чтобы успеть до ${dayLabel(goal.date)}, откладывайте по ${sum(s.perMonth)} в месяц.`) : null);
+}
+const upper = (s) => s[0].toUpperCase() + s.slice(1);
 
 function debtNote(debt, today) {
   const who = debt.direction === 'owe' ? 'я должен' : 'мне должны';
@@ -63,7 +78,7 @@ function debtNote(debt, today) {
 const goalRows = (doc, data, today) => data.goals.map((g) => {
   const s = goalState(data, g, today);
   return el(doc, 'li', {}, el(doc, 'a', { class: 'row', href: link('goal', g.id) },
-    beside(doc, uiTile(doc, 'target'), scale(doc, g.name, `${formatMoney(s.saved, s.currency)} из ${formatMoney(g.target, s.currency)}`, s.saved / g.target, goalNote(g, s), s.left ? s.late ? 'near' : '' : 'done'))));
+    beside(doc, uiTile(doc, 'target'), scale(doc, g.name, `${formatMoney(s.saved, s.currency)} из ${formatMoney(g.target, s.currency)}`, s.saved / g.target, goalNote(data, g, s, today), s.left ? s.late ? 'near' : '' : 'done'))));
 });
 
 // Блок для «Обзора»
@@ -194,6 +209,7 @@ export function goalForm(doc, state, actions, page) {
         () => actions.onDraftChange('accountId')),
       draft.accountId ? null : field(doc, draft, 'saved', `Уже отложено, ${sign}`, money),
       dateField(doc, draft, 'date', 'К какому числу (можно не указывать)', state.today)),
+    goal ? paceCard(doc, data, goal, state.today) : null,
     goal && !goal.accountId ? card(doc, 'Отложить или взять',
       field(doc, draft.add, 'amount', `Сумма, ${CURRENCIES[goalCurrency(data, goal)]}`, money),
       problem(doc, draft.add),

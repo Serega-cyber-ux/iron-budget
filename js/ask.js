@@ -1,17 +1,20 @@
 // Вопрос в строке быстрого ввода: «сколько потратил на кофе» — ответ сразу, без отчётов и фильтров.
 import { MONTHS, addDays, dayLabel, daysIn, monthOf, previousMonth, shortDay } from './dates.js';
-import { allowance } from './budget.js';
+import { allowance, room } from './budget.js';
 import { formatMoney } from './money.js';
 import { isOn } from './features.js';
-import { debtTotals } from './plans.js';
+import { debtTotals, goalState } from './plans.js';
+import { goalPace, inMonthWords, untilSalary } from './pace.js';
+import { SALARY } from './regular.js';
+import { accountOf, currencyOf } from './edit.js';
 import { same, split, wordsOf } from './quick.js';
-import { balance, categoryOf, isKind, worth } from './stats.js';
+import { accountBalances, balance, categoryOf, isKind, worth } from './stats.js';
 
 const HOW = /^(сколько|скільки)$/;
 const SPENT = /^(потрат|витрат|трачу|тратим|ушло|ушел|уходит|пішло|расход|витрач|стоил)/;
 const EARNED = /^(заработ|получил|пришло|доход|зароб|отрима)/;
 const LEFT = /^(осталось|остаток|залишилось|денег|грошей|баланс)$/;
-const CAN = /^(можно|можна)$/;
+const CAN = /^(можно|можна|могу|можу|можем)$/;
 const DEBT = /^(должен|должна|должны|винен|винна|винні)$/;
 const STOP = /^(а|ну|я|ми|мы|мне|мені|у|меня|мене|на|за|в|во|с|со|из|з|по|и|та|і|всего|вообще|уже|вже|денег|грошей|гривен|гривень|мой|моя|был|было|рублей|это|этот|этом|эту|этой|цей|цьому|цього|год|году|года|годом|рік|році|року|роком|месяцем|місяцем|месяц|месяце|месяца|місяць|місяці|місяця|время|час|весь|всё|все)$/;
 const NAMED = [/^(январ|січ)/, /^(феврал|лют)/, /^(март|марта|берез)/, /^(апрел|квіт)/, /^(май|мая|мае|трав)/, /^(июн|черв)/, /^(июл|лип)/, /^(август|серп)/, /^(сентябр|верес)/, /^(октябр|жовт)/, /^(ноябр|листопад)/, /^(декабр|груд)/];
@@ -144,27 +147,88 @@ function compare(data, words, today) {
   };
 }
 
+const WHEN = /^(когда|коли)$/;
+const SAVE = /^(накоп|собер|соберу|зберу|хватит|вистач|скоп)/;
+const ASIDE = /^(до|к|ко|ещё|еще|ще|осталось|остаток|залишилось|денег|грошей|баланс|копить|собрать|зібрати|цел[ьи]|цілі|ціль|дней|днів|счете|счету|рахунку|конца|кінця)$/;
+
+function salaryAnswer(data, today) {
+  const s = untilSalary(data, today);
+  if (!s) return { kind: 'answer', title: 'До зарплаты', facts: [], note: 'Не знаю, когда зарплата. Запишите её два месяца подряд или добавьте в «Планах» регулярный платёж с видом «Доход».' };
+  const a = isOn(data, 'budget') ? allowance(data, today) : null;
+  const less = (n) => `−${formatMoney(n)}`;
+  return {
+    kind: 'answer', title: `До зарплаты ${s.days} ${s.days % 10 === 1 && s.days % 100 !== 11 ? 'день' : s.days % 10 >= 2 && s.days % 10 <= 4 && (s.days % 100 < 12 || s.days % 100 > 14) ? 'дня' : 'дней'}`,
+    facts: [
+      ['Можно потратить', formatMoney(Math.max(0, s.free))], ['Это в день', formatMoney(s.perDay)],
+      ...(s.bills ? [['Платежи до зарплаты', less(s.bills)]] : []), ...(s.aside ? [['Отложено на цели', less(s.aside)]] : []),
+      ...(a ? [['По лимиту сегодня', formatMoney(a.today)]] : []),
+    ],
+    note: `${s.free < 0 ? `⚠ Не хватает ${formatMoney(-s.free)}. ` : ''}Зарплата — ${shortDay(s.date)}.${s.bills || s.aside ? ' Платежи и отложенное уже вычтены.' : ''}`,
+  };
+}
+
+// Цель, о которой спросили; when — вопрос «когда накоплю»
+function goalAnswer(data, words, today, when = false) {
+  const lows = words.filter((w) => !STOP.test(w.low) && !ASIDE.test(w.low) && !SAVE.test(w.low)).flatMap((w) => wordsOf(w.low));
+  const goal = lows.length ? data.goals.find((g) => lows.every((x) => wordsOf(g.name).some((w) => same(w, x)))) : when && data.goals.length === 1 ? data.goals[0] : null;
+  if (!goal) return when ? { kind: 'answer', title: 'Когда накопите', facts: [], note: lows.length ? `Цели «${lows.join(' ')}» нет. Добавьте её в «Планах».` : data.goals.length ? 'Назовите цель, например: «когда накоплю на отпуск».' : 'Целей ещё нет. Добавьте первую в «Планах».' } : null;
+  const s = goalState(data, goal, today);
+  const sum = (n) => formatMoney(n, s.currency);
+  const pace = goalPace(data, goal, today);
+  return {
+    kind: 'answer', title: `Цель «${goal.name}»`,
+    facts: [
+      ['Осталось накопить', sum(s.left)], ['Уже есть', `${sum(s.saved)} из ${sum(goal.target)}`],
+      ...(pace ? [['Такими темпами', nameOf(pace.month, '').toLowerCase()]] : []), ...(s.perMonth ? [['Чтобы успеть, в месяц', sum(s.perMonth)]] : []),
+    ],
+    note: !s.left ? 'Вся сумма накоплена!' : pace ? `В среднем вы откладываете ${sum(pace.perMonth)} в месяц, значит, накопите ${inMonthWords(pace.month)}.${pace.late ? ' Это позже срока.' : ''}` : 'Отложите хотя бы раз, и я скажу, когда накопится вся сумма.',
+  };
+}
+
+// «Сколько осталось»: на цель, по лимиту, на счёте — или всего денег
+function leftAnswer(data, words, today) {
+  const kind = 'answer';
+  const goal = isOn(data, 'goals') && goalAnswer(data, words, today);
+  if (goal) return goal;
+  const now = { ...data, operations: data.operations.filter((o) => o.date <= today) };
+  const rest = words.filter((w) => !STOP.test(w.low) && !ASIDE.test(w.low) && !SAVE.test(w.low));
+  const lows = rest.flatMap((w) => wordsOf(w.low));
+  const fits = (name) => lows.length > 0 && lows.every((x) => wordsOf(name).some((w) => same(w, x)));
+  const limit = isOn(data, 'budget') && room(data, today).list.find((x) => fits(x.category.name));
+  if (limit) return { kind, title: `Лимит «${limit.category.name}»`, facts: [['Осталось', formatMoney(limit.left)], ['Потрачено', `${formatMoney(limit.spent)} из ${formatMoney(limit.limit ?? limit.category.limit)}`]], note: '' };
+  const account = data.accounts.find((a) => !a.archived && fits(a.name));
+  if (account) return { kind, title: account.name, facts: [['Сейчас', formatMoney(accountBalances(now).get(account.id), currencyOf(accountOf(data, account.id)))]], note: '' };
+  return { kind, title: 'Остаток', facts: [['Сейчас', formatMoney(balance(now))]], note: rest.length ? `Цели, лимита или счёта «${rest.map((w) => w.raw).join(' ')}» нет, поэтому показываю все деньги.` : '' };
+}
+
 // null — это не вопрос. Иначе { title, facts: [[что, сколько]], note, filter }
 export function parseAsk(data, text, today) {
   const words = split(text);
   if (COMPARE.test(words[0]?.low ?? '')) return compare(data, words, today);
   const most = mostOf(data, text, [...words], today);
   if (most) return most;
+  if (WHEN.test(words[0]?.low ?? '')) {
+    if (words.slice(1).every((w) => SALARY.test(w.low) || STOP.test(w.low)) && words.some((w) => SALARY.test(w.low))) return salaryAnswer(data, today);
+    return words.some((w) => SAVE.test(w.low)) && isOn(data, 'goals') ? goalAnswer(data, words.slice(1), today, true) : null;
+  }
   const at = words.findIndex((w) => HOW.test(w.low));
   if (at < 0 || at > 1) return null;
   words.splice(at, 1);
   const has = (rule) => words.some((w) => rule.test(w.low));
   const kind = 'answer';
+  // «потратил до зарплаты» — о прошлом, «потратить до зарплаты» — о будущем
+  if (words.some((w, i) => SALARY.test(w.low) && words[i - 1]?.low === 'до') && !words.some((w) => SPENT.test(w.low) && !/т[ьи]$/.test(w.low))) return salaryAnswer(data, today);
   if (has(CAN)) {
     const a = isOn(data, 'budget') && allowance(data, today);
-    return a ? { kind, title: 'Можно потратить', facts: [['Сегодня', formatMoney(a.today)], ...(a.next === null ? [] : [['Дальше в день', formatMoney(a.next)]])], note: '' } : null;
+    return a ? { kind, title: 'Можно потратить', facts: [['Сегодня', formatMoney(a.today)], ...(a.next === null ? [] : [['Дальше в день', formatMoney(a.next)]])], note: '' }
+      : { kind, title: 'Сколько можно потратить', facts: [], note: 'Задайте лимит на месяц в «Бюджете», и я посчитаю сумму на день. Или спросите «сколько могу потратить до зарплаты».' };
   }
   if (has(DEBT) && isOn(data, 'debts')) {
     const { owe, owed } = debtTotals(data);
     return { kind, title: 'Долги', facts: [['Вам должны', formatMoney(owed)], ['Вы должны', formatMoney(owe)]], note: '' };
   }
   const type = has(EARNED) ? 'income' : 'expense';
-  if (!has(EARNED) && !has(SPENT)) return has(LEFT) ? { kind, title: 'Остаток', facts: [['Сейчас', formatMoney(balance({ ...data, operations: data.operations.filter((o) => o.date <= today) }))]], note: '' } : null;
+  if (!has(EARNED) && !has(SPENT)) return has(LEFT) ? leftAnswer(data, words, today) : null;
 
   const about = words.filter((w) => !SPENT.test(w.low) && !EARNED.test(w.low));
   const mean = about.findIndex((w) => MEAN.test(w.low));
