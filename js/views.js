@@ -25,6 +25,8 @@ import { forecast } from './forecast.js';
 import { link } from './sections.js';
 import { daysWord, gaps, pauseDates, pauseNow, quietDay } from './pause.js';
 import { weekReport } from './week.js';
+import { rises } from './price.js';
+import { smalls } from './small.js';
 import { REPORTS, setting, visible } from './settings.js';
 import { monthReport } from './month-end.js';
 import { swipeable } from './swipe.js';
@@ -219,7 +221,7 @@ function reports(doc, state, actions, section) {
   if (!data.operations.length) return [nothing(doc, state, section) ?? card(doc, null, text(doc, section.empty), linkButton(doc, 'Добавить операцию', '#add'))];
   const blocks = monthBlocks(doc, state, actions, month);
   const parts = ['month', 'expenses', ...REPORTS].map((id) => [blocks[id]()].flat());
-  parts.push([isOn(data, 'year') ? linkButton(doc, 'Статистика за год', '#year', 'plain') : null]);
+  parts.push([smallCard(doc, state, actions)], [isOn(data, 'year') ? linkButton(doc, 'Статистика за год', '#year', 'plain') : null]);
   return state.wide ? columns(doc, parts) : parts.flat();
 }
 
@@ -251,6 +253,7 @@ function overview(doc, state, actions) {
     state.mono?.ask.length && isOn(data, 'bank') ? card(doc, 'Операции из monobank', text(doc, `Похожи на ваши записи: ${state.mono.ask.length}. Это те же траты?`), linkButton(doc, 'Проверить', '#bank', 'plain')) : null,
     monthCard(doc, state, actions),
     weekCard(doc, state, actions),
+    riseCard(doc, state, actions),
     state.backupDue ? card(doc, 'Пора сохранить копию',
       text(doc, 'Прошло больше недели, а новые записи есть только на этом устройстве.'),
       button(doc, 'Сохранить в файл', actions.onExport)) : null,
@@ -478,6 +481,31 @@ function monthCard(doc, { data, today }, actions) {
       button(doc, 'Подробнее', () => actions.onMonthOpen(m.month)),
       button(doc, 'Закрыть итог', actions.onMonthClose, 'plain')));
 }
+
+// Подписка стала дороже: сама по себе прибавка мала, поэтому показываем её за год
+function riseCard(doc, { data, today }, actions) {
+  const [x] = rises(data, today);
+  if (!x) return null;
+  const sum = (n) => formatMoney(n, x.currency);
+  return el(doc, 'section', { class: 'card', id: 'rise' }, el(doc, 'h2', {}, `Подорожало: ${x.name}`),
+    el(doc, 'p', { class: 'sum' }, `${sum(x.before)} → ${sum(x.now)}`),
+    text(doc, `Это +${sum(x.month)} в месяц, или ${sum(x.year)} в год.${x.payment ? ' В «Планах» платёж ещё со старой суммой.' : ''}`),
+    el(doc, 'div', { class: 'pair' },
+      x.payment ? button(doc, 'Обновить платёж', () => actions.onRise(x, true)) : null,
+      button(doc, 'Понятно', () => actions.onRise(x, false), 'plain')));
+}
+
+function smallCard(doc, { data, today }, actions) {
+  const s = smalls(data, today);
+  if (!s) return null;
+  const top = s.rows[0].year;
+  return card(doc, 'На что уходит мелочь',
+    text(doc, `Траты до 300 ₴, которые часто повторяются. Суммы ${s.since ? `с ${dayLabel(s.since)}` : 'за последние 12 месяцев'}.`),
+    el(doc, 'ul', { class: 'list', id: 'small' }, s.rows.map((r) => el(doc, 'li', {}, el(doc, 'a', { class: 'row', href: '#operations', click: () => actions.onFilter({ type: 'expense', period: 'all', ...r.filter }) },
+      beside(doc, tile(doc, r.category), scale(doc, r.name, formatMoney(r.year), r.year / top, `${timesWord(r.times)} · за 30 дней ${formatMoney(r.month)}`)))))),
+    s.rows.length > 1 ? el(doc, 'dl', { class: 'facts' }, fact(doc, 'Вместе', formatMoney(s.year), 'small-total')) : null);
+}
+const timesWord = (n) => `${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'раза' : 'раз'}`;
 
 function weekCard(doc, { data, today }, actions) {
   const w = isOn(data, 'week') && weekReport(data, today);

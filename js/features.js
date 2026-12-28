@@ -23,6 +23,7 @@ export const FEATURES = [
   { id: 'rest', title: 'Сколько остаётся', sign: 'income', about: 'Доход минус расход по месяцам.' },
   { id: 'steel', title: 'Закалка', sign: 'steel', about: 'Карточка в «Планах»: чем больше дней ведёте учёт, тем крепче металл.' },
   { id: 'week', title: 'Итоги недели и месяца', sign: 'chart', about: 'На «Обзоре» в начале недели и месяца: сколько потрачено за прошлые и на что.' },
+  { id: 'small', title: 'На что уходит мелочь', sign: 'ask', about: 'В «Отчётах»: кофе, перекусы и другие частые небольшие траты за месяц и за год.' },
   { id: 'year', title: 'Статистика за год', sign: 'chart', about: 'Месяцы, сравнение с прошлым годом и куда уходят деньги.' },
   { id: 'currency', title: 'Валюты', sign: 'rates', about: 'Доллар и евро по вашему курсу. Уже созданные счета и записи в валюте продолжают считаться.' },
   { id: 'bank', title: 'Импорт из monobank', sign: 'bank', about: 'Операции по карте из файла или сами. Загруженное остаётся.' },
@@ -35,7 +36,7 @@ export const FEATURES = [
 export const GROUPS = [
   { id: 'write', title: 'Запись', ids: ['quick', 'voice', 'receipt', 'templates', 'bank', 'currency'] },
   { id: 'plans', title: 'Бюджет и планы', ids: ['budget', 'payments', 'save', 'goals', 'invest', 'cushion', 'debts', 'wishes', 'buy', 'work'] },
-  { id: 'reports', title: 'Отчёты', ids: ['week', 'rest', 'year', 'quiet', 'steel'] },
+  { id: 'reports', title: 'Отчёты', ids: ['week', 'rest', 'small', 'year', 'quiet', 'steel'] },
   { id: 'safe', title: 'Защита и связь', ids: ['lock', 'sync', 'push'] },
 ];
 

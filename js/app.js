@@ -23,6 +23,9 @@ import { active, isOn, newcomer, sectionsOf, switched } from './features.js';
 import { parseQuick, payWith } from './quick.js';
 import { parseDebt } from './lend.js';
 import { nameOfCurrency, parseExchange } from './exchange.js';
+import { parseAsk } from './ask.js';
+import { parseOffer } from './offer.js';
+import { sawRise } from './price.js';
 import { buildTemplate, draftLike, templateDraft, templatesOf, useTemplate } from './templates.js';
 import { arrangeItems } from './personal-view.js';
 import { START_KEY, buildStart, nextStep, startDraft } from './start-view.js';
@@ -547,6 +550,15 @@ function openDebt({ debt, draft }) {
   location.hash = `debt/${encodeURIComponent(debt?.id ?? 'new')}`;
 }
 
+// Ответ на вопрос или запись из нескольких частей — тут же, под строкой
+function showOffer(offer) {
+  view.message = null;
+  view.quick = { text: view.quick.text, error: '', offer };
+  document.activeElement?.blur(); // клавиатура закрыла бы кнопки
+  render();
+  document.getElementById('offer')?.scrollIntoView({ block: 'nearest' });
+}
+
 // «Купил 50 долларов»: форма обмена, а если счёта в валюте ещё нет — предлагаем его завести
 function openExchange({ draft, need: currency }) {
   if (draft) return openAdd(draft);
@@ -646,6 +658,8 @@ const actions = {
 
   // Разбирает строку и открывает заполненную форму
   onQuick() {
+    // «Готово» на клавиатуре в поле с именем — это «Записать», а не новый разбор строки
+    if (view.quick.offer && document.activeElement?.id === 'offerName') return actions.onOffer();
     const draft = parseQuick(shown(), view.quick.text, today());
     view.quick.error = draft ? '' : 'Напишите, на что и сколько, например: кофе 85.';
     if (!draft) {
@@ -653,6 +667,8 @@ const actions = {
       document.getElementById('quick').focus({ preventScroll: true });
       return;
     }
+    const offer = parseAsk(shown(), view.quick.text, today()) ?? parseOffer(shown(), view.quick.text, today());
+    if (offer) return showOffer(offer);
     const exchange = parseExchange(shown(), view.quick.text, today());
     if (exchange) return openExchange(exchange);
     const debt = parseDebt(shown(), view.quick.text, today());
@@ -661,10 +677,47 @@ const actions = {
     const ask = payWith(shown(), view.quick.text, today());
     if (!ask.length) return openAdd(draft);
     view.quick.ask = ask;
+    view.quick.offer = null;
     document.activeElement?.blur(); // клавиатура закрыла бы кнопки
     render();
     document.getElementById('pay-with').scrollIntoView({ block: 'nearest' });
   },
+  onOffer: () => run(async () => {
+    const { offer } = view.quick;
+    if (offer.create) {
+      nextDraft = { 'goal/new': { ...goalDraft(), ...offer.create } };
+      view.quick = { text: '', error: '' };
+      location.hash = 'goal/new';
+      return null;
+    }
+    try {
+      const { label, edit, operation } = offer.build(shown(), offer, newId);
+      await store.change(label, edit);
+      askToKeep();
+      lastSaved = operation?.id ?? null;
+      view.quick = { text: '', error: '' };
+      view.filter = noFilter();
+      return { ...undoable(label), text: `${label}${operation ? news(operation) : ''}` };
+    } catch (e) {
+      if (!(e instanceof FormError)) throw e;
+      offer.error = e.message;
+      return null;
+    }
+  }),
+  onOfferClose() {
+    view.quick = { text: '', error: '' };
+    render();
+  },
+  onOfferShow() {
+    const { filter } = view.quick.offer;
+    view.quick = { text: '', error: '' };
+    view.filter = { ...noFilter(), ...filter };
+    if (route().page.id === 'operations') return render();
+    location.hash = 'operations';
+    return undefined;
+  },
+  onRise: (x, update) => run(() => planChange(update ? `Платёж «${x.name}»: теперь ${formatMoney(x.now, x.currency)}` : `«${x.name}»: новая цена учтена`,
+    (data) => sawRise(x)(update ? put('payments', { ...x.payment, amount: x.now })(data) : data))),
   // Ответ на «Чем платите чаще?»; null — открыть форму. Строку могли поправить, поэтому читаем её заново
   onPayWith(id) {
     view.quick.ask = null;
@@ -1496,7 +1549,7 @@ window.addEventListener('hashchange', async () => {
 
 // Не перерисовываем под руками: ввод и клавиатура сбились бы
 const refresh = () => {
-  if (!DRAFTS[route().page.id] && !['search', 'password', 'quick', 'mono-token', 'cloud-url', 'cloud-join'].includes(document.activeElement?.id) && !view.bank.plan && !view.bank.setup) render();
+  if (!DRAFTS[route().page.id] && !['search', 'password', 'quick', 'offerName', 'mono-token', 'cloud-url', 'cloud-join'].includes(document.activeElement?.id) && !view.bank.plan && !view.bank.setup) render();
 };
 
 // Приложение живёт в памяти днями: после полуночи нужны новая дата и новый месяц
