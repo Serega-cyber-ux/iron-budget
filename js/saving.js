@@ -1,4 +1,4 @@
-// Карточки раздела «Цели»: откладывать каждый месяц, подушка безопасности, список покупок,
+// Карточки раздела «Планы»: откладывать каждый месяц, подушка безопасности, список покупок,
 // дни без трат и сколько остаётся. Всё хранится в настройках, поэтому формат данных прежний.
 import { addDays, dayOf, daysIn, isDate, monthOf, previousMonth } from './dates.js';
 import { formatMoney, fromBase, moneyInput, toBase } from './money.js';
@@ -45,15 +45,17 @@ const lastDay = (month) => `${month}-${daysIn(month)}`;
 const FIRST = '2026-12';
 const LAST_DAYS = 5; // за сколько дней до конца месяца напоминаем об остатке
 
-// Остаток месяца в гривне: доходы − расходы − вложенное − отложенное
-export function monthRest(data, month) {
-  const ops = inMonth(data, month);
+// Остаток месяца в гривне: доходы − расходы − вложенное − отложенное.
+// period — месяц бюджета, если он начинается не с 1-го числа
+export function monthRest(data, month, period = null) {
+  const inside = (date) => (period ? date >= period.from && date <= period.to : monthOf(date) === month);
+  const ops = data.operations.filter((o) => inside(o.date));
   const { income, expense } = totals(ops);
   const plan = savePlan(data);
   const box = plan && saveTarget(data, plan).account?.id;
   const moved = ops.filter((o) => o.type === 'transfer' && box && o.toAccountId === box);
   const saved = !isOn(data, 'save') ? 0 : moved.reduce((total, o) => total + o.base, 0)
-    + records(data, MARK).filter((m) => monthOf(m.date) === month)
+    + records(data, MARK).filter((m) => inside(m.date))
       .reduce((total, m) => total + (m.currency === 'UAH' ? m.amount : toBase(m.amount, rateOf(data, m.currency) ?? 0)), 0);
   const invested = investedIn(data, ops.filter((o) => !moved.includes(o)));
   return { saved, invested, rest: income - expense - invested - saved };

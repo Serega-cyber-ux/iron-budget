@@ -2,15 +2,9 @@
 import { el } from './shell.js';
 import { card, fact, linkButton, text } from './ui.js';
 import { formatMoney } from './money.js';
-import { MONTHS, dayLabel, monthLabel, shortDay } from './dates.js';
+import { dayLabel, monthLabel, shortDay } from './dates.js';
 import { ahead } from './ahead.js';
 import { paymentLine } from './plans-view.js';
-
-const nameOf = (m) => MONTHS[m.month.slice(5) - 1];
-
-// Короткий итог для карточки в «Целях»
-export const aheadFacts = (doc, data, today) => el(doc, 'dl', { class: 'facts', id: 'ahead-short' },
-  ahead(data, today).months.map((m) => fact(doc, `${nameOf(m)}: ещё уйдёт`, formatMoney(m.expense))));
 
 export function aheadPage(doc, { data, today }) {
   const a = ahead(data, today);
@@ -23,6 +17,12 @@ export function aheadPage(doc, { data, today }) {
       row('Придёт по плану', m.income), fact(doc, 'Уйдёт по плану', formatMoney(m.expense ? -m.expense : 0)),
       row('Записано на будущее', m.future), row(`Обычные траты, дней: ${m.days}`, -m.usual)),
     list(m.items.map((x) => paymentLine(doc, data, x.payment, x.date <= today ? `${shortDay(x.date)}, ждёт записи` : shortDay(x.date)))));
+  // Пока ничего не запланировано, три карточки с нулями ни о чём не говорят
+  if (!data.payments.some((p) => !p.archived) && !a.months.some((m) => m.future)) {
+    return [card(doc, 'Пока ничего не запланировано',
+      text(doc, `Например: «Страховка, ${formatMoney(400000)}, 15 марта». Приложение вычтет её из суммы на день, покажет, сколько останется, и спросит в нужный день, заплатили ли вы.`),
+      linkButton(doc, 'Запланировать трату', '#payment/new-once'))];
+  }
   return [
     linkButton(doc, 'Запланировать трату', '#payment/new-once'),
     a.months.map(month),

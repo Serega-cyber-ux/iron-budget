@@ -1,58 +1,59 @@
-// Расчёты бюджета. Считаются только категории с лимитом.
-import { dayOf, daysIn, monthOf, previousMonth } from './dates.js';
-import { balance, byCategory, inMonth, isInvest, limits } from './stats.js';
+// Расчёты бюджета: общий лимит, а без него — только категории с лимитом.
+import { balance, isInvest, limits, totals } from './stats.js';
 import { monthRest, savePlan } from './saving.js';
 import { planned } from './plans.js';
+import { averages, budgetLimits, daysLeft, daysOf, isOwnMonth, limitTotal, periodOf, within } from './period.js';
 
 export const NEAR = 0.8; // с какой доли лимит «почти исчерпан»
 const STEP = 5000; // подсказка лимита — вверх до 50 ₴
 const HRYVNIA = 100;
 const CALM_DAYS = 2; // к концу месяца норма не больше обычной
 
-export function limitState({ category, spent, left }) {
+export function limitState({ category, limit = category.limit, spent, left }) {
   if (left < 0) return 'over';
-  return spent / category.limit >= NEAR ? 'near' : 'ok';
+  return spent / limit >= NEAR ? 'near' : 'ok';
 }
 
-// Сколько можно тратить в день до конца идущего месяца.
+// Сколько можно тратить в день до конца идущего месяца бюджета.
 // Норма на сегодня не меняется от сегодняшних трат: они вычитаются отдельно.
 export function allowance(data, today) {
-  const ops = inMonth(data, monthOf(today));
-  const list = limits(data, ops);
-  if (!list.length) return null;
+  const period = periodOf(data, today);
+  const list = budgetLimits(data, period);
+  const total = limitTotal(data, period);
+  if (!total) return null;
   // Платежи до конца месяца уже заняты: и в деньгах, и в лимите своей категории.
   // Трата на вложения записывается переводом и лимит не расходует
-  const plan = planned(data, `${monthOf(today)}-${daysIn(monthOf(today))}`).filter((x) => x.payment.type === 'expense' && x.base);
+  const plan = planned(data, period.to).filter((x) => x.payment.type === 'expense' && x.base);
   const sum = (items) => items.reduce((s, x) => s + x.base, 0);
-  const counted = (x) => list.some(({ category: c }) => c.id === x.payment.categoryId && (!c.intoId || c.intoId === x.payment.accountId));
+  const counted = (x) => total.whole || list.some(({ category: c }) => c.id === x.payment.categoryId && (!c.intoId || c.intoId === x.payment.accountId));
   const held = sum(plan);
-  const left = list.reduce((s, x) => s + x.left, 0) - sum(plan.filter(counted));
-  const spentToday = limits(data, ops.filter((o) => o.date === today && !o.plan)).reduce((s, x) => s + x.spent, 0);
+  const left = total.left - sum(plan.filter(counted));
+  const ops = within(data, { from: today, to: today }).filter((o) => !o.plan);
+  const spentToday = total.whole ? totals(ops).expense : limits(data, ops).reduce((s, x) => s + x.spent, 0);
   // Отложенное в этом месяце тратить не предлагаем; со счёта вложений оно уже вычтено
   const box = data.accounts.find((a) => a.id === savePlan(data)?.toAccountId);
-  const saved = box && isInvest(box) ? 0 : monthRest(data, monthOf(today)).saved;
+  const saved = box && isInvest(box) ? 0 : monthRest(data, period.key, period).saved;
   const money = balance(data) - saved - held;
   const available = Math.min(left, money);
-  const days = daysIn(monthOf(today)) - dayOf(today) + 1;
+  const days = daysLeft(today, period);
   // Вниз до целой гривны, чтобы сумма по дням не превысила остаток
   const perDay = (sum, n) => Math.floor(Math.max(0, sum) / n / HRYVNIA) * HRYVNIA;
   // Неистраченные за месяц лимиты — не повод потратить всё в последний день
-  const month = daysIn(monthOf(today));
-  const usual = perDay(list.reduce((s, x) => s + x.category.limit, 0), month);
+  const usual = perDay(total.limit, daysOf(period));
   // Почему сегодня ноль: человек должен понять, что с этим делать
   function whyZero() {
     if (available + spentToday > 0) return { id: 'little' };
     if (money < left) return money + held > 0 ? { id: 'payments', planned: held } : { id: 'money' };
-    const byLimit = list.reduce((s, x) => s + x.left, 0);
-    if (byLimit > 0) return { id: 'payments', planned: held };
+    if (total.left > 0) return { id: 'payments', planned: held };
     const worst = [...list].sort((a, b) => a.left - b.left)[0];
-    return { id: 'limits', spent: list.reduce((s, x) => s + x.spent, 0), limit: list.reduce((s, x) => s + x.category.limit, 0), worst: worst.left < 0 ? worst : null };
+    return { id: 'limits', spent: total.spent, limit: total.limit, worst: worst?.left < 0 ? worst : null, ...(total.whole ? { whole: true } : {}) };
   }
   const calm = (sum, n) => Math.min(perDay(sum, n), Math.floor(usual * Math.max(1, n / CALM_DAYS) / HRYVNIA) * HRYVNIA);
   const norm = calm(available + spentToday, days);
   return {
     ...(norm ? {} : { why: whyZero() }),
     days,
+    ...(isOwnMonth(data) ? { until: period.to } : {}),
     ...(saved ? { saved } : {}),
     ...(held ? { planned: held } : {}),
     norm,
@@ -64,14 +65,5 @@ export function allowance(data, today) {
   };
 }
 
-// Средний расход по категориям за три прошлых месяца, в которых были траты
-export function averages(data, today) {
-  const past = [];
-  for (let m = previousMonth(monthOf(today)); past.length < 3; m = previousMonth(m)) past.push(m);
-  const used = past.map((m) => byCategory(data, inMonth(data, m), 'expense')).filter((x) => x.length);
-  const sums = new Map();
-  for (const { category, total } of used.flat()) sums.set(category.id, (sums.get(category.id) ?? 0) + total);
-  return { months: used.length, byId: new Map([...sums].map(([id, sum]) => [id, Math.round(sum / used.length)])) };
-}
-
+export { averages };
 export const suggestLimit = (average) => Math.ceil(average / STEP) * STEP;

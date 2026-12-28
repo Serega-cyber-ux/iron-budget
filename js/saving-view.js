@@ -27,14 +27,14 @@ const restLine = (doc, rest, currency, id) => (rest === null ? null
   : el(doc, 'p', { id, class: rest < 0 ? 'over' : '' }, rest < 0 ? `Перерасход: ${formatMoney(-rest, currency)}` : `Остаток в этом месяце: ${formatMoney(rest, currency)}`));
 
 // Для «Обзора» и «Бюджета»: что осталось от месяца после отложенного
-export function restFacts(doc, data, month) {
+export function restFacts(doc, data, month, period = null) {
   if (!isOn(data, 'save')) return null;
-  const { rest, saved, invested } = monthRest(data, month);
+  const { rest, saved, invested } = monthRest(data, month, period);
   if (!savePlan(data) && !saved) return null;
   return card(doc, null, facts(doc,
     invested ? fact(doc, 'Вложено', formatMoney(invested)) : null,
     fact(doc, 'Отложено', formatMoney(saved), 'month-saved'),
-    el(doc, 'div', {}, el(doc, 'dt', {}, rest < 0 ? 'Перерасход месяца' : 'Остаток месяца'), el(doc, 'dd', { id: 'month-rest', class: rest < 0 ? 'over' : '' }, formatMoney(Math.abs(rest))))));
+    el(doc, 'div', {}, el(doc, 'dt', {}, rest < 0 ? `Перерасход ${period ? 'за эти дни' : 'месяца'}` : `Остаток ${period ? 'за эти дни' : 'месяца'}`), el(doc, 'dd', { id: 'month-rest', class: rest < 0 ? 'over' : '' }, formatMoney(Math.abs(rest))))));
 }
 
 export function saveCard(doc, { data, today }, actions, empty = true) {

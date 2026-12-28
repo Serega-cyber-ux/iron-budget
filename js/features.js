@@ -42,8 +42,7 @@ export const available = (data, page) => !page.needs || page.needs.some((id) => 
 // Раздел называется по тому, что в нём осталось
 function planTitle(data) {
   const left = PLANS.filter((id) => isOn(data, id));
-  if (left.includes('goals')) return 'Цели';
-  const alone = { payments: 'Платежи', debts: 'Долги', save: 'Копилка', cushion: 'Подушка', invest: 'Вложения', wishes: 'Покупки' };
+  const alone = { goals: 'Цели', payments: 'Платежи', debts: 'Долги', save: 'Копилка', cushion: 'Подушка', invest: 'Вложения', wishes: 'Покупки' };
   return (left.length === 1 && alone[left[0]]) || 'Планы';
 }
 export const sectionsOf = (data) => SECTIONS.filter((s) => available(data, s))
@@ -55,6 +54,6 @@ export const active = (data) => ({
   ...data,
   payments: isOn(data, 'payments') ? data.payments : [],
   debts: isOn(data, 'debts') ? data.debts : [],
-  settings: isOn(data, 'save') ? data.settings : data.settings.filter((s) => s.id !== SAVE),
+  settings: data.settings.filter((s) => (s.id !== SAVE || isOn(data, 'save')) && (s.id !== 'budget' || isOn(data, 'budget'))),
   categories: isOn(data, 'budget') ? data.categories : data.categories.map((c) => ({ ...c, limit: null })),
 });

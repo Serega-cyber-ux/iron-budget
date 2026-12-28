@@ -134,13 +134,14 @@ test('карточки раздела: убрать, переставить, в�
   await tab(page, 'goals');
   const titles = () => page.locator('#content h2').allTextContents();
   const all = await titles();
-  assert.equal(all.length, 9);
+  assert.equal(all.length, 7, 'копилка, накопления и подушка — одна карточка');
   await go(page, 'Добавить или убрать карточки');
   await page.getByRole('checkbox', { name: 'Дни без трат' }).uncheck();
-  await page.getByRole('button', { name: 'Выше: Накопления' }).click();
+  await page.getByRole('button', { name: 'Выше: Долги' }).click();
   await click(page, 'Сохранить');
   await message(page, 'Карточки сохранены');
-  assert.deepEqual((await titles()).slice(0, 2), ['Накопления', 'Откладывать каждый месяц']);
+  const now = await titles();
+  assert.ok(now.indexOf('Долги') < now.indexOf('Будущие платежи'));
   assert.ok(!(await titles()).includes('Дни без трат'));
   await undo(page);
   assert.deepEqual(await titles(), all);

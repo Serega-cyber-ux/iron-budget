@@ -222,7 +222,7 @@ export function operationForm(doc, state, actions, page) {
       draft.resumed ? el(doc, 'div', { class: 'warn', id: 'resumed' },
         el(doc, 'p', { role: 'status' }, 'Вы начали эту запись раньше и не сохранили.'),
         button(doc, 'Начать заново', actions.onFreshStart, 'plain')) : null,
-      debt ? el(doc, 'p', { class: 'hint' }, 'Это деньги по долгу: остаток меняется, а расходом или доходом запись не считается. Сам долг — в «Целях».')
+      debt ? el(doc, 'p', { class: 'hint' }, 'Это деньги по долгу: остаток меняется, а расходом или доходом запись не считается. Сам долг — в «Планах».')
         : chips(doc, draft, 'type', 'Вид', TYPES, actions.onDraftType, 'segments'),
       at('amount', field(doc, draft, 'amount', `Сумма, ${CURRENCIES[draft.currency]}`, money, recount)),
       keys.nodes,
@@ -248,17 +248,31 @@ export function operationForm(doc, state, actions, page) {
   ];
 }
 
+const DAYS = Array.from({ length: 31 }, (_, i) => [String(i + 1), i ? `С ${i + 1}-го числа` : 'С 1-го числа, обычный месяц']);
+
 export function limitsForm(doc, state, actions, page) {
   const { data, draft } = state;
   const usual = averages(data, state.today);
   return [
-    usual.months ? card(doc, null,
-      text(doc, `Можно начать со среднего расхода (прошлых месяцев с тратами: ${usual.months}, вверх до 50 ₴), а потом поправить.`),
-      button(doc, 'Подставить средний расход', actions.onSuggestLimits, 'plain')) : null,
+    card(doc, 'Подсказать лимиты',
+      field(doc, draft, 'income', 'Доход в месяц, ₴', { inputmode: 'decimal', placeholder: 'Например, 30 000' }),
+      draft.hintError ? el(doc, 'p', { class: 'error', role: 'alert' }, draft.hintError) : null,
+      draft.hint ? el(doc, 'p', { id: 'hint', role: 'status' }, draft.hint) : null,
+      button(doc, 'Посчитать от дохода', actions.onSuggestIncome, 'plain'),
+      usual.months ? text(doc, `Или начните со среднего расхода (прошлых месяцев с тратами: ${usual.months}, вверх до 50 ₴), а потом поправьте.`) : null,
+      usual.months ? button(doc, 'Подставить средний расход', actions.onSuggestLimits, 'plain') : null),
     form(doc, draft, actions.onSaveLimits, page.back,
+      field(doc, draft, 'total', 'Всего на месяц, ₴', { inputmode: 'decimal', placeholder: 'Без общего лимита' }),
+      text(doc, 'Одно число на все траты. Можно задать только его, а категории не трогать.'),
+      el(doc, 'h2', {}, 'По категориям'),
       limitCategories(data).map((c) => field(doc, draft.values, c.id,
         usual.byId.has(c.id) ? `${c.name} · в среднем ${formatMoney(usual.byId.get(c.id))}` : c.name,
-        { inputmode: 'decimal', placeholder: 'Без лимита' }))),
+        { inputmode: 'decimal', placeholder: 'Без лимита' })),
+      el(doc, 'h2', {}, 'Как считать месяц'),
+      select(doc, draft, 'day', 'Начало месяца', DAYS),
+      text(doc, 'Можно поставить день зарплаты: тогда сумма на день считается до следующей. В «Обзоре» и «Операциях» месяцы остаются обычными.'),
+      chips(doc, draft, 'carry', 'Переносить остаток на следующий месяц', [['off', 'Нет'], ['on', 'Да']]),
+      text(doc, 'Не потратили лимит — остаток прибавится к следующему месяцу, один раз. Перерасход не вычитается.')),
   ];
 }
 

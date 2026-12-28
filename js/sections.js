@@ -1,6 +1,6 @@
 // Разделы и их порядок в панели.
-// Карточки раздела «Цели» в обычном порядке; каждая — отдельная функция
-export const PLANS = ['save', 'goals', 'invest', 'cushion', 'wishes', 'payments', 'debts', 'quiet', 'rest'];
+// Карточки раздела «Планы» в обычном порядке; каждая — отдельная функция
+export const PLANS = ['save', 'goals', 'cushion', 'invest', 'wishes', 'payments', 'debts', 'quiet', 'rest'];
 
 export const SECTIONS = [
   {
@@ -30,7 +30,7 @@ export const SECTIONS = [
   },
   {
     id: 'goals',
-    title: 'Цели',
+    title: 'Планы',
     needs: PLANS,
     icon: 'M5 21V4h13l-3 4.5L18 13H5',
   },

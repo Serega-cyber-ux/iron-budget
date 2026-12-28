@@ -14,15 +14,16 @@ import { offlineHint, offlineLabel, hasUpdate } from './offline.js';
 import { CURRENCIES, formatMoney, rateInput } from './money.js';
 import { dayHead, dayLabel, dayOf, greeting, weekday, monthLabel, monthOf, shortDay, toDate } from './dates.js';
 import {
-  accountBalances, balance, byCategory, byDay, comparison, daily as spentByDay, inMonth, isEverywhere, isFiltered, limits,
+  accountBalances, balance, byCategory, byDay, comparison, daily as spentByDay, inMonth, isEverywhere, isFiltered,
   isInvest, missingRates, monthFacts, months, rateOf, search, summary, totals,
 } from './stats.js';
 import { bankCard, firstCard, homeCard } from './home-view.js';
 import { allowance, limitState } from './budget.js';
+import { budgetLimits, isOwnMonth, limitTotal, lost, periodFor, periodOf, periodWords } from './period.js';
 import { dayChart } from './chart.js';
 import { forecast } from './forecast.js';
 import { link } from './sections.js';
-import { daysWord, pauseDates, pauseNow } from './pause.js';
+import { daysWord, gaps, pauseDates, pauseNow } from './pause.js';
 import { weekReport } from './week.js';
 import { REPORTS, setting, visible } from './settings.js';
 import { monthReport } from './month-end.js';
@@ -40,7 +41,7 @@ import { leftNow } from './check.js';
 import { categoryChoices } from './edit.js';
 import { accountForm, accountList, checkForm, categoryForm, categoryList, limitsForm, operationForm, quickBar, select, TYPES } from './forms.js';
 
-function monthSwitch(doc, { data, month, today }, { onMonth }) {
+function monthSwitch(doc, { data, month, today }, { onMonth }, label = monthLabel(month)) {
   const all = [...new Set([...months(data, today), month])].sort();
   const at = all.indexOf(month);
   const step = (to, label, d) => {
@@ -50,7 +51,7 @@ function monthSwitch(doc, { data, month, today }, { onMonth }) {
   };
   return el(doc, 'div', { class: 'month' },
     step(all[at - 1], 'Предыдущий месяц', 'M15 5l-7 7 7 7'),
-    el(doc, 'b', { id: 'month', 'aria-live': 'polite' }, monthLabel(month)),
+    el(doc, 'b', { id: 'month', 'aria-live': 'polite' }, label),
     step(all[at + 1], 'Следующий месяц', 'M9 5l7 7-7 7'));
 }
 
@@ -230,7 +231,7 @@ function overview(doc, state, actions) {
     last: () => lastCard(doc, state, actions),
     daily: () => (month === monthOf(today) ? daily(doc, data, today) ?? noLimits(doc) : null),
     forecast: () => (month === monthOf(today) ? forecastCard(doc, data, today) : null),
-    warnings: () => warnings(doc, data, month, actions),
+    warnings: () => warnings(doc, data, periodFor(data, month, today), actions),
     save: () => saveCard(doc, state, actions, false),
     goals: () => goalsCard(doc, data, today),
   };
@@ -385,23 +386,40 @@ const STATES = {
   ok: (x) => `Осталось ${formatMoney(x.left)}`,
 };
 const limitRow = (doc, x, actions) => el(doc, 'li', {}, el(doc, ...(x.category.id ? ['a', { class: 'row', href: '#operations', click: () => actions.onFilter({ type: 'expense', categoryId: x.category.id }) }] : ['div', { class: 'row' }]), beside(doc, x.category.id ? tile(doc, x.category) : uiTile(doc, 'accounts'),
-  scale(doc, x.category.name, `${formatMoney(x.spent)} из ${formatMoney(x.category.limit)}`, x.spent / x.category.limit, STATES[limitState(x)](x), limitState(x)))));
+  scale(doc, x.category.name, `${formatMoney(x.spent)} из ${formatMoney(x.limit)}`, x.spent / x.limit,
+    `${STATES[limitState(x)](x)}${x.carried ? ` · перенесено ${formatMoney(x.carried)}` : ''}`, limitState(x)))));
+const totalRow = (total) => ({ ...total, category: { name: 'Всего' } });
 
 const noLimits = (doc) => card(doc, 'Сколько можно в день', text(doc, 'Задайте лимит, и здесь будет сумма на сегодня.'), linkButton(doc, 'Задать лимит', '#limits', 'plain'));
 
 // Ноль без объяснения выглядит поломкой: называем причину и что делать
 const ZERO = {
-  limits: (w) => [`Лимиты на месяц израсходованы: ${formatMoney(w.spent)} из ${formatMoney(w.limit)}.${w.worst ? ` Больше всего сверх лимита «${w.worst.category.name}» — на ${formatMoney(-w.worst.left)}.` : ''}`, 'Изменить лимиты', '#limits'],
-  payments: (w) => [`Всё, что осталось, уйдёт на платежи до конца месяца: ${formatMoney(w.planned)}.`, 'Посмотреть платежи', '#ahead'],
+  limits: (w) => [`${w.worst || !w.whole ? 'Лимиты на месяц израсходованы' : 'Лимит на месяц израсходован'}: ${formatMoney(w.spent)} из ${formatMoney(w.limit)}.${w.worst ? ` Больше всего сверх лимита «${w.worst.category.name}» — на ${formatMoney(-w.worst.left)}.` : ''}`, 'Изменить лимиты', '#limits'],
+  payments: (w, end) => [`Всё, что осталось, уйдёт на платежи до ${end}: ${formatMoney(w.planned)}.`, 'Посмотреть платежи', '#ahead'],
   money: () => ['На счетах не осталось денег, которые можно тратить.', 'Проверить счета', '#accounts'],
-  little: () => ['До конца месяца осталось меньше гривны в день.', 'Изменить лимиты', '#limits'],
+  little: (w, end) => [`До ${end} осталось меньше гривны в день.`, 'Изменить лимиты', '#limits'],
 };
 
-function daily(doc, data, today) {
+// Пока про часть дней ничего не известно, сумма на день неточная: так и говорим
+// На «Обзоре» — короткой строкой, кнопки — в «Бюджете»
+function doubts(doc, data, today, actions) {
+  const days = lost(data, today);
+  if (!days) return [];
+  if (!actions) return [el(doc, 'small', { id: 'inexact' }, el(doc, 'a', { href: '#budget' }, `⚠ Неточно: нет записей за ${daysWord(days)}`))];
+  const gap = gaps(data, today).at(-1);
+  return [el(doc, 'p', { id: 'inexact' }, `⚠ Неточно: нет записей за ${daysWord(days)}. Последний перерыв — ${pauseDates(gap)}.`),
+    el(doc, 'div', { class: 'pair' },
+      button(doc, 'Дописать траты', () => actions.onPauseAdd(gap), 'plain'),
+      button(doc, 'Трат не было', () => actions.onPauseCalm(gap), 'plain'))];
+}
+
+function daily(doc, data, today, actions = null) {
   const a = allowance(data, today);
   if (!a) return null;
   const over = a.today < 0;
-  const [reason, label, href] = a.why ? ZERO[a.why.id](a.why) : [];
+  const doubt = doubts(doc, data, today, actions);
+  const end = a.until ? shortDay(a.until) : 'конца месяца';
+  const [reason, label, href] = a.why ? ZERO[a.why.id](a.why, end) : [];
   return el(doc, 'section', { class: 'card hero' },
     el(doc, 'div', { class: 'gauge' },
       el(doc, 'div', {}, el(doc, 'h2', {}, over ? 'Сегодня сверх нормы' : 'Сегодня ещё можно'),
@@ -409,10 +427,12 @@ function daily(doc, data, today) {
       ring(doc, over ? 1 : a.norm ? a.today / a.norm : 0, 'accounts', over ? 'over' : '')),
     a.why ? el(doc, 'p', { id: 'zero' }, `${reason}${a.spentToday ? ` Сегодня потрачено ${formatMoney(a.spentToday)}.` : ''}`) : null,
     a.why && (href !== '#ahead' || isOn(data, 'payments')) ? linkButton(doc, label, href, 'plain') : null,
-    a.why ? null : text(doc, `Норма на день ${formatMoney(a.norm)}, потрачено ${formatMoney(a.spentToday)}.${a.planned ? ` Платежи до конца месяца уже вычтены: ${formatMoney(a.planned)}.` : ''}`),
-    a.next === null || a.why ? null : text(doc, `Дальше — по ${formatMoney(a.next)} в день, дней: ${a.days - 1}.`),
-    a.spare ? text(doc, `До конца месяца в запасе ещё ${formatMoney(a.spare)}. Норму держим обычной: лишнее лучше отложить, чем потратить за день.`) : null,
-    a.byMoney && !a.why ? text(doc, `Денег на счетах${a.saved ? ' без отложенного' : ''} меньше, чем осталось по лимитам, поэтому считаем от остатка.`) : null);
+    a.why ? null : text(doc, `Норма на день ${formatMoney(a.norm)}, потрачено ${formatMoney(a.spentToday)}.${a.planned ? ` Платежи до ${end} уже вычтены: ${formatMoney(a.planned)}.` : ''}`),
+    // На «Обзоре» место одно: когда сумма неточная, важнее сказать об этом, а «Дальше» видно в «Бюджете»
+    a.next === null || a.why || (!actions && doubt.length) ? null : text(doc, `Дальше — по ${formatMoney(a.next)} в день, дней: ${a.days - 1}.`),
+    a.spare ? text(doc, `До ${end} в запасе ещё ${formatMoney(a.spare)}. Норму держим обычной: лишнее лучше отложить, чем потратить за день.`) : null,
+    a.byMoney && !a.why ? text(doc, `Денег на счетах${a.saved ? ' без отложенного' : ''} меньше, чем осталось по лимитам, поэтому считаем от остатка.`) : null,
+    ...doubt);
 }
 
 function pauseCard(doc, { data, today }, actions) {
@@ -451,7 +471,7 @@ function weekCard(doc, { data, today }, actions) {
     by === null ? null : text(doc, by ? `На ${formatMoney(Math.abs(by))} ${by < 0 ? 'меньше' : 'больше'}, чем неделей раньше.` : 'Столько же, сколько неделей раньше.'),
     w.unknown ? text(doc, `Дней без записей: ${w.unknown}, поэтому сумма может быть неполной.`) : null,
     el(doc, 'dl', { class: 'facts' }, w.top.map((x) => fact(doc, x.category.name, formatMoney(x.total))),
-      w.perDay === null ? null : fact(doc, 'Можно в день до конца месяца', formatMoney(w.perDay), 'week-next')),
+      w.perDay === null ? null : fact(doc, `Можно в день до ${isOwnMonth(data) ? shortDay(periodOf(data, today).to) : 'конца месяца'}`, formatMoney(w.perDay), 'week-next')),
     button(doc, 'Закрыть итог', actions.onWeekClose, 'plain'));
 }
 
@@ -478,25 +498,28 @@ function forecastCard(doc, data, today) {
 
 function budget(doc, state, actions, section) {
   const { data, month, today } = state;
-  const list = limits(data, inMonth(data, month));
-  if (!list.length) return [restFacts(doc, data, month), card(doc, 'Лимитов пока нет', text(doc, section.empty), linkButton(doc, 'Задать лимиты', '#limits'))];
-  const limit = list.reduce((s, x) => s + x.category.limit, 0);
-  const spent = list.reduce((s, x) => s + x.spent, 0);
+  const period = periodFor(data, month, today);
+  const own = isOwnMonth(data);
+  const list = budgetLimits(data, period);
+  const total = limitTotal(data, period);
+  const rest = restFacts(doc, data, month, own ? period : null);
+  if (!total) return [rest, card(doc, 'Лимитов пока нет', text(doc, section.empty), linkButton(doc, 'Задать лимиты', '#limits'))];
   return [
-    monthSwitch(doc, state, actions),
-    restFacts(doc, data, month),
-    month === monthOf(today) ? daily(doc, data, today) : null,
-    card(doc, 'Лимиты на месяц', el(doc, 'ul', { class: 'list' },
-      limitRow(doc, { category: { name: 'Всего', limit }, spent, left: limit - spent }),
+    monthSwitch(doc, state, actions, own ? periodWords(period) : undefined),
+    rest,
+    period.key === periodOf(data, today).key ? daily(doc, data, today, actions) : null,
+    card(doc, 'Лимиты на месяц', el(doc, 'ul', { class: 'list', id: 'limits-list' },
+      limitRow(doc, totalRow(total)),
       list.map((x) => limitRow(doc, x, actions))),
-    text(doc, 'Категории без лимита сюда не входят.'),
+    text(doc, total.whole ? 'В «Всего» входят все траты, даже без своего лимита.' : 'Категории без лимита сюда не входят.'),
     linkButton(doc, 'Изменить лимиты', '#limits', 'plain')),
   ];
 }
 
 // В «Обзоре» — только то, что требует внимания
-function warnings(doc, data, month, actions) {
-  const list = limits(data, inMonth(data, month)).filter((x) => limitState(x) !== 'ok');
+function warnings(doc, data, period, actions) {
+  const total = limitTotal(data, period);
+  const list = [...(total?.whole ? [totalRow(total)] : []), ...budgetLimits(data, period)].filter((x) => limitState(x) !== 'ok');
   return list.length ? card(doc, 'Следите за лимитами', el(doc, 'ul', { class: 'list', id: 'warnings' }, list.map((x) => limitRow(doc, x, actions)))) : null;
 }
 

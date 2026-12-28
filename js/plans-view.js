@@ -1,4 +1,4 @@
-// Раздел «Цели»: накопления, платежи, долги.
+// Раздел «Планы»: накопления, платежи, долги.
 import { el } from './shell.js';
 import { PLANS, link } from './sections.js';
 import { arrange, setting } from './settings.js';
@@ -10,9 +10,10 @@ import { chips, currencyChips, dateField, field, form, missing, pairs, select, w
 import { accountChoices, accountOf, categoryChoices, currencyOf } from './edit.js';
 import { PERIODS, fits } from './data.js';
 import { CURRENCIES, formatMoney } from './money.js';
-import { dayLabel } from './dates.js';
+import { dayLabel, shortDay } from './dates.js';
+import { savePlan } from './saving.js';
 import { isOn } from './features.js';
-import { aheadFacts } from './ahead-view.js';
+import { ahead } from './ahead.js';
 import { CHOOSE, askAccount, askBack, debtLeft, debtOperations, isLent, repayOperation, debtTotals, duePayments, goalCurrency, goalState, soonPayments } from './plans.js';
 
 const signed = (p) => formatMoney(p.type === 'expense' ? -p.amount : p.amount, currencyOf(p), { plus: true });
@@ -74,11 +75,51 @@ function debtSum(data, direction) {
   return sums.length ? sums.map(([sum, c]) => formatMoney(sum, c)).join(' и ') : formatMoney(0);
 }
 
+// Одна «Копилка» вместо карточек про одно и то же, если они стоят рядом
+const PIGGY = ['save', 'goals', 'cushion'];
+const EMPTY = {
+  save: ['save', '#saving', 'Откладывать каждый месяц', 'Задать сумму и записывать одним нажатием'],
+  goals: ['target', link('goal', 'new'), 'Накопления', 'Добавить цель: приложение скажет, сколько откладывать'],
+  cushion: ['shield', '#cushion', 'Подушка безопасности', 'Рассчитать, на сколько месяцев хватит запаса'],
+};
+const isEmpty = (data, id) => ({ save: () => !savePlan(data), goals: () => !data.goals.length, cushion: () => !data.settings.some((s) => s.id === 'cushion') })[id]();
+function piggy(doc, data, ids, cards) {
+  const empty = ids.filter((id) => isEmpty(data, id));
+  return el(doc, 'section', { class: 'card joined', id: 'piggy' }, el(doc, 'h2', {}, 'Копилка'),
+    ids.filter((id) => !empty.includes(id)).map((id) => cards[id]()),
+    empty.length ? el(doc, 'ul', { class: 'list menu' }, empty.map((id) => {
+      const [sign, href, title, about] = EMPTY[id];
+      return el(doc, 'li', {}, el(doc, 'a', { class: 'op', href }, uiTile(doc, sign),
+        el(doc, 'div', { class: 'body' }, el(doc, 'span', {}, title), el(doc, 'small', {}, about))));
+    })) : null);
+}
+// Соседние карточки копилки — вместе, порядок человека не меняется
+const joined = (ids) => ids.reduce((list, id) => {
+  const last = list.at(-1);
+  if (PIGGY.includes(id) && last && PIGGY.includes(last[0])) last.push(id);
+  else list.push([id]);
+  return list;
+}, []);
+
+// Одно и то же число не повторяем: итоги нужны, когда платежей несколько
+function paymentFacts(doc, data, today) {
+  const now = data.payments.filter((p) => !p.archived);
+  const regular = now.filter((p) => p.every !== 'once' && p.type === 'expense');
+  const total = perMonth(data);
+  const [month] = ahead(data, today).months;
+  const rows = [
+    month.items.filter((x) => x.payment.type === 'expense').length > 1 ? fact(doc, `До ${shortDay(month.end)} ещё уйдёт`, formatMoney(month.expense), 'ahead-month') : null,
+    total && (regular.length > 1 || regular[0].every !== 'month') ? fact(doc, 'Регулярные, в месяц', formatMoney(total), 'per-month') : null,
+  ].filter(Boolean);
+  return rows.length ? el(doc, 'dl', { class: 'facts' }, rows) : null;
+}
+
 export function plans(doc, state, actions) {
   const { data, today } = state;
   const list = (items) => (items.length ? el(doc, 'ul', { class: 'list' }, items) : null);
-  const total = perMonth(data);
   const offers = isOn(data, 'payments') ? findRegular(data, today) : [];
+  const debtRow = (d) => line(doc, link('debt', d.id), uiTile(doc, d.direction === 'owe' ? 'up' : 'down'), d.name, debtNote(d, today), formatMoney(debtLeft(d) || d.amount, currencyOf(d)));
+  const closed = data.debts.filter((d) => !debtLeft(d));
   const cards = {
     save: () => saveCard(doc, state, actions),
     invest: () => investCard(doc, state),
@@ -94,8 +135,7 @@ export function plans(doc, state, actions) {
       data.payments.length ? null : text(doc, 'Страховка, поездка, подписки. Приложение учтёт их в сумме на день и посчитает, сколько останется.'),
       list([...data.payments].sort((a, b) => a.archived - b.archived || (a.next < b.next ? -1 : 1))
         .map((p) => paymentLine(doc, data, p, p.archived ? 'приостановлен' : `${PERIODS[p.every]} · ${dayLabel(p.next)}`))),
-      data.payments.some((p) => !p.archived) ? aheadFacts(doc, data, today) : null,
-      total ? el(doc, 'dl', { class: 'facts' }, fact(doc, 'Регулярные, в месяц', formatMoney(total), 'per-month')) : null,
+      paymentFacts(doc, data, today),
       data.payments.some((p) => !p.archived) ? linkButton(doc, 'Сколько останется', '#ahead') : null,
       linkButton(doc, 'Запланировать трату', link('payment', 'new-once'), 'plain'),
       linkButton(doc, 'Добавить регулярный платёж', link('payment', 'new'), 'plain'),
@@ -112,13 +152,14 @@ export function plans(doc, state, actions) {
       data.debts.length
         ? text(doc, `Я должен ${debtSum(data, 'owe')} · мне должны ${debtSum(data, 'owed')}`)
         : text(doc, 'Кто кому должен и сколько осталось вернуть.'),
-      list([...data.debts].sort((a, b) => !debtLeft(a) - !debtLeft(b))
-        .map((d) => line(doc, link('debt', d.id), uiTile(doc, d.direction === 'owe' ? 'up' : 'down'), d.name, debtNote(d, today), formatMoney(debtLeft(d) || d.amount, currencyOf(d))))),
+      list(data.debts.filter((d) => debtLeft(d)).map(debtRow)),
+      closed.length ? el(doc, 'details', { class: 'filters', id: 'closed-debts' }, el(doc, 'summary', {}, `Закрытые: ${closed.length}`), list(closed.map(debtRow))) : null,
       linkButton(doc, 'Добавить долг', link('debt', 'new'), 'plain')),
   };
   return [
     dueCard(doc, state, actions),
-    arrange(PLANS.map((id) => ({ id })), setting(data, 'order').plans).filter((x) => isOn(data, x.id)).map((x) => cards[x.id]()),
+    joined(arrange(PLANS.map((id) => ({ id })), setting(data, 'order').plans).filter((x) => isOn(data, x.id)).map((x) => x.id))
+      .map((ids) => (ids.length > 1 ? piggy(doc, data, ids, cards) : cards[ids[0]]())),
     linkButton(doc, 'Добавить или убрать карточки', '#order-plans', 'plain'),
   ].flat();
 }

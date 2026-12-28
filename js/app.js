@@ -37,14 +37,15 @@ import {
 } from './saving.js';
 import { buildInvest, investDraft, pickCategory, putWorth } from './invest.js';
 import { dayLabel, monthOf, toDate } from './dates.js';
-import { formatMoney, moneyInput } from './money.js';
-import { isInvest, balance, inMonth, limits, months, noFilter } from './stats.js';
+import { calc, formatMoney, moneyInput } from './money.js';
+import { isInvest, balance, months, noFilter } from './stats.js';
 import { closeMonth } from './month-end.js';
 import { savedMarks } from './saving.js';
 import {
   addToGoal, buildDebt, buildGoal, buildLoan, buildPayment, buildRepay, removeDebt, debtDraft, goalDraft, repayOperation, paymentDraft, recordPayment, skipPayment,
 } from './plans.js';
 import { buildCheck, checkDraft } from './check.js';
+import { budgetLimits, buildPlan, incomeOf, limitTotal, periodOf, planDraft, suggestFromIncome } from './period.js';
 import { allowance, averages, limitState, suggestLimit } from './budget.js';
 import {
   FormError, accountChoices, accountDraft, accountOf, autofill, buildAccount, buildAccountRate, buildCategory, buildLimits, buildOperation,
@@ -131,6 +132,10 @@ function safeLocalStorage() {
 }
 
 const OWN_ORDER = ['overview', 'nav']; // хранят ещё и скрытое
+function usualIncome() {
+  const income = incomeOf(store.data, today());
+  return income ? moneyInput(income) : '';
+}
 const DRAFTS = {
   add: () => operationDraft(shown(), null, today()),
   edit: (id) => {
@@ -138,7 +143,7 @@ const DRAFTS = {
     return original && operationDraft(store.data, original);
   },
   start: () => startDraft(store.data),
-  limits: () => limitsDraft(store.data),
+  limits: () => ({ ...limitsDraft(store.data), ...planDraft(store.data), income: usualIncome() }),
   goal: (id) => goalDraft(find('goals', id)),
   payment: (id) => paymentDraft(shown(), find('payments', id), today(), id === 'new-once' ? 'once' : undefined),
   debt: (id) => debtDraft(find('debts', id), today(), shown()),
@@ -159,7 +164,7 @@ const DRAFTS = {
   ...Object.fromEntries(['accounts', 'expense', 'income', 'templates', 'overview', 'nav', 'plans'].map((what) => [`order-${what}`, () => orderDraft(what)])),
 };
 
-// У карточек раздела «Цели» отметка — это сама функция
+// У карточек раздела «Планы» отметка — это сама функция
 const plansOff = () => setting(store.data, 'features').off.filter((id) => PLANS.includes(id));
 function orderDraft(what, saved = OWN_ORDER.includes(what) ? setting(store.data, what) : { order: setting(store.data, 'order')[what], hidden: what === 'plans' ? plansOff() : [] }) {
   return { order: arrange(arrangeItems(store.data, what), saved.order).map((x) => x.id), hidden: [...saved.hidden] };
@@ -388,14 +393,17 @@ const planChange = (label, edit, more) => change(label, edit, route().page.id, m
 
 // Сразу после траты: что стало с лимитом категории
 function limitNews(o) {
-  const x = isOn(store.data, 'budget') && o.type === 'expense' && limits(store.data, inMonth(store.data, monthOf(o.date))).find((l) => l.category.id === o.categoryId);
-  if (!x || limitState(x) === 'ok') return '';
+  const x = isOn(store.data, 'budget') && o.type === 'expense' && !o.debt && [
+    ...budgetLimits(store.data, periodOf(store.data, o.date)).filter((l) => l.category.id === o.categoryId),
+    ...[limitTotal(store.data, periodOf(store.data, o.date))].filter((l) => l?.whole),
+  ].find((l) => limitState(l) !== 'ok');
+  if (!x) return '';
   return x.left < 0 ? `. ⚠ Лимит превышен на ${formatMoney(-x.left)}` : `. ⚠ До лимита ${formatMoney(x.left)}`;
 }
 
 // И главное — сколько ещё можно сегодня
 function todayNews(o) {
-  if (!isOn(store.data, 'budget') || o.type !== 'expense' || o.debt || o.date > today() || monthOf(o.date) !== monthOf(today())) return '';
+  if (!isOn(store.data, 'budget') || o.type !== 'expense' || o.debt || o.date > today() || o.date < periodOf(store.data, today()).from) return '';
   const a = allowance(store.data, today());
   return a ? `. ${a.today < 0 ? 'Сегодня сверх нормы' : 'Сегодня ещё можно'} ${formatMoney(Math.abs(a.today))}` : '';
 }
@@ -746,7 +754,7 @@ const actions = {
     const o = find('operations', id);
     if (!o) return;
     if (side === 'delete') run(() => change(`Удалено: ${describe(o)}`, remove('operations', id), 'operations'));
-    else if (o.debt) { view.message = { text: 'Запись о долге не повторяется. Новый долг добавьте в «Целях».' }; render(); }
+    else if (o.debt) { view.message = { text: 'Запись о долге не повторяется. Новый долг добавьте в «Планах».' }; render(); }
     else actions.onRepeat(o);
   },
   onDeleteOperation: () => run(() => {
@@ -765,8 +773,20 @@ const actions = {
     (draft, id) => buildCategory(store.data, draft, find('categories', id), newId()),
     (c) => change(`Категория «${c.name}» сохранена`, put('categories', c), 'categories')),
   onSaveLimits: () => save(
-    (draft) => buildLimits(store.data, draft),
-    (byId) => change('Лимиты сохранены', putLimits(byId), 'budget')),
+    (draft) => ({ byId: buildLimits(store.data, draft), plan: buildPlan(store.data, draft, today()) }),
+    ({ byId, plan }) => change('Лимиты сохранены', (data) => (plan ? putSetting('budget', plan) : (x) => x)(putLimits(byId)(data)), 'budget')),
+  onSuggestIncome() {
+    const draft = draftOf(route());
+    const income = calc(draft.income);
+    const s = income > 0 ? suggestFromIncome(store.data, income, today()) : null;
+    Object.assign(draft, { hint: '', hintError: s ? '' : income > 0 ? 'Откладывать решили больше, чем приходит. Проверьте доход.' : 'Укажите доход числом, например 30000.' });
+    if (s) {
+      draft.total = moneyInput(s.total);
+      for (const id of Object.keys(draft.values)) if (s.byId.has(id)) draft.values[id] = moneyInput(s.byId.get(id));
+      draft.hint = `Всего на месяц — ${formatMoney(s.total)}: из дохода вычли ${formatMoney(s.aside)}, ${s.byPlan ? 'это ваш план откладывать' : 'десятую часть, чтобы отложить'}.${s.byId.size ? s.cut ? ' Категории — по обычным тратам, но урезаны: сейчас вы тратите больше.' : ' Категории — по вашим обычным тратам.' : ''} Поправьте, если нужно, и сохраните.`;
+    }
+    render();
+  },
   onSuggestLimits() {
     const draft = draftOf(route());
     for (const [id, average] of averages(store.data, today()).byId) {

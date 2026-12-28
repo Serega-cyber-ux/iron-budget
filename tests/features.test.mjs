@@ -24,17 +24,17 @@ test('по умолчанию включено всё; выключение со
   assert.throws(() => validateData(putSetting('features', { off: 'goals' })(sample())), DataError);
 });
 
-test('раздел пропадает вместе с функцией, «Цели» — только без всех карточек и меняет название', () => {
+test('раздел пропадает вместе с функцией, «Планы» — только без всех карточек и меняет название', () => {
   const extra = ['save', 'invest', 'cushion', 'wishes', 'quiet', 'rest'];
   const title = (...off) => sectionsOf(without(...extra, ...off)).find((s) => s.id === 'goals')?.title;
   assert.ok(!ids(sectionsOf(without('budget'))).includes('budget'));
   assert.deepEqual([title(), title('debts'), title('goals'), title('goals', 'debts'), title('goals', 'payments'), title('goals', 'payments', 'debts')],
-    ['Цели', 'Цели', 'Планы', 'Платежи', 'Долги', undefined]);
+    ['Планы', 'Планы', 'Планы', 'Платежи', 'Долги', undefined]);
   assert.deepEqual(ids(blocksOf(sample())).filter((x) => !ids(blocksOf(without('budget', 'payments', 'goals'))).includes(x)), ['daily', 'due', 'warnings', 'goals']);
   const nav = node();
   renderNav(doc, nav, 'overview', sectionsOf(sample()));
   renderNav(doc, nav, 'overview', sectionsOf(without('goals')));
-  assert.ok(nav.textContent.includes('Планы'), 'название в панели обновилось');
+  assert.ok(nav.textContent.includes('Планы'));
 });
 
 test('страницы выключенной функции закрыты, настройка функций открыта всегда', () => {
