@@ -8,7 +8,7 @@ import { peopleOf, settle, personDraft } from '../js/person.js';
 import { PHRASES, phrasesFor } from '../js/phrases.js';
 import { closeEarly, debtLeft, partsLeft } from '../js/plans.js';
 import { parseAsk } from '../js/ask.js';
-import { parseOffer } from '../js/offer.js';
+import { parseOffer, parseSeveral } from '../js/offer.js';
 import { parseQuick } from '../js/quick.js';
 import { emptyData, validateData } from '../js/data.js';
 import { putSetting, setting } from '../js/settings.js';
@@ -101,7 +101,7 @@ test('«Что умеет строка»: каждый пример правда
   assert.ok(PHRASES.length >= 4);
   for (const group of PHRASES) for (const { line, kind, about, maybe } of group.items) {
     assert.ok(about, line);
-    const got = parseAsk(data, line, TODAY) ?? parseOffer(data, line, TODAY);
+    const got = parseAsk(data, line, TODAY) ?? parseOffer(data, line, TODAY) ?? parseSeveral(data, line, TODAY);
     if (kind) assert.equal(got?.kind, kind, line);
     else { assert.equal(got, null, line); const q = parseQuick(data, line, TODAY); assert.ok(q.amount, line); }
     if (kind === 'answer') assert.ok(got.facts.length || (maybe && got.note), line);

@@ -24,7 +24,7 @@ import { parseQuick, payWith } from './quick.js';
 import { parseDebt } from './lend.js';
 import { nameOfCurrency, parseExchange } from './exchange.js';
 import { parseAsk, unclear } from './ask.js';
-import { parseOffer } from './offer.js';
+import { parseOffer, parseSeveral } from './offer.js';
 import { peopleOf, personDraft, settle } from './person.js';
 import { joinCategory } from './join.js';
 import { sawRise } from './price.js';
@@ -679,6 +679,8 @@ const actions = {
     if (debt) return openDebt(debt);
     const puzzled = unclear(shown(), view.quick.text, today());
     if (puzzled) return showOffer(puzzled);
+    const several = parseSeveral(shown(), view.quick.text, today());
+    if (several) return showOffer(several);
     if (ready(draft)) return run(() => saveQuick(draft));
     // Строка понятна, но запись странная: вопрос виден сразу, а не после «Сохранить»
     if (draft.sure && (draft.currency === 'UAH' || Boolean(draft.base))) {
@@ -722,6 +724,10 @@ const actions = {
       return null;
     }
   }),
+  // «Одной записью»: обычная форма, как раньше
+  onOfferForm() {
+    openAdd(parseQuick(shown(), view.quick.text, today()));
+  },
   onOfferClose() {
     view.quick = { text: '', error: '' };
     render();
