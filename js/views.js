@@ -14,7 +14,7 @@ import { offlineHint, offlineLabel, hasUpdate } from './offline.js';
 import { CURRENCIES, formatMoney, rateInput } from './money.js';
 import { dayHead, dayLabel, dayOf, greeting, weekday, monthLabel, monthOf, shortDay, toDate } from './dates.js';
 import {
-  accountBalances, balance, byCategory, categoryOf, biggestChange, byDay, comparison, daily as spentByDay, inMonth, isEverywhere, isFiltered,
+  accountBalances, accountMoves, balance, byCategory, categoryOf, biggestChange, byDay, comparison, daily as spentByDay, inMonth, isEverywhere, isFiltered,
   isInvest, missingRates, monthFacts, months, rateOf, search, summary, totals,
 } from './stats.js';
 import { bankCard, firstCard, homeCard } from './home-view.js';
@@ -155,6 +155,20 @@ function whyChanged(doc, data, versus, actions) {
   const x = biggestChange(data, versus);
   return x && el(doc, 'span', { id: 'why' }, x.by > 0 ? ' Больше всего прибавилось: ' : ' Больше всего убавилось: ',
     el(doc, 'a', { class: 'inline', href: '#operations', click: () => actions.onFilter({ type: 'expense', categoryId: x.category.id }) }, `«${x.category.name}», ${x.by > 0 ? '+' : '−'}${formatMoney(Math.abs(x.by))}`), '.');
+}
+
+// Счёт: сколько пришло и ушло за месяц и последние записи
+function movesCard(doc, { data, item, today }, actions) {
+  const account = data.accounts.find((a) => a.id === item);
+  if (!account) return null;
+  const m = accountMoves(data, item, monthOf(today), today);
+  if (!m.count) return null;
+  const sum = (n) => formatMoney(n, account.currency);
+  return el(doc, 'section', { class: 'card', id: 'moves' }, el(doc, 'h2', {}, account.name),
+    el(doc, 'p', { class: 'sum' }, sum(m.end)),
+    el(doc, 'dl', { class: 'facts' }, fact(doc, 'Было на начало месяца', sum(m.start)), fact(doc, 'Пришло', sum(m.came)), fact(doc, 'Ушло', sum(m.gone))),
+    el(doc, 'ul', { class: 'list' }, m.last.map(operationRow(doc, data, shortDay))),
+    el(doc, 'a', { class: 'button plain', href: '#operations', click: () => actions.onFilter({ accountId: item, period: 'all' }) }, `Все записи счёта: ${m.count}`));
 }
 
 // Всё про один месяц: и для «Обзора», и для «Отчётов»
@@ -696,7 +710,7 @@ const VIEWS = {
   edit: operationForm,
   limits: limitsForm,
   accounts: accountList,
-  account: accountForm,
+  account: (doc, state, actions, page) => [movesCard(doc, state, actions), ...[accountForm(doc, state, actions, page)].flat()],
   categories: categoryList,
   category: categoryForm,
   check: checkForm,

@@ -2,6 +2,7 @@
 // Показывает, что изменится; меняет человек по кнопке, и это можно отменить.
 import { shortDay } from './dates.js';
 import { accountChoices, autofill, buildOperation, categoryChoices, need, operationDraft, put } from './edit.js';
+import { findOperations } from './find.js';
 import { formatMoney, moneyInput } from './money.js';
 import { currencyWord, same, split, takeAmount, takeDate, wordsOf } from './quick.js';
 import { spoken } from './spoken.js';
@@ -24,13 +25,8 @@ export function parseFix(data, text, today) {
   const which = left.filter((w) => !THING.test(w.low) && !Object.values(FIELDS).some((r) => r.test(w.low)));
 
   // Какую запись: по сумме, по словам или последнюю
-  const sums = [...which];
-  const old = takeAmount(sums);
-  const lows = sums.flatMap((w) => wordsOf(w.low));
-  const names = (o) => [...wordsOf(o.note), ...wordsOf(data.categories.find((c) => c.id === categoryOf(o))?.name ?? '')];
-  const fits = data.operations.filter((o) => (!old || o.amount === old.minor) && lows.every((x) => names(o).some((w) => same(w, x))));
   if (!data.operations.length) return answer('Исправлять нечего', 'Записей ещё нет.');
-  const original = !which.length ? data.operations.at(-1) : old || lows.length ? fits.reduce((a, b) => (a && a.date > b.date ? a : b), null) : null;
+  const original = !which.length ? data.operations.at(-1) : findOperations(data, which, today)[0] ?? null;
   if (!original) return answer('Исправлять нечего', `Не нашёл запись «${which.map((w) => w.raw).join(' ')}».`);
   if (original.debt) return answer('Эта запись — про долг', 'Она связана с карточкой долга. Исправьте долг в «Планах».');
 
