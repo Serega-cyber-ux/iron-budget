@@ -15,6 +15,7 @@ import { mainAccount, setting } from './settings.js';
 import { accountBalances, isInvest, rateOf } from './stats.js';
 import { averages } from './budget.js';
 import { isOn } from './features.js';
+import { joinTargets } from './join.js';
 import { quickHint } from './quick.js';
 
 // Само поле пишет дату на языке телефона (12/21/2026), поэтому поверх него — слова.
@@ -111,6 +112,7 @@ function offerBox(doc, data, x, actions) {
     answer ? el(doc, 'dl', { class: 'facts' }, x.facts.map(([label, value]) => fact(doc, label, value)))
       : x.lines.map((line) => el(doc, 'p', { class: 'hint' }, line)),
     answer && x.note ? el(doc, 'p', { class: 'hint' }, x.note) : null,
+    x.help ? linkButton(doc, 'Что умеет строка', '#phrases', 'plain') : null,
     x.needName ? field(doc, x, 'offerName', 'Кто вернёт деньги', { enterkeyhint: 'done' }) : null,
     x.needGoal ? select(doc, x, 'offerGoal', 'На какую цель', [['', 'Выберите'], ...pairs(data.goals)], () => {}) : null,
     x.needCategory ? select(doc, x, 'offerCategory', 'Категория', [['', 'Выберите'], ...pairs(categoryChoices(data, all))], () => {}) : null,
@@ -369,6 +371,18 @@ export function checkForm(doc, state, actions, page) {
   card(doc, null, text(doc, 'Посчитайте наличные или посмотрите остаток в банке. Приложение само найдёт разницу, прежние записи не изменятся.'))];
 }
 
+// Две похожие категории в одну: записи сохраняются, лишняя исчезает
+function joinCard(doc, { data, draft }, actions, category) {
+  const targets = joinTargets(data, category);
+  if (!targets.length || !(usedBy(data, category.id) || plansWith(data, category.id))) return null;
+  draft.joinTo ??= '';
+  return el(doc, 'details', { class: 'card filters', id: 'join', ...(draft.joinError || draft.joinOpen ? { open: '' } : {}) }, el(doc, 'summary', {}, 'Объединить с другой'),
+    text(doc, `Все записи, платежи и шаблоны «${category.name}» перейдут в выбранную категорию, а «${category.name}» исчезнет. Суммы не изменятся, лимит останется у выбранной.`),
+    select(doc, draft, 'joinTo', 'Перенести в', [['', 'Выберите'], ...pairs(targets)], () => { draft.joinError = ''; draft.joinOpen = true; actions.onDraftChange('joinTo'); }),
+    draft.joinError ? el(doc, 'p', { class: 'error', role: 'alert' }, draft.joinError) : null,
+    button(doc, 'Объединить', () => actions.onJoinCategory(category, draft)));
+}
+
 export function categoryForm(doc, state, actions, page) {
   const original = state.data.categories.find((c) => c.id === state.item);
   if (!original && !state.item.startsWith('new-')) return missing(doc);
@@ -379,6 +393,7 @@ export function categoryForm(doc, state, actions, page) {
       state.draft.type === 'expense' && isOn(state.data, 'budget') ? field(doc, state.draft, 'limit', 'Лимит на месяц, ₴', { inputmode: 'decimal', placeholder: 'Без лимита' }) : null,
       state.draft.type === 'expense' && (into.length || original?.intoId) ? select(doc, state.draft, 'intoId', 'Это трата или вложение', [['', 'Обычная трата'], ...into.map((a) => [a.id, `Перевод на «${a.name}»`])]) : null,
       signs(doc, state.draft, actions)),
+    original ? joinCard(doc, state, actions, original) : null,
     original ? manage(doc, state, actions, 'categories', original) : null,
   ];
 }

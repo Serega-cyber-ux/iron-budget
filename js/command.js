@@ -2,6 +2,7 @@
 // Как и всё в этой строке, только предлагают: записывает или удаляет человек по кнопке.
 import { addDays, shortDay } from './dates.js';
 import { buildOperation, put, remove } from './edit.js';
+import { findOperations } from './find.js';
 import { formatMoney } from './money.js';
 import { same, split, takeDate, wordsOf } from './quick.js';
 import { categoryOf } from './stats.js';
@@ -23,12 +24,17 @@ export function parseCommand(data, text, today) {
   const line = (o) => `${nameOf(o)} — ${formatMoney(o.amount, o.currency)}, ${o.date === today ? 'сегодня' : shortDay(o.date)}`;
 
   if (DROP.test(verb)) {
-    if (!words.every((w) => LAST.test(w.low) || THING.test(w.low))) return null;
-    const last = data.operations.at(-1);
-    if (!last) return answer('Удалять нечего', 'Записей ещё нет.');
-    if (last.debt) return answer('Последняя запись — про долг', 'Она связана с карточкой долга. Удалите долг в «Планах», тогда исчезнет и запись.');
+    if (!data.operations.length) return answer('Удалять нечего', 'Записей ещё нет.');
+    // Названа запись — ищем её, иначе это последняя
+    const which = words.filter((w) => !LAST.test(w.low) && !THING.test(w.low));
+    const found = which.length ? findOperations(data, which, today) : [];
+    // «удалить зуб 1500» — это трата
+    if (which.length && !found.length && /ть$|ти$/.test(verb) && which.some((w) => /\d/.test(w.low))) return null;
+    if (which.length && !found.length) return answer('Удалять нечего', `Не нашёл запись «${which.map((w) => w.raw).join(' ')}».`);
+    const last = found[0] ?? data.operations.at(-1);
+    if (last.debt) return answer(which.length ? 'Эта запись — про долг' : 'Последняя запись — про долг', 'Она связана с карточкой долга. Удалите долг в «Планах», тогда исчезнет и запись.');
     return {
-      kind: 'drop', title: 'Удалить последнюю запись?', lines: [`${line(last)}.`], submit: 'Удалить',
+      kind: 'drop', title: which.length ? 'Удалить эту запись?' : 'Удалить последнюю запись?', lines: [`${line(last)}.`, ...(found.length > 1 ? [`Удалю только её. Похожих записей ещё ${found.length - 1}: назовите сумму или день, если нужна другая.`] : [])], submit: 'Удалить',
       build: () => ({ label: `Удалено: ${line(last)}`, edit: remove('operations', last.id) }),
     };
   }

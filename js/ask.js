@@ -7,9 +7,11 @@ import { debtTotals, goalState } from './plans.js';
 import { goalPace, inMonthWords, untilSalary } from './pace.js';
 import { SALARY } from './regular.js';
 import { accountOf, currencyOf } from './edit.js';
-import { same, split, wordsOf } from './quick.js';
+import { same, split, takeAmount, wordsOf } from './quick.js';
 import { accountBalances, balance, categoryOf, isKind, worth } from './stats.js';
 import { bigAnswer } from './big.js';
+import { knowAnswer } from './know.js';
+import { spoken } from './spoken.js';
 import { NAMED, takeRange, weekend } from './when.js';
 
 const HOW = /^(сколько|скільки)$/;
@@ -206,6 +208,15 @@ function leftAnswer(data, words, today) {
   return { kind, title: 'Остаток', facts: [['Сейчас', formatMoney(balance(now))]], note: rest.length ? `Цели, лимита или счёта «${rest.map((w) => w.raw).join(' ')}» нет, поэтому показываю все деньги.` : '' };
 }
 
+// Похоже на вопрос, но ответа нет: честно говорим, а не открываем пустую форму траты
+const QUESTION = /^(сколько|скільки|какой|какая|какое|какие|який|яка|яке|які|когда|коли|где|де|почему|чому|зачем|навіщо|как|як|что|що|кто|хто|чи|можно|можна|хватит|вистачить|куда|куди)$/;
+export function unclear(data, text, today) {
+  const words = spoken(split(text));
+  const asked = /\?\s*$/.test(text);
+  if (!words.length || (!QUESTION.test(words[0].low) && (!asked || takeAmount(words))) || (!asked && takeAmount(words))) return null;
+  return { kind: 'answer', title: 'Не понял вопрос', facts: [], help: true, note: `Ничего не записал. Спросите иначе, например: «сколько потратил на еду» или «хватит ли денег до конца месяца».` };
+}
+
 // null — это не вопрос. Иначе { title, facts: [[что, сколько]], note, filter }
 export function parseAsk(data, text, today) {
   const words = split(text);
@@ -214,11 +225,16 @@ export function parseAsk(data, text, today) {
   if (most) return most;
   const big = bigAnswer(data, words, today, { periods, topic, SPENT, STOP, same, wordsOf });
   if (big) return big;
+  const known = knowAnswer(data, words, today, { topic, SPENT, STOP, MEAN, LAST, same, wordsOf });
+  if (known) return known;
+  if (words.some((w) => /^(хватит|вистачить)$/.test(w.low)) && words.some((w) => SALARY.test(w.low))) return salaryAnswer(data, today);
   if (WHEN.test(words[0]?.low ?? '')) {
     if (words.slice(1).every((w) => SALARY.test(w.low) || STOP.test(w.low)) && words.some((w) => SALARY.test(w.low))) return salaryAnswer(data, today);
     return words.some((w) => SAVE.test(w.low)) && isOn(data, 'goals') ? goalAnswer(data, words.slice(1), today, true) : null;
   }
-  const at = words.findIndex((w) => HOW.test(w.low));
+  // «какой остаток», «кто мне должен» — то же, что «сколько…»
+  const like = /^(какой|який)$/.test(words[0]?.low ?? '') ? LEFT : /^(кто|хто|кому)$/.test(words[0]?.low ?? '') ? DEBT : null;
+  const at = like && words.some((w) => like.test(w.low)) ? 0 : words.findIndex((w) => HOW.test(w.low));
   if (at < 0 || at > 1) return null;
   words.splice(at, 1);
   const has = (rule) => words.some((w) => rule.test(w.low));
@@ -238,7 +254,9 @@ export function parseAsk(data, text, today) {
   if (!has(EARNED) && !has(SPENT)) return has(LEFT) ? leftAnswer(data, words, today) : null;
 
   const about = words.filter((w) => !SPENT.test(w.low) && !EARNED.test(w.low));
-  const mean = about.findIndex((w) => MEAN.test(w.low));
+  // «сколько трачу в месяц» — это про обычный месяц
+  const usual = about.length < words.length && words.some((w) => /^(трачу|тратим|уходит|витрачаю|витрачаємо)$/.test(w.low)) && words.some((w) => /^(месяц|місяць)$/.test(w.low)) && !words.some((w) => LAST.test(w.low) || /^(этот|цей)$/.test(w.low) || /\d/.test(w.low));
+  const mean = usual ? about.findIndex((w) => /^(месяц|місяць)$/.test(w.low)) : about.findIndex((w) => MEAN.test(w.low));
   if (mean >= 0) about.splice(mean, 1);
   const when = mean >= 0 ? [] : periods(about, today);
   const what = about.filter((w) => !STOP.test(w.low));

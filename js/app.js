@@ -23,9 +23,10 @@ import { active, isOn, newcomer, sectionsOf, switched } from './features.js';
 import { parseQuick, payWith } from './quick.js';
 import { parseDebt } from './lend.js';
 import { nameOfCurrency, parseExchange } from './exchange.js';
-import { parseAsk } from './ask.js';
+import { parseAsk, unclear } from './ask.js';
 import { parseOffer } from './offer.js';
 import { peopleOf, personDraft, settle } from './person.js';
+import { joinCategory } from './join.js';
 import { sawRise } from './price.js';
 import { buildTemplate, draftLike, templateDraft, templatesOf, useTemplate } from './templates.js';
 import { arrangeItems } from './personal-view.js';
@@ -676,6 +677,8 @@ const actions = {
     if (exchange) return openExchange(exchange);
     const debt = parseDebt(shown(), view.quick.text, today());
     if (debt) return openDebt(debt);
+    const puzzled = unclear(shown(), view.quick.text, today());
+    if (puzzled) return showOffer(puzzled);
     if (ready(draft)) return run(() => saveQuick(draft));
     // Строка понятна, но запись странная: вопрос виден сразу, а не после «Сохранить»
     if (draft.sure && (draft.currency === 'UAH' || Boolean(draft.base))) {
@@ -1110,6 +1113,14 @@ const actions = {
     (data) => remove('settings', wish.id)(put('goals', { id: newId(), name: wish.name, target: wish.amount, saved: 0, accountId: null, date: null })(data)), 'goals')),
   onRemovePlan: (list, item) => run(() => change(`Удалено: «${item.name}»`, remove(list, item.id), 'goals')),
 
+  onJoinCategory: (category, draft) => run(() => {
+    const target = find('categories', draft.joinTo);
+    if (!target) {
+      draft.joinError = 'Выберите, с какой категорией объединить.';
+      return null;
+    }
+    return change(`«${category.name}» теперь в «${target.name}»`, (data) => joinCategory(data, category.id, target.id), 'categories');
+  }),
   onArchive: (list, item) => run(() => {
     if (!item.archived) keepOneAccount(list, item);
     const label = item.archived ? `«${item.name}» снова в выборе` : `«${item.name}»: скрыто из выбора`;

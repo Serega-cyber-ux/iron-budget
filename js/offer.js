@@ -10,6 +10,7 @@ import { parseQuick, same, split, takeAccounts, takeAmount, takeDate, wordsOf } 
 import { putAside, saveTarget, savePlan } from './saving.js';
 import { mainAccount } from './settings.js';
 import { share, takePercent } from './reckon.js';
+import { parseCap } from './cap.js';
 import { parseCommand } from './command.js';
 import { parseFix } from './fix.js';
 import { takeComing } from './when.js';
@@ -533,7 +534,7 @@ function parseGoal(data, text, today) {
   };
 }
 
-const RULES = [parseCommand, parseFix, parseRemind, parseGoal, parseTake, parseAside, parsePaid, parseSplit, parseParts, parseRepeat];
+const RULES = [parseCap, parseCommand, parseFix, parseRemind, parseGoal, parseTake, parseAside, parsePaid, parseSplit, parseParts, parseRepeat];
 export function parseOffer(data, text, today) {
   for (const rule of RULES) {
     const found = rule(data, text, today);

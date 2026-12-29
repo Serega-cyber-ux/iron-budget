@@ -37,6 +37,22 @@ export function accountBalances(data) {
   return left;
 }
 
+// Движения по счёту за месяц — в валюте счёта. Записанное на будущее ещё не случилось
+const LAST_MOVES = 5;
+export function accountMoves(data, id, month, today) {
+  const ops = data.operations.filter((o) => o.date <= today && (o.accountId === id || o.toAccountId === id));
+  const left = (list) => accountBalances({ ...data, operations: list }).get(id);
+  const now = ops.filter((o) => monthOf(o.date) === month);
+  const start = left(ops.filter((o) => monthOf(o.date) < month));
+  const came = now.filter((o) => (o.type === 'transfer' ? o.toAccountId === id : o.type === 'income'));
+  const zero = left([]);
+  return {
+    start, end: left(ops.filter((o) => monthOf(o.date) <= month)),
+    came: left(came) - zero, gone: zero - left(now.filter((o) => !came.includes(o))),
+    count: ops.length, last: byDay(ops).flatMap(([, list]) => list).slice(0, LAST_MOVES),
+  };
+}
+
 export const rateOf = (data, currency) => setting(data, 'rates')[currency] ?? null;
 // Валюты счетов, для которых курс не задан: в общий остаток они не входят
 // Вложенное в общий остаток не входит: потратить его сразу нельзя (см. invest.js)
