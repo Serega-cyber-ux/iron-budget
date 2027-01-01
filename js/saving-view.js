@@ -8,11 +8,11 @@ import { accountChoices } from './edit.js';
 import { CURRENCIES, formatMoney } from './money.js';
 import { dayLabel, monthLabel, monthOf, shortDay } from './dates.js';
 import { isOn } from './features.js';
-import { balance } from './stats.js';
+import { setting } from './settings.js';
 import { workPrice } from './buy.js';
 import { LEVELS, steelState } from './steel.js';
 import {
-  WAITS, cushionState, fillPut, markOf, monthRest, putChoices, quietState, restState, saveCurrency, savePlan, saveSources, saveState, setAside, usualSpend, wishReady, wishesOf,
+  WAITS, cushionState, fillPut, markOf, monthRest, putChoices, quietState, restState, saveCurrency, savePlan, saveSources, saveState, purse, setAside, usualSpend, wishReady, wishesOf,
 } from './saving.js';
 
 const money = { inputmode: 'decimal', placeholder: '0' };
@@ -46,11 +46,22 @@ export function restFacts(doc, data, month, period = null) {
     el(doc, 'div', {}, el(doc, 'dt', {}, over || rest >= 0 ? `${name} ${period ? 'за эти дни' : 'месяца'}` : name), el(doc, 'dd', { id: 'month-rest', class: over ? 'over' : '' }, formatMoney(sum)))));
 }
 
-// Под остатком на «Обзоре»: сколько из него уже отложено и сколько свободно
+// Под остатком на «Обзоре»: отложенное отдельной строкой, как вложения
 export function asideFacts(doc, data) {
-  const all = Math.max(0, balance(data));
-  const aside = Math.min(setAside(data), all); // часть отложенного могли уже потратить
-  return aside ? facts(doc, fact(doc, 'Из них отложено', formatMoney(aside), 'aside'), fact(doc, 'Свободно', formatMoney(all - aside), 'free')) : null;
+  const { all, aside, free } = purse(data);
+  if (!aside) return null;
+  return setting(data, 'aside').whole
+    ? facts(doc, fact(doc, 'Из них отложено', formatMoney(aside), 'aside'), fact(doc, 'Свободно', formatMoney(free), 'free'))
+    : facts(doc, fact(doc, 'Отложено', formatMoney(aside), 'aside'), fact(doc, 'Всего на счетах', formatMoney(all), 'all-money'));
+}
+
+// Что считать остатком, каждый решает сам; меняется сразу, без «Сохранить»
+export function asideChoice(doc, data, actions) {
+  if (!isOn(data, 'save') || (!savePlan(data) && !setAside(data))) return null;
+  const draft = { whole: setting(data, 'aside').whole ? 'all' : 'free' };
+  return card(doc, null,
+    chips(doc, draft, 'whole', 'Что показывать в «Остатке»', [['free', 'Только свободные'], ['all', 'Вместе с отложенным']], () => actions.onAsideWhole(draft.whole === 'all')),
+    text(doc, 'Тратить отложенное приложение не предлагает в любом случае.'));
 }
 
 export function saveCard(doc, { data, today }, actions, empty = true) {
@@ -149,6 +160,7 @@ export function savePage(doc, state, actions, page) {
         [accountChoices(data, savePlan(data)?.toAccountId).map((a) => [`a:${a.id}`, a.name]), 'Переводом на счёт'],
         [goals.map((g) => [`g:${g.id}`, g.name]), 'В цель']], () => actions.onDraftChange('to')),
       draft.to.startsWith('a:') ? select(doc, draft, 'accountId', 'С какого счёта', [['', 'Выберите'], ...pairs(saveSources(data, draft))]) : null),
+    asideChoice(doc, data, actions),
     s?.list.length ? card(doc, 'Отложено', el(doc, 'ul', { class: 'list' }, s.list.slice(0, 24).map((x) => el(doc, 'li', { class: 'back-row' },
       el(doc, 'span', {}, `${dayLabel(x.date)}: ${formatMoney(x.amount, s.currency)}`),
       x.mark ? button(doc, 'Удалить', () => actions.onRemoveMark(x), 'plain') : linkButton(doc, 'Открыть', link('edit', x.id), 'plain'))))) : null,

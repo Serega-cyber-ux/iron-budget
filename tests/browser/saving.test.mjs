@@ -40,7 +40,8 @@ test('откладывать из остатка: отметкой, потом �
   await page.locator('#saving-card', { hasText: 'До 31 декабря, осталось 2 000 ₴' }).waitFor();
   await page.locator('#save-rest', { hasText: '13 126,55 ₴' }).waitFor();
   assert.equal(await page.locator('#save-streak').textContent(), '1');
-  assert.equal(await balance(page), '14 126,55 ₴');
+  assert.equal(await balance(page), '13 126,55 ₴', 'отложенное — отдельно от остатка');
+  await page.locator('#all-money', { hasText: '14 126,55 ₴' }).waitFor();
   await page.locator('#saving-card').waitFor(); // и на главном экране
   await page.locator('#month-rest', { hasText: '8 126,55 ₴' }).waitFor();
   await tab(page, 'budget');
@@ -127,10 +128,33 @@ for (const width of [430, 320]) {
     await shot('plan');
     await tab(page, 'overview');
     await page.locator('#aside', { hasText: '5 000 ₴' }).waitFor();
-    await page.locator('#free', { hasText: '2 639 ₴' }).waitFor();
-    assert.equal(await balance(page), '7 639 ₴', 'деньги на счетах те же');
-    await page.locator('#free').scrollIntoViewIfNeeded();
+    await page.locator('#all-money', { hasText: '7 639 ₴' }).waitFor();
+    assert.equal(await balance(page), '2 639 ₴', 'крупно — только свободные');
+    await page.locator('#all-money').scrollIntoViewIfNeeded();
     await shot('free');
+    const calm = await day();
+
+    // Каждый под себя: в «Главном экране» можно вернуть все деньги вместе
+    await page.evaluate(() => { location.hash = 'order-overview'; });
+    const order = () => page.locator('.arrange').allInnerTexts();
+    await page.locator('#down-daily').click(); // начатая перестановка не сбивается
+    const moved = await order();
+    await page.locator('label', { hasText: 'Вместе с отложенным' }).click();
+    await message(page, 'вместе с отложенным');
+    assert.deepEqual(await order(), moved);
+    await page.locator('#whole-all').scrollIntoViewIfNeeded();
+    await shot('choice');
+    assert.equal(await balance(page), '7 639 ₴');
+    await page.locator('#free', { hasText: '2 639 ₴' }).waitFor();
+    assert.equal(await day(), calm, 'на сумму на день выбор не влияет');
+    await shot('whole');
+    await page.reload();
+    await page.locator('#free').waitFor();
+    assert.equal(await balance(page), '7 639 ₴', 'выбор запомнился');
+    await page.evaluate(() => { location.hash = 'saving'; });
+    await page.locator('label', { hasText: 'Только свободные' }).click();
+    await message(page, 'только свободные');
+    assert.equal(await balance(page), '2 639 ₴');
     const after = await day();
     assert.ok(parseFloat(after) <= parseFloat(before), `${before} → ${after}`);
     await page.evaluate(() => { location.hash = 'put'; });

@@ -8,6 +8,7 @@ import { dayLabel } from './dates.js';
 import { BLOCKS, setting } from './settings.js';
 import { FEATURES, available } from './features.js';
 import { templatesOf } from './templates.js';
+import { asideChoice } from './saving-view.js';
 
 export function ratesForm(doc, state, actions, page) {
   const { data, draft } = state;
@@ -59,6 +60,7 @@ export function arrangeForm(doc, { data, draft }, actions, page) {
     return el(doc, 'label', { class: 'switch' }, box, el(doc, 'span', {}, title, on ? null : el(doc, 'small', {}, 'Функция выключена')));
   };
   return [
+    page.arrange === 'overview' ? asideChoice(doc, data, actions) : null,
     form(doc, draft, actions.onSaveOrder, page.back,
       NOTES[page.arrange] ? text(doc, NOTES[page.arrange]) : null,
       el(doc, 'ul', { class: 'list' }, draft.order.map((id) => items.get(id)).map((x) => el(doc, 'li', { class: 'arrange' },

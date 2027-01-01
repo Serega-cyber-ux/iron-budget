@@ -42,6 +42,7 @@ export const DEFAULTS = {
   main: { accountId: null }, // чем платят чаще; пусто — как в последней записи
   monthEnd: { closed: null }, // месяц, итог которого закрыли
   week: { closed: null }, // понедельник, в который закрыли итог недели
+  aside: { whole: false }, // «Остаток»: свободные деньги или всё вместе с отложенным
   order: { accounts: [], expense: [], income: [], templates: [], plans: [] },
 };
 
@@ -84,6 +85,7 @@ const RULES = {
   budget: (v) => (v.total === null || isSum(v.total)) && Number.isInteger(v.day) && v.day >= 1 && v.day <= 31 && (v.carry === null || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.carry)) && isDay(v.start),
   main: (v) => isId(v.accountId),
   week: (v) => isDay(v.closed),
+  aside: (v) => typeof v.whole === 'boolean',
   monthEnd: (v) => v.closed === null || /^\d{4}-(0[1-9]|1[0-2])$/.test(v.closed),
   nav: (v) => isIds(v.order) && isIds(v.hidden),
   order: (v) => isIds(v.accounts) && isIds(v.expense) && isIds(v.income) && isIds(v.templates) && isIds(v.plans),

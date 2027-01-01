@@ -1079,6 +1079,13 @@ const actions = {
     (draft) => buildPut(store.data, draft, newId(), today()),
     ({ amount, currency, edit }) => change(`Отложено ${formatMoney(amount, currency)}`, edit, 'goals')),
   onRemoveMark: (mark) => run(() => change(`Удалена отметка: ${formatMoney(mark.amount, mark.currency)}, ${dayLabel(mark.date)}`, removeMark(mark), route().page.id === 'mark' ? 'operations' : 'saving')),
+  // Порядок блоков и введённое на странице остаются как были
+  onAsideWhole: (whole) => run(async () => {
+    const label = whole ? 'В «Остатке» — вместе с отложенным' : 'В «Остатке» — только свободные';
+    await store.change(label, putSetting('aside', { whole }));
+    askToKeep();
+    return undoable(label);
+  }),
   onStopSaving: () => run(() => change('Больше не откладывать каждый месяц', remove('settings', 'save'), 'goals')),
   onInvestCategory(focusId) {
     pickCategory(store.data, draftOf(route()));
