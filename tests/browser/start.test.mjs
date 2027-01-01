@@ -100,6 +100,8 @@ test('без прошлого периода нет «было 0» и сравн
   await page.locator('#average').waitFor();
   await page.locator('summary', { hasText: 'Итоги месяца' }).click();
   await page.locator('#average').waitFor({ state: 'hidden' });
+  // Браузер сообщает о сворачивании чуть позже, чем прячет
+  await page.waitForFunction(() => localStorage.getItem('iron-budget:folded') === '1');
   await page.reload();
   await page.locator('summary', { hasText: 'Итоги месяца' }).waitFor();
   assert.ok(!(await page.locator('#average').isVisible()), 'после перезапуска свёрнуто');

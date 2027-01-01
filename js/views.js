@@ -37,7 +37,7 @@ import { beside, bigMoney, button, card, fact, linkButton, ring, scale, text, ti
 import { investLine, investPage } from './invest-view.js';
 import { investedIn } from './invest.js';
 import { savedMarks } from './saving.js';
-import { cushionPage, markPage, putPage, restFacts, saveCard, savePage, wishPage } from './saving-view.js';
+import { asideFacts, cushionPage, markPage, putPage, restFacts, saveCard, savePage, wishPage } from './saving-view.js';
 import { personPage, phrasesPage } from './person-view.js';
 import { debtForm, dueCard, goalForm, goalsCard, paymentForm, plans } from './plans-view.js';
 import { leftNow } from './check.js';
@@ -261,7 +261,7 @@ function overview(doc, state, actions) {
   if (!main && !own) shown = [...shown].sort((a, b) => (b.id === 'balance') - (a.id === 'balance'));
   const blocks = {
     ...monthBlocks(doc, state, actions, month, 3),
-    balance: () => el(doc, 'section', { class: `card ${main ? '' : 'hero'}`.trim() }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, bigMoney(doc, balance(data))), balanceNow(doc, data, today), accounts(doc, data, 0, SEEN), cashBelow(doc, data, today), moneyMore(doc, data, accounts(doc, data, SEEN))),
+    balance: () => el(doc, 'section', { class: `card ${main ? '' : 'hero'}`.trim() }, el(doc, 'h2', {}, 'Остаток'), el(doc, 'p', { class: 'big', id: 'balance' }, bigMoney(doc, balance(data))), balanceNow(doc, data, today), asideFacts(doc, data), accounts(doc, data, 0, SEEN), cashBelow(doc, data, today), moneyMore(doc, data, accounts(doc, data, SEEN))),
     quick: () => (isOn(data, 'quick') ? [quickBar(doc, state, actions), quickTools(doc, state, actions)] : null),
     templates: () => templatesCard(doc, state, actions),
     due: () => dueCard(doc, state, actions),

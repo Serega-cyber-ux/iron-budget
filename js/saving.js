@@ -2,7 +2,7 @@
 // дни без трат и сколько остаётся. Всё хранится в настройках, поэтому формат данных прежний.
 import { addDays, dayOf, daysIn, isDate, monthOf, previousMonth } from './dates.js';
 import { formatMoney, fromBase, moneyInput, toBase } from './money.js';
-import { accountBalances, inMonth, rateOf, totals } from './stats.js';
+import { accountBalances, balance, inMonth, isInvest, rateOf, totals } from './stats.js';
 import { FormError, accountChoices, accountOf, currencyOf, need, positive, put } from './edit.js';
 import { isOn } from './features.js';
 import { MARK, SAVE, WISH, putSetting } from './settings.js';
@@ -61,12 +61,55 @@ export function monthRest(data, month, period = null) {
   return { saved, invested, rest: income - expense - invested - saved };
 }
 
-// Тот же остаток в валюте накоплений; без курса — неизвестен
-export function restIn(data, month, currency) {
-  const { rest } = monthRest(data, month);
-  if (currency === 'UAH') return rest;
-  const rate = rateOf(data, currency);
-  return rate ? Math.sign(rest) * fromBase(Math.abs(rest), rate) : null;
+const worthOf = (data, amount, currency) => (currency === 'UAH' ? amount : toBase(amount, rateOf(data, currency) ?? 0));
+
+// Сколько денег на счетах уже отложено, за все месяцы: тратить их не предлагаем.
+// Взяли из цели, закрыли её или сняли со счёта накоплений — отложенного стало меньше. Вложения и так не в остатке
+export function setAside(data, end = null) {
+  if (!isOn(data, 'save')) return 0;
+  const early = (x) => !end || x.date <= end;
+  const byGoal = new Map();
+  for (const m of records(data, MARK).filter(early)) byGoal.set(m.goalId ?? null, (byGoal.get(m.goalId ?? null) ?? 0) + worthOf(data, m.amount, m.currency));
+  let total = 0;
+  for (const [id, amount] of byGoal) {
+    const goal = id && data.goals.find((g) => g.id === id);
+    total += !id || goal?.accountId ? amount : goal ? Math.min(amount, worthOf(data, goal.saved, currencyOf(goal))) : 0;
+  }
+  const plan = savePlan(data);
+  const box = plan && saveTarget(data, plan).account;
+  if (!box || isInvest(box)) return total;
+  const operations = data.operations.filter(early);
+  const came = operations.filter((o) => o.type === 'transfer' && o.toAccountId === box.id).reduce((s, o) => s + o.base, 0);
+  return total + Math.min(came, worthOf(data, Math.max(0, accountBalances({ ...data, operations }).get(box.id)), box.currency));
+}
+
+// Сколько можно отложить за месяц: деньги, что были на счетах к его концу, без уже отложенного.
+// Если с тех пор их потратили — не больше, чем есть сейчас. null — нет курса валюты
+export function freeFor(data, month, today) {
+  const plan = savePlan(data);
+  const { account, currency } = saveTarget(data, plan);
+  const from = account && accountOf(data, plan.accountId);
+  const end = month < monthOf(today) ? lastDay(month) : today;
+  const inCurrency = (sum) => {
+    if (currency === 'UAH') return sum;
+    const rate = rateOf(data, currency);
+    return rate ? Math.sign(sum) * fromBase(Math.abs(sum), rate) : null;
+  };
+  const at = (date) => {
+    const then = { ...data, operations: data.operations.filter((o) => !date || o.date <= date) };
+    const aside = setAside(data, date);
+    // Переводим с одного счёта — больше, чем на нём, не отложить
+    if (from) return { have: accountBalances(then).get(from.id), aside: 0 };
+    const have = inCurrency(balance(then));
+    return have === null ? null : { have, aside: inCurrency(aside) };
+  };
+  // null — вместе с записями на будущее: траты, записанные заранее, тоже занимают деньги
+  const all = [end, today, null].map(at);
+  if (all.includes(null)) return { free: null };
+  const [was] = all;
+  const [before, ...rest] = all.map((x) => x.have - x.aside);
+  const after = Math.min(...rest);
+  return { free: Math.max(0, Math.min(before, after)), have: was.have, aside: was.aside, end, less: after < before };
 }
 
 export function saveState(data, today) {
@@ -78,7 +121,10 @@ export function saveState(data, today) {
   const saved = sum(list.filter((x) => monthOf(x.date) === month));
   const left = Math.max(0, plan.amount - saved);
   const date = lastDay(month);
-  const rest = restIn(data, month, target.currency);
+  const rest = freeFor(data, month, today).free;
+  // Потратили больше, чем получили: отложенное сюда не входит
+  const m = monthRest(data, month);
+  const over = Math.max(0, -(m.rest + m.saved));
   // Просрочен только закончившийся месяц, в котором план уже был
   const past = previousMonth(month);
   const short = plan.amount - sum(list.filter((x) => monthOf(x.date) === past));
@@ -88,7 +134,7 @@ export function saveState(data, today) {
   const months = new Set(list.filter((x) => x.amount > 0).map((x) => monthOf(x.date)));
   let streak = 0;
   for (let m = months.has(month) ? month : previousMonth(month); months.has(m); m = previousMonth(m)) streak += 1;
-  return { ...target, plan, list, saved, left, date, late: Boolean(missed), missed, rest, ending, streak, year: sum(list.filter((x) => x.date.slice(0, 4) === today.slice(0, 4))) };
+  return { ...target, plan, list, saved, left, date, late: Boolean(missed), missed, rest, over, ending, streak, year: sum(list.filter((x) => x.date.slice(0, 4) === today.slice(0, 4))) };
 }
 
 export function saveDraft(data, today) {
@@ -115,7 +161,8 @@ export function putDraft(data, today) {
 export function putChoices(data, draft, today) {
   const s = saveState(data, today);
   const month = monthOf(draft.date || today);
-  return { rest: restIn(data, month, s.currency), left: month === monthOf(today) ? s.left : month === monthOf(s.missed?.date ?? '') ? s.missed.left : s.plan.amount, currency: s.currency };
+  const { free, ...why } = freeFor(data, month, today);
+  return { rest: free, ...why, left: month === monthOf(today) ? s.left : month === monthOf(s.missed?.date ?? '') ? s.missed.left : s.plan.amount, currency: s.currency };
 }
 export function fillPut(data, draft, today) {
   const { rest, left } = putChoices(data, draft, today);
@@ -132,7 +179,7 @@ export function buildPut(data, draft, id, today) {
   const agreed = `${amount}/${monthOf(draft.date)}`;
   if (rest !== null && amount > rest && draft.agreed !== agreed) {
     draft.agreed = agreed;
-    throw new FormError(`В остатке только ${formatMoney(Math.max(0, rest), currency)}. Чтобы всё равно отложить ${formatMoney(amount, currency)}, нажмите ещё раз.`);
+    throw new FormError(`Свободно только ${formatMoney(rest, currency)}. Чтобы всё равно отложить ${formatMoney(amount, currency)}, нажмите ещё раз.`);
   }
   return { amount, currency, edit: putAside(data, amount, draft.date, id) };
 }

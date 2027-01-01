@@ -189,7 +189,9 @@ function orderDraft(what, saved = OWN_ORDER.includes(what) ? setting(store.data,
 
 const route = () => routeFromHash(location.hash);
 const draftKey = ({ page, item }) => `${page.id}/${item}`;
-const draftOf = (r) => (DRAFTS[r.page.id] ? (view.drafts[draftKey(r)] ??= DRAFTS[r.page.id](r.item)) : null);
+let nextDraft = null;
+// Заготовку для следующей страницы берём сразу: иначе форма на миг показалась бы пустой
+const draftOf = (r) => (DRAFTS[r.page.id] ? (view.drafts[draftKey(r)] ??= nextDraft?.[draftKey(r)] ?? DRAFTS[r.page.id](r.item)) : null);
 
 // На странице оформления сразу виден черновик, на остальных — сохранённое
 function dress() {
@@ -546,7 +548,6 @@ function openAdd(draft) {
 
 // Долг из строки «дал в долг Саше 500»: форма долга или возврата, уже заполненная
 let nextFocus = ''; // куда поставить курсор на следующей странице
-let nextDraft = null;
 function openDebt({ debt, draft }) {
   const key = `debt/${debt?.id ?? 'new'}`;
   nextDraft = { [key]: draft };

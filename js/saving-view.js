@@ -8,10 +8,11 @@ import { accountChoices } from './edit.js';
 import { CURRENCIES, formatMoney } from './money.js';
 import { dayLabel, monthLabel, monthOf, shortDay } from './dates.js';
 import { isOn } from './features.js';
+import { balance } from './stats.js';
 import { workPrice } from './buy.js';
 import { LEVELS, steelState } from './steel.js';
 import {
-  WAITS, cushionState, fillPut, markOf, monthRest, putChoices, quietState, restState, saveCurrency, savePlan, saveSources, saveState, usualSpend, wishReady, wishesOf,
+  WAITS, cushionState, fillPut, markOf, monthRest, putChoices, quietState, restState, saveCurrency, savePlan, saveSources, saveState, setAside, usualSpend, wishReady, wishesOf,
 } from './saving.js';
 
 const money = { inputmode: 'decimal', placeholder: '0' };
@@ -26,18 +27,30 @@ function saveNote(s) {
   return `До ${shortDay(s.date)}, ${left}`;
 }
 
-const restLine = (doc, rest, currency, id) => (rest === null ? null
-  : el(doc, 'p', { id, class: rest < 0 ? 'over' : '' }, rest < 0 ? `Перерасход: ${formatMoney(-rest, currency)}` : `Остаток в этом месяце: ${formatMoney(rest, currency)}`));
+// Сколько можно отложить — это деньги на счетах, а не только доход минус расход месяца
+const restLine = (doc, rest, currency, id) => (rest === null ? null : el(doc, 'p', { id }, `Можно отложить: ${formatMoney(rest, currency)}`));
+const overLine = (doc, s) => (s.over ? el(doc, 'p', { id: 'save-over', class: 'over' }, `Перерасход месяца: ${formatMoney(s.over)}`) : null);
 
 // Для «Обзора» и «Бюджета»: что осталось от месяца после отложенного
 export function restFacts(doc, data, month, period = null) {
   if (!isOn(data, 'save')) return null;
   const { rest, saved, invested } = monthRest(data, month, period);
   if (!savePlan(data) && !saved) return null;
+  // Отложили больше, чем осталось от доходов месяца, — это прежние деньги, а не перерасход
+  const over = rest + saved < 0;
+  const sum = over ? -(rest + saved) : Math.abs(rest);
+  const name = over ? 'Перерасход' : rest < 0 ? 'Отложено из прежних денег' : 'Остаток';
   return card(doc, null, facts(doc,
     invested ? fact(doc, 'Вложено', formatMoney(invested)) : null,
     fact(doc, 'Отложено', formatMoney(saved), 'month-saved'),
-    el(doc, 'div', {}, el(doc, 'dt', {}, rest < 0 ? `Перерасход ${period ? 'за эти дни' : 'месяца'}` : `Остаток ${period ? 'за эти дни' : 'месяца'}`), el(doc, 'dd', { id: 'month-rest', class: rest < 0 ? 'over' : '' }, formatMoney(Math.abs(rest))))));
+    el(doc, 'div', {}, el(doc, 'dt', {}, over || rest >= 0 ? `${name} ${period ? 'за эти дни' : 'месяца'}` : name), el(doc, 'dd', { id: 'month-rest', class: over ? 'over' : '' }, formatMoney(sum)))));
+}
+
+// Под остатком на «Обзоре»: сколько из него уже отложено и сколько свободно
+export function asideFacts(doc, data) {
+  const all = Math.max(0, balance(data));
+  const aside = Math.min(setAside(data), all); // часть отложенного могли уже потратить
+  return aside ? facts(doc, fact(doc, 'Из них отложено', formatMoney(aside), 'aside'), fact(doc, 'Свободно', formatMoney(all - aside), 'free')) : null;
 }
 
 export function saveCard(doc, { data, today }, actions, empty = true) {
@@ -51,15 +64,16 @@ export function saveCard(doc, { data, today }, actions, empty = true) {
     one(doc, 'save', '#saving', ...scale(doc, s.account || s.goal ? s.name : 'В этом месяце', `${formatMoney(s.saved, s.currency)} из ${formatMoney(s.plan.amount, s.currency)}`,
       s.saved / s.plan.amount, saveNote(s), s.left ? '' : 'done')),
     s.missed ? el(doc, 'small', { class: 'near', id: 'save-missed' }, `⚠ Срок был ${shortDay(s.missed.date)}, не отложено ${formatMoney(s.missed.left, s.currency)}`) : null,
+    overLine(doc, s),
     restLine(doc, s.rest, s.currency, 'save-rest'),
     facts(doc, fact(doc, 'Месяцев подряд', String(s.streak), 'save-streak'), fact(doc, 'За год', formatMoney(s.year, s.currency), 'save-year')),
-    s.ending ? el(doc, 'p', { id: 'save-ending' }, `Остался ${formatMoney(s.rest, s.currency)} — отложить?`) : null,
+    s.ending ? el(doc, 'p', { id: 'save-ending' }, `Месяц заканчивается — отложить ${formatMoney(Math.min(s.left, s.rest), s.currency)}?`) : null,
     linkButton(doc, 'Отложить из остатка', '#put'),
     linkButton(doc, 'Настроить план', '#saving', 'plain'));
 }
 
 const whereTo = (s) => (s.account ? `Запишется перевод на счёт «${s.name}». Переводы, сделанные без этой кнопки, тоже считаются.`
-  : `Деньги останутся на счетах, но уйдут из остатка месяца${s.goal ? ` и прибавятся к цели «${s.name}»` : ''}. Удалить запись можно в «Операциях».`);
+  : `Деньги останутся на счетах, но больше не будут считаться свободными${s.goal ? ` и прибавятся к цели «${s.name}»` : ''}. Удалить запись можно в «Операциях».`);
 
 export function putPage(doc, { data, draft, today }, actions, page) {
   const s = saveState(data, today);
@@ -68,11 +82,20 @@ export function putPage(doc, { data, draft, today }, actions, page) {
   const choices = [rest > 0 ? ['rest', 'Весь остаток'] : null, left > 0 ? ['plan', `План: ${formatMoney(left, currency)}`] : null, ['own', 'Своя сумма']].filter(Boolean);
   const restNow = () => {
     const month = monthOf(draft.date || today);
-    const { rest: sum } = putChoices(data, draft, today);
-    if (month === monthOf(today)) return restLine(doc, sum, currency, 'put-rest');
-    return sum === null ? null : el(doc, 'p', { id: 'put-rest', class: sum < 0 ? 'over' : '' }, `${monthLabel(month)}: ${sum < 0 ? 'перерасход' : 'остаток'} ${formatMoney(Math.abs(sum), currency)}`);
+    const { rest: sum, have, aside, end, less } = putChoices(data, draft, today);
+    if (sum === null) return [];
+    const past = month < monthOf(today);
+    const from = s.account && data.accounts.find((a) => a.id === s.plan.accountId)?.name;
+    return [
+      past ? el(doc, 'p', { id: 'put-rest' }, `${monthLabel(month)}: можно отложить ${formatMoney(sum, currency)}`) : restLine(doc, sum, currency, 'put-rest'),
+      past || aside || less ? facts(doc,
+        fact(doc, `${from ? `На счёте «${from}»` : 'На счетах'} ${past ? `на ${shortDay(end)}` : 'сейчас'}`, formatMoney(have, currency), 'put-have'),
+        aside ? fact(doc, 'Уже отложено', formatMoney(aside, currency), 'put-aside') : null) : null,
+      less && !past ? text(doc, 'Траты, записанные на будущее, уже вычтены.') : null,
+      less && past ? text(doc, 'С тех пор денег стало меньше, поэтому можно отложить только то, что свободно сейчас.') : null,
+    ].filter(Boolean);
   };
-  const restBox = el(doc, 'div', {}, restNow());
+  const restBox = el(doc, 'div', { class: 'stack' }, restNow());
   // Поле под пальцем не перерисовываем: iPhone закрыл бы клавиатуру или выбор даты
   const reset = () => {
     draft.agreed = '';
@@ -86,7 +109,7 @@ export function putPage(doc, { data, draft, today }, actions, page) {
   const dated = () => {
     fillPut(data, draft, today);
     reset();
-    restBox.replaceChildren(...[restNow()].filter(Boolean));
+    restBox.replaceChildren(...restNow());
     doc.getElementById('put-amount').value = draft.amount;
   };
   const box = form(doc, Object.assign(draft, { submit: draft.agreed ? 'Всё равно отложить' : 'Отложить' }), actions.onPut, page.back,
@@ -115,6 +138,7 @@ export function savePage(doc, state, actions, page) {
   const goals = isOn(data, 'goals') ? data.goals.filter((g) => !g.accountId) : [];
   return [
     s ? card(doc, saveNote(s),
+      overLine(doc, s),
       restLine(doc, s.rest, s.currency, 'save-rest'),
       linkButton(doc, 'Отложить из остатка', '#put'),
       text(doc, whereTo(s))) : null,
