@@ -13,6 +13,7 @@ import { share, takePercent } from './reckon.js';
 import { parseCap } from './cap.js';
 import { parseCommand } from './command.js';
 import { parseFix } from './fix.js';
+import { parseSetup } from './setup.js';
 import { takeComing } from './when.js';
 import { spoken } from './spoken.js';
 import { isInvest } from './stats.js';
@@ -534,7 +535,8 @@ function parseGoal(data, text, today) {
   };
 }
 
-const RULES = [parseCap, parseCommand, parseFix, parseRemind, parseGoal, parseTake, parseAside, parsePaid, parseSplit, parseParts, parseRepeat];
+export { parseSeveral } from './several.js';
+const RULES = [parseCap, parseSetup, parseCommand, parseFix, parseRemind, parseGoal, parseTake, parseAside, parsePaid, parseSplit, parseParts, parseRepeat];
 export function parseOffer(data, text, today) {
   for (const rule of RULES) {
     const found = rule(data, text, today);

@@ -11,6 +11,8 @@ import { same, split, takeAmount, wordsOf } from './quick.js';
 import { accountBalances, balance, categoryOf, isKind, worth } from './stats.js';
 import { bigAnswer } from './big.js';
 import { knowAnswer } from './know.js';
+import { dueAnswer } from './due.js';
+import { lookAnswer } from './lookup.js';
 import { spoken } from './spoken.js';
 import { NAMED, takeRange, weekend } from './when.js';
 
@@ -21,6 +23,7 @@ const LEFT = /^(осталось|остаток|залишилось|денег|
 const CAN = /^(можно|можна|могу|можу|можем)$/;
 const DEBT = /^(должен|должна|должны|винен|винна|винні)$/;
 const STOP = /^(а|ну|я|ми|мы|мне|мені|у|меня|мене|на|за|в|во|с|со|из|з|по|и|та|і|всего|вообще|уже|вже|денег|грошей|гривен|гривень|мой|моя|был|было|рублей|это|этот|этом|эту|этой|цей|цьому|цього|год|году|года|годом|рік|році|року|роком|месяцем|місяцем|месяц|месяце|месяца|місяць|місяці|місяця|время|час|весь|всё|все)$/;
+const CAP = /^(лимит|лімит|ліміт)/;
 const LAST = /^(прошл|минул)/;
 const MEAN = /^(средн|середн)/;
 
@@ -195,14 +198,27 @@ function goalAnswer(data, words, today, when = false) {
 // «Сколько осталось»: на цель, по лимиту, на счёте — или всего денег
 function leftAnswer(data, words, today) {
   const kind = 'answer';
-  const goal = isOn(data, 'goals') && goalAnswer(data, words, today);
+  const cap = words.some((w) => CAP.test(w.low));
+  if (cap && !isOn(data, 'budget')) return { kind, title: 'Лимит на месяц', facts: [], note: '«Бюджет» выключен. Включите его в «Ещё» → «Функции приложения».' };
+  const goal = !cap && isOn(data, 'goals') && goalAnswer(data, words, today);
   if (goal) return goal;
   const now = { ...data, operations: data.operations.filter((o) => o.date <= today) };
-  const rest = words.filter((w) => !STOP.test(w.low) && !ASIDE.test(w.low) && !SAVE.test(w.low));
+  const rest = words.filter((w) => !STOP.test(w.low) && !ASIDE.test(w.low) && !SAVE.test(w.low) && !(cap && (CAP.test(w.low) || LEFT.test(w.low) || SPENT.test(w.low) || /^(какой|який|от|від|до|мой)$/.test(w.low))));
   const lows = rest.flatMap((w) => wordsOf(w.low));
   const fits = (name) => lows.length > 0 && lows.every((x) => wordsOf(name).some((w) => same(w, x)));
-  const limit = isOn(data, 'budget') && room(data, today).list.find((x) => fits(x.category.name));
+  const budget = isOn(data, 'budget') && room(data, today);
+  const limit = budget && budget.list.find((x) => fits(x.category.name));
   if (limit) return { kind, title: `Лимит «${limit.category.name}»`, facts: [['Осталось', formatMoney(limit.left)], ['Потрачено', `${formatMoney(limit.spent)} из ${formatMoney(limit.limit ?? limit.category.limit)}`]], note: '' };
+  if (cap) {
+    const title = 'Лимит на месяц';
+    if (rest.length) {
+      const named = data.categories.find((c) => !c.archived && c.type === 'expense' && fits(c.name))?.name;
+      return { kind, title, facts: [], note: named ? `У категории «${named}» лимита нет. Задать: «лимит ${named.toLowerCase()} 5000».` : `Категории «${rest.map((w) => w.raw).join(' ')}» нет.` };
+    }
+    const { total } = budget;
+    return total ? { kind, title, facts: [['Осталось', formatMoney(total.left)], ['Потрачено', `${formatMoney(total.limit - total.left)} из ${formatMoney(total.limit)}`]], note: '' }
+      : { kind, title, facts: [], note: 'Лимитов пока нет. Задать: «лимит 20000» или «лимит на еду 5000».' };
+  }
   const account = data.accounts.find((a) => !a.archived && fits(a.name));
   if (account) return { kind, title: account.name, facts: [['Сейчас', formatMoney(accountBalances(now).get(account.id), currencyOf(accountOf(data, account.id)))]], note: '' };
   return { kind, title: 'Остаток', facts: [['Сейчас', formatMoney(balance(now))]], note: rest.length ? `Цели, лимита или счёта «${rest.map((w) => w.raw).join(' ')}» нет, поэтому показываю все деньги.` : '' };
@@ -221,10 +237,19 @@ export function unclear(data, text, today) {
 export function parseAsk(data, text, today) {
   const words = split(text);
   if (COMPARE.test(words[0]?.low ?? '')) return compare(data, words, today);
+  const due = dueAnswer(data, [...words], today);
+  if (due) return due;
   const most = mostOf(data, text, [...words], today);
   if (most) return most;
   const big = bigAnswer(data, words, today, { periods, topic, SPENT, STOP, same, wordsOf });
   if (big) return big;
+  const look = lookAnswer(data, words, today, { periods, topic, SPENT, EARNED, STOP, same, wordsOf });
+  if (look) {
+    // «покажи остаток» — это вопрос, а не поиск
+    const rest = look.facts.length ? [] : words.slice(1).map((w) => w.raw);
+    const other = rest.length && /^(покажи|покажіть)$/.test(words[0].low) && (parseAsk(data, `сколько ${rest.join(' ')}`, today) ?? (/^(долг|борг)/.test(words[1].low) ? parseAsk(data, 'кто должен', today) : null));
+    return other || look;
+  }
   const known = knowAnswer(data, words, today, { topic, SPENT, STOP, MEAN, LAST, same, wordsOf });
   if (known) return known;
   if (words.some((w) => /^(хватит|вистачить)$/.test(w.low)) && words.some((w) => SALARY.test(w.low))) return salaryAnswer(data, today);
@@ -233,7 +258,7 @@ export function parseAsk(data, text, today) {
     return words.some((w) => SAVE.test(w.low)) && isOn(data, 'goals') ? goalAnswer(data, words.slice(1), today, true) : null;
   }
   // «какой остаток», «кто мне должен» — то же, что «сколько…»
-  const like = /^(какой|який)$/.test(words[0]?.low ?? '') ? LEFT : /^(кто|хто|кому)$/.test(words[0]?.low ?? '') ? DEBT : null;
+  const like = /^(какой|який)$/.test(words[0]?.low ?? '') ? new RegExp(`${LEFT.source}|${CAP.source}`) : /^(кто|хто|кому)$/.test(words[0]?.low ?? '') ? DEBT : null;
   const at = like && words.some((w) => like.test(w.low)) ? 0 : words.findIndex((w) => HOW.test(w.low));
   if (at < 0 || at > 1) return null;
   words.splice(at, 1);
@@ -241,6 +266,7 @@ export function parseAsk(data, text, today) {
   const kind = 'answer';
   // «потратил до зарплаты» — о прошлом, «потратить до зарплаты» — о будущем
   if (words.some((w, i) => SALARY.test(w.low) && words[i - 1]?.low === 'до') && !words.some((w) => SPENT.test(w.low) && !/т[ьи]$/.test(w.low))) return salaryAnswer(data, today);
+  if (has(CAP)) return leftAnswer(data, words, today);
   if (has(CAN)) {
     const a = isOn(data, 'budget') && allowance(data, today);
     return a ? { kind, title: 'Можно потратить', facts: [['Сегодня', formatMoney(a.today)], ...(a.next === null ? [] : [['Дальше в день', formatMoney(a.next)]])], note: '' }

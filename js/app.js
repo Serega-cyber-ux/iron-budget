@@ -24,7 +24,7 @@ import { parseQuick, payWith } from './quick.js';
 import { parseDebt } from './lend.js';
 import { nameOfCurrency, parseExchange } from './exchange.js';
 import { parseAsk, unclear } from './ask.js';
-import { parseOffer } from './offer.js';
+import { parseOffer, parseSeveral } from './offer.js';
 import { peopleOf, personDraft, settle } from './person.js';
 import { joinCategory } from './join.js';
 import { sawRise } from './price.js';
@@ -189,7 +189,9 @@ function orderDraft(what, saved = OWN_ORDER.includes(what) ? setting(store.data,
 
 const route = () => routeFromHash(location.hash);
 const draftKey = ({ page, item }) => `${page.id}/${item}`;
-const draftOf = (r) => (DRAFTS[r.page.id] ? (view.drafts[draftKey(r)] ??= DRAFTS[r.page.id](r.item)) : null);
+let nextDraft = null;
+// Заготовку для следующей страницы берём сразу: иначе форма на миг показалась бы пустой
+const draftOf = (r) => (DRAFTS[r.page.id] ? (view.drafts[draftKey(r)] ??= nextDraft?.[draftKey(r)] ?? DRAFTS[r.page.id](r.item)) : null);
 
 // На странице оформления сразу виден черновик, на остальных — сохранённое
 function dress() {
@@ -546,7 +548,6 @@ function openAdd(draft) {
 
 // Долг из строки «дал в долг Саше 500»: форма долга или возврата, уже заполненная
 let nextFocus = ''; // куда поставить курсор на следующей странице
-let nextDraft = null;
 function openDebt({ debt, draft }) {
   const key = `debt/${debt?.id ?? 'new'}`;
   nextDraft = { [key]: draft };
@@ -679,6 +680,8 @@ const actions = {
     if (debt) return openDebt(debt);
     const puzzled = unclear(shown(), view.quick.text, today());
     if (puzzled) return showOffer(puzzled);
+    const several = parseSeveral(shown(), view.quick.text, today());
+    if (several) return showOffer(several);
     if (ready(draft)) return run(() => saveQuick(draft));
     // Строка понятна, но запись странная: вопрос виден сразу, а не после «Сохранить»
     if (draft.sure && (draft.currency === 'UAH' || Boolean(draft.base))) {
@@ -722,6 +725,10 @@ const actions = {
       return null;
     }
   }),
+  // «Одной записью»: обычная форма, как раньше
+  onOfferForm() {
+    openAdd(parseQuick(shown(), view.quick.text, today()));
+  },
   onOfferClose() {
     view.quick = { text: '', error: '' };
     render();

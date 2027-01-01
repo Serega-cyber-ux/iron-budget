@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { balance, load, open, tab } from './helpers.mjs';
+import { balance, load, open, settle, tab } from './helpers.mjs';
 import { putSetting } from '../../js/settings.js';
 import { sample } from '../sample.mjs';
 
@@ -23,22 +23,22 @@ test('откладывать из остатка: отметкой, потом �
   await page.locator('#day').selectOption('25');
   await click(page, 'Сохранить');
   await message(page, 'сохранён');
-  await page.locator('#save-rest', { hasText: 'Остаток в этом месяце: 9 126,55 ₴' }).waitFor();
+  await page.locator('#save-rest', { hasText: 'Можно отложить: 14 126,55 ₴' }).waitFor();
   await page.locator('#saving-card', { hasText: 'До 31 декабря, осталось 3 000 ₴' }).waitFor();
   await go(page, 'Отложить из остатка');
   assert.equal(await page.locator('#put-amount').inputValue(), '3000');
   await page.locator('label', { hasText: 'Весь остаток' }).click();
-  assert.equal(await page.locator('#put-amount').inputValue(), '9126,55');
-  await page.locator('#put-amount').fill('10000');
+  assert.equal(await page.locator('#put-amount').inputValue(), '14126,55');
+  await page.locator('#put-amount').fill('15000');
   assert.ok(await page.locator('#how-own').isChecked());
   await click(page, 'Отложить');
-  await page.getByText('В остатке только 9 126,55 ₴').waitFor();
+  await page.getByText('Свободно только 14 126,55 ₴').waitFor();
   await page.getByRole('button', { name: 'Всё равно отложить' }).waitFor();
   await page.locator('#put-amount').fill('1000');
   await click(page, 'Отложить');
   await message(page, 'Отложено 1');
   await page.locator('#saving-card', { hasText: 'До 31 декабря, осталось 2 000 ₴' }).waitFor();
-  await page.locator('#save-rest', { hasText: '8 126,55 ₴' }).waitFor();
+  await page.locator('#save-rest', { hasText: '13 126,55 ₴' }).waitFor();
   assert.equal(await page.locator('#save-streak').textContent(), '1');
   assert.equal(await balance(page), '14 126,55 ₴');
   await page.locator('#saving-card').waitFor(); // и на главном экране
@@ -53,7 +53,7 @@ test('откладывать из остатка: отметкой, потом �
   await message(page, 'Удалена отметка');
   assert.equal(await page.locator('a.op', { hasText: 'В копилку' }).count(), 0);
   await tab(page, 'goals');
-  await page.locator('#save-rest', { hasText: '9 126,55 ₴' }).waitFor();
+  await page.locator('#save-rest', { hasText: '14 126,55 ₴' }).waitFor();
 
   await go(page, 'Настроить план');
   await page.locator('#to').selectOption({ label: 'Копилка' });
@@ -77,22 +77,68 @@ test('перерасход показан, отложить можно толь�
   const { page, errors } = await open(t);
   await load(page, putSetting('save', { amount: 500000, day: 1, accountId: null, toAccountId: null, goalId: null })(sample()));
   await tab(page, 'goals');
-  await page.locator('#save-rest.over', { hasText: 'Перерасход: 873,45 ₴' }).waitFor();
+  await page.locator('#save-over', { hasText: 'Перерасход месяца: 873,45 ₴' }).waitFor();
   assert.ok(!(await page.locator('#saving-card').textContent()).includes('Срок был'));
   await go(page, 'Отложить из остатка');
-  assert.equal(await page.locator('#put-amount').inputValue(), '');
-  await page.locator('#put-amount').fill('100');
+  // Прежние деньги отложить можно, но не больше, чем есть
+  await page.locator('#put-rest', { hasText: 'Можно отложить: 4 126,55 ₴' }).waitFor();
+  assert.equal(await page.locator('#put-amount').inputValue(), '4126,55');
+  await page.locator('#put-amount').fill('4200');
   await click(page, 'Отложить');
-  await page.getByText('В остатке только 0 ₴').waitFor();
+  await page.getByText('Свободно только 4 126,55 ₴').waitFor();
   await page.locator('#put-date').fill('2026-11-30');
-  await page.locator('#put-rest', { hasText: 'Ноябрь 2026: остаток 5 000 ₴' }).waitFor();
+  await page.locator('#put-rest', { hasText: 'Ноябрь 2026: можно отложить 4 126,55 ₴' }).waitFor();
+  await page.locator('#put-have', { hasText: '5 000 ₴' }).waitFor();
   await page.locator('#put-date').fill('2026-12-21');
   await click(page, 'Отложить');
   await click(page, 'Всё равно отложить');
-  await message(page, 'Отложено 100');
-  await page.locator('#save-rest', { hasText: 'Перерасход: 973,45 ₴' }).waitFor();
+  await message(page, 'Отложено 4');
+  await page.locator('#save-over', { hasText: 'Перерасход месяца: 873,45 ₴' }).waitFor();
   assert.deepEqual(errors, []);
 });
+
+for (const width of [430, 320]) {
+  test(`отложить за прошлый месяц из прежних денег, ширина ${width}`, async (t) => {
+    const { page, errors } = await open(t, { viewport: { width, height: width === 430 ? 932 : 568 }, hasTouch: true });
+    const data = putSetting('save', { amount: 500000, day: 1, accountId: null, toAccountId: null, goalId: null, since: '2026-11' })(sample());
+    const like = (id, type, date, amount) => ({ ...data.operations[0], id, type, date, amount, base: amount, categoryId: data.categories.find((c) => c.type === type).id });
+    data.accounts[0].start = 264900;
+    data.operations = [like('i', 'income', '2026-11-02', 2000000), like('e', 'expense', '2026-11-03', 1501000)];
+    await load(page, data);
+    const shot = async (name) => {
+      await settle(page);
+      assert.ok(await page.evaluate(() => document.getElementById('content').scrollWidth <= document.getElementById('content').clientWidth), `${name}: вбок не ездит`);
+      if (process.env.SHOTS) { await page.waitForTimeout(600); await page.screenshot({ path: `${process.env.SHOTS}/f-${width}-${name}.png` }); }
+    };
+    const day = async () => (await page.locator('#allowance').innerText()).replace(/\s/g, '');
+    await tab(page, 'overview');
+    const before = await day();
+    assert.equal(await page.locator('#aside').count(), 0);
+    await tab(page, 'goals');
+    await go(page, 'Отложить из остатка');
+    await page.locator('#put-date').fill('2026-11-30');
+    await page.locator('#put-rest', { hasText: 'Ноябрь 2026: можно отложить 7 639 ₴' }).waitFor();
+    assert.equal(await page.locator('#put-amount').inputValue(), '5000');
+    await shot('put');
+    await click(page, 'Отложить'); // денег хватает: без «Всё равно отложить»
+    await message(page, 'Отложено 5');
+    await page.locator('#save-rest', { hasText: 'Можно отложить: 2 639 ₴' }).waitFor();
+    assert.equal(await page.locator('#save-missed').count(), 0);
+    await shot('plan');
+    await tab(page, 'overview');
+    await page.locator('#aside', { hasText: '5 000 ₴' }).waitFor();
+    await page.locator('#free', { hasText: '2 639 ₴' }).waitFor();
+    assert.equal(await balance(page), '7 639 ₴', 'деньги на счетах те же');
+    await page.locator('#free').scrollIntoViewIfNeeded();
+    await shot('free');
+    const after = await day();
+    assert.ok(parseFloat(after) <= parseFloat(before), `${before} → ${after}`);
+    await page.evaluate(() => { location.hash = 'put'; });
+    await page.locator('#put-aside', { hasText: '5 000 ₴' }).waitFor();
+    await shot('again');
+    assert.deepEqual(errors, []);
+  });
+}
 
 test('подушка и желания: рассчитать, купить, передумать, копить', async (t) => {
   const { page, errors } = await open(t);

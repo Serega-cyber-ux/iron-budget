@@ -43,7 +43,7 @@ test('остаток месяца: доход − расход − отложе�
   const less = make({}, 1700000);
   assert.deepEqual([draftOf(less).how, draftOf(less).amount], ['rest', '3000']);
   const minus = make({}, 2100000);
-  assert.equal(saving.saveState(minus, TODAY).rest, -100000);
+  assert.deepEqual([saving.saveState(minus, TODAY).rest, saving.saveState(minus, TODAY).over], [0, 100000]);
   assert.deepEqual([draftOf(minus).how, draftOf(minus).amount], ['own', '']);
   const done = put(data, {});
   assert.equal(saving.monthRest(done, '2026-12').rest, 300000);
@@ -56,12 +56,12 @@ test('больше остатка — предупреждение, со вто�
   const data = make();
   const draft = draftOf(data, { amount: '9000' });
   const go = () => saving.buildPut(data, draft, 'n', TODAY);
-  assert.throws(go, /В остатке только 8.000.₴/);
+  assert.throws(go, /Свободно только 8.000.₴/);
   draft.amount = '9500';
   assert.throws(go, FormError, 'другую сумму подтверждаем заново');
   assert.equal(go().amount, 950000);
   assert.equal(put(data, { amount: '8000' }).settings.length, 2, 'ровно остаток — без вопросов');
-  assert.throws(() => put(make({}, 2100000), { amount: '1' }), /В остатке только 0/);
+  assert.throws(() => put(make({}, 2100000), { amount: '1' }), /Свободно только 0/);
   // Месяц берётся из даты: в ноябре остатка нет
   assert.throws(() => put(data, { amount: '100', date: '2026-11-30' }), FormError);
 });
@@ -111,4 +111,65 @@ test('дневная норма не предлагает потратить о�
   const before = allowance(data, TODAY);
   const after = allowance(put(data, { amount: '4000' }), TODAY);
   assert.deepEqual([before.norm, after.norm], [62500, 12500]);
+});
+
+// Снимок с телефона: 1 января, на счетах 7 639 ₴, а за декабрь доходы минус расходы — только 4 990 ₴
+const NEW_YEAR = '2027-01-01';
+const older = (plan) => { const data = make(plan, 1501000); data.accounts[0].start = 264900; return data; };
+const late = (data, patch = {}) => saving.buildPut(data, { ...saving.putDraft(data, NEW_YEAR), date: '2026-12-31', ...patch }, 'n', NEW_YEAR);
+
+test('отложить за прошлый месяц можно всё, что лежало на счетах, а не только доход минус расход', () => {
+  const data = older();
+  assert.equal(saving.monthRest(data, '2026-12').rest, 499000, 'итог самого месяца прежний');
+  assert.equal(saving.putChoices(data, { date: '2026-12-31' }, NEW_YEAR).rest, 763900);
+  assert.equal(saving.saveState(data, NEW_YEAR).rest, 763900, 'и в новом месяце деньги не пропали');
+  const draft = saving.putDraft(data, NEW_YEAR);
+  assert.deepEqual([draft.how, draft.amount], ['plan', '5000']);
+  const done = validateData(late(data).edit(data)); // без предупреждения
+  assert.equal(saving.putChoices(done, { date: '2026-12-31' }, NEW_YEAR).rest, 263900);
+  assert.equal(saving.saveState(done, NEW_YEAR).late, false);
+  assert.throws(() => late(done, { amount: '3000', how: 'own' }), /только 2.639.₴/);
+});
+
+test('если деньги с тех пор потратили, отложить можно только то, что есть сейчас', () => {
+  const data = older();
+  data.operations.push(op('jan', 'expense', NEW_YEAR, 600000, 'food'));
+  assert.equal(saving.putChoices(data, { date: '2026-12-31' }, NEW_YEAR).rest, 163900);
+  // А январская зарплата — это деньги января
+  const paid = older();
+  paid.operations.push(op('pay', 'income', NEW_YEAR, 3000000, 'pay'));
+  assert.equal(saving.putChoices(paid, { date: '2026-12-31' }, NEW_YEAR).rest, 763900);
+  assert.equal(saving.putChoices(paid, { date: NEW_YEAR }, NEW_YEAR).rest, 3763900);
+});
+
+test('отложенное в прошлом месяце не становится свободным в новом', () => {
+  const limited = (data) => ({ ...data, categories: data.categories.map((c) => (c.id === 'food' ? { ...c, limit: 9000000 } : c)) });
+  const data = limited(older());
+  const done = limited(late(data).edit(data));
+  assert.deepEqual([saving.setAside(data), saving.setAside(done)], [0, 500000]);
+  assert.deepEqual([allowance(data, NEW_YEAR).norm, allowance(done, NEW_YEAR).norm], [24600, 8500]);
+  assert.equal(allowance(saving.removeMark(saving.markOf(done, 'put:n'))(done), NEW_YEAR).norm, 24600, 'удалили — деньги снова свободны');
+  assert.equal(saving.setAside(putSetting('features', { off: ['save'] })(done)), 0);
+  // Переводом на обычный счёт — так же; сняли со счёта — отложенного стало меньше
+  const moved = older({ accountId: 'a1', toAccountId: 'box' });
+  const there = late(moved).edit(moved);
+  assert.equal(saving.setAside(there), 500000);
+  assert.equal(saving.setAside({ ...there, operations: [...there.operations, op('out', 'expense', NEW_YEAR, 200000, 'food', { accountId: 'box' })] }), 300000);
+  assert.equal(saving.setAside({ ...there, accounts: there.accounts.map((a) => (a.id === 'box' ? { ...a, kind: 'invest' } : a)) }), 0, 'вложения и так не в остатке');
+  // В цель: взяли из цели или закрыли её — столько и свободно
+  const goal = { id: 'g', name: 'Отпуск', target: 1000000, saved: 0, accountId: null, date: null };
+  const aim = { ...older({ goalId: 'g' }), goals: [goal] };
+  const kept = late(aim).edit(aim);
+  assert.equal(saving.setAside(kept), 500000);
+  assert.equal(saving.setAside({ ...kept, goals: [{ ...kept.goals[0], saved: 100000 }] }), 100000);
+  assert.equal(saving.setAside({ ...kept, goals: [] }), 0);
+});
+
+test('трата, записанная на будущее, уже занимает деньги, а будущий доход — ещё нет', () => {
+  const data = older();
+  data.operations.push(op('f', 'expense', '2027-01-20', 100000, 'food'));
+  assert.equal(saving.putChoices(data, { date: NEW_YEAR }, NEW_YEAR).rest, 663900);
+  const paid = older();
+  paid.operations.push(op('f', 'income', '2027-01-20', 100000, 'pay'));
+  assert.equal(saving.putChoices(paid, { date: NEW_YEAR }, NEW_YEAR).rest, 763900);
 });

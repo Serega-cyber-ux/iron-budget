@@ -202,7 +202,7 @@ export function yearFacts(data, year, today) {
 
 export const noFilter = () => ({ text: '', type: '', categoryId: '', accountId: '', period: 'auto' });
 // Слова ищем по всем записям, а просто фильтр показывает выбранный месяц
-// Период 'dates' приходит с вопросом «сколько потратил за выходные»: dates = { label, inside }
+// Период 'dates' приходит с вопросом «сколько потратил за выходные»: dates = { label, inside(дата, запись) }
 export const isEverywhere = (f) => ['all', 'dates'].includes(f.period) || (f.period === 'auto' && Boolean(f.text.trim()));
 export const isFiltered = (f) => Boolean(f.text.trim() || f.type || f.categoryId || f.accountId || ['all', 'dates'].includes(f.period));
 
@@ -215,7 +215,7 @@ export function search(data, month, filter) {
   const words = plain(filter.text).split(/\s+/).filter(Boolean);
   return data.operations.filter((o) => {
     if (!everywhere && monthOf(o.date) !== month) return false;
-    if (filter.period === 'dates' && !filter.dates.inside(o.date)) return false;
+    if (filter.period === 'dates' && !filter.dates.inside(o.date, o)) return false;
     if (filter.type && !isKind(o, filter.type)) return false;
     if (filter.categoryId && (o.debt || categoryOf(o) !== filter.categoryId)) return false;
     if (filter.accountId && o.accountId !== filter.accountId && o.toAccountId !== filter.accountId) return false;

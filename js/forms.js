@@ -122,7 +122,8 @@ function offerBox(doc, data, x, actions) {
     x.error ? el(doc, 'p', { class: 'error', role: 'alert' }, x.error) : null,
     el(doc, 'div', { class: 'pair' },
       answer ? x.filter ? button(doc, 'Записи', actions.onOfferShow) : null : button(doc, x.submit, actions.onOffer),
-      button(doc, answer ? 'Закрыть' : 'Отмена', actions.onOfferClose, 'plain')));
+      button(doc, answer ? 'Закрыть' : 'Отмена', actions.onOfferClose, 'plain')),
+    x.form ? button(doc, 'Одной записью', actions.onOfferForm, 'plain') : null);
 }
 
 export function quickBar(doc, { data, quick = { text: '', error: '' } }, actions) {

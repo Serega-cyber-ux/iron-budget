@@ -1,6 +1,6 @@
 // Расчёты бюджета: общий лимит, а без него — только категории с лимитом.
-import { balance, categoryOf, isInvest, limits, totals } from './stats.js';
-import { monthRest, savePlan } from './saving.js';
+import { balance, categoryOf, limits, totals } from './stats.js';
+import { setAside } from './saving.js';
 import { planned } from './plans.js';
 import { averages, budgetLimits, daysLeft, daysOf, isOwnMonth, limitTotal, periodOf, within } from './period.js';
 
@@ -26,9 +26,8 @@ export function room(data, today) {
   const counted = (x) => total?.whole || list.some(({ category: c }) => c.id === x.payment.categoryId && (!c.intoId || c.intoId === x.payment.accountId));
   const held = sum(plan);
   const left = total && total.left - sum(plan.filter(counted));
-  // Отложенное в этом месяце тратить не предлагаем; со счёта вложений оно уже вычтено
-  const box = data.accounts.find((a) => a.id === savePlan(data)?.toAccountId);
-  const saved = box && isInvest(box) ? 0 : monthRest(data, period.key, period).saved;
+  // Отложенное тратить не предлагаем, в каком бы месяце его ни отложили
+  const saved = setAside(data);
   const money = balance(data) - saved - held;
   const available = total ? Math.min(left, money) : money;
   const days = daysLeft(today, period);
