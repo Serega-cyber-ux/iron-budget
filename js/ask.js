@@ -8,11 +8,12 @@ import { goalPace, inMonthWords, untilSalary } from './pace.js';
 import { SALARY } from './regular.js';
 import { accountOf, currencyOf } from './edit.js';
 import { same, split, takeAmount, wordsOf } from './quick.js';
-import { accountBalances, balance, categoryOf, isKind, worth } from './stats.js';
+import { accountBalances, categoryOf, isKind, worth } from './stats.js';
 import { bigAnswer } from './big.js';
 import { knowAnswer } from './know.js';
 import { dueAnswer } from './due.js';
 import { lookAnswer } from './lookup.js';
+import { purse } from './saving.js';
 import { spoken } from './spoken.js';
 import { NAMED, takeRange, weekend } from './when.js';
 
@@ -221,7 +222,8 @@ function leftAnswer(data, words, today) {
   }
   const account = data.accounts.find((a) => !a.archived && fits(a.name));
   if (account) return { kind, title: account.name, facts: [['Сейчас', formatMoney(accountBalances(now).get(account.id), currencyOf(accountOf(data, account.id)))]], note: '' };
-  return { kind, title: 'Остаток', facts: [['Сейчас', formatMoney(balance(now))]], note: rest.length ? `Цели, лимита или счёта «${rest.map((w) => w.raw).join(' ')}» нет, поэтому показываю все деньги.` : '' };
+  const { all, aside, free } = purse(now);
+  return { kind, title: 'Остаток', facts: aside ? [['Свободно', formatMoney(free)], ['Отложено', formatMoney(aside)], ['Всего на счетах', formatMoney(all)]] : [['Сейчас', formatMoney(all)]], note: rest.length ? `Цели, лимита или счёта «${rest.map((w) => w.raw).join(' ')}» нет, поэтому показываю все деньги.` : '' };
 }
 
 // Похоже на вопрос, но ответа нет: честно говорим, а не открываем пустую форму траты

@@ -6,6 +6,7 @@ import { FormError, remove } from '../js/edit.js';
 import { DataError, readBackup, toBackup, validateData } from '../js/data.js';
 import { totals } from '../js/stats.js';
 import { allowance } from '../js/budget.js';
+import { parseAsk as askAnswer } from '../js/ask.js';
 import { sample } from './sample.mjs';
 
 const TODAY = '2026-12-24';
@@ -172,4 +173,22 @@ test('трата, записанная на будущее, уже занима�
   const paid = older();
   paid.operations.push(op('f', 'income', '2027-01-20', 100000, 'pay'));
   assert.equal(saving.putChoices(paid, { date: NEW_YEAR }, NEW_YEAR).rest, 763900);
+});
+
+test('остаток: свободные деньги, отложенное отдельно; кто хочет, видит все деньги', () => {
+  const data = older();
+  assert.deepEqual(saving.purse(data), { all: 763900, aside: 0, free: 763900, shown: 763900 });
+  const done = late(data).edit(data);
+  assert.deepEqual(saving.purse(done), { all: 763900, aside: 500000, free: 263900, shown: 263900 });
+  const whole = putSetting('aside', { whole: true })(done);
+  assert.equal(saving.purse(validateData(whole)).shown, 763900);
+  assert.deepEqual(readBackup(toBackup(whole, new Date())).data, whole);
+  assert.throws(() => validateData(putSetting('aside', { whole: 'да' })(done)), DataError);
+  // Отложенное уже потратили: «Остаток» не уходит в минус, а настоящий минус виден
+  const spent = (sum) => saving.purse({ ...done, operations: [...done.operations, op('z', 'expense', NEW_YEAR, sum, 'food')] });
+  assert.deepEqual(spent(463900), { all: 300000, aside: 300000, free: 0, shown: 0 });
+  assert.equal(spent(773900).shown, -10000);
+  const answer = (d) => askAnswer(d, 'сколько осталось', NEW_YEAR).facts.map(([name, sum]) => `${name} ${sum.replace(/\s/g, '')}`);
+  assert.deepEqual(answer(done), ['Свободно 2639₴', 'Отложено 5000₴', 'Всего на счетах 7639₴']);
+  assert.deepEqual(answer(data), ['Сейчас 7639₴']);
 });

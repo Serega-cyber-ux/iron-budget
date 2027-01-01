@@ -5,7 +5,7 @@ import { formatMoney, fromBase, moneyInput, toBase } from './money.js';
 import { accountBalances, balance, inMonth, isInvest, rateOf, totals } from './stats.js';
 import { FormError, accountChoices, accountOf, currencyOf, need, positive, put } from './edit.js';
 import { isOn } from './features.js';
-import { MARK, SAVE, WISH, putSetting } from './settings.js';
+import { MARK, SAVE, WISH, putSetting, setting } from './settings.js';
 import { baseOf } from './plans.js';
 import { investedIn } from './invest.js';
 import { quietDay, unknownDays } from './pause.js';
@@ -81,6 +81,14 @@ export function setAside(data, end = null) {
   const operations = data.operations.filter(early);
   const came = operations.filter((o) => o.type === 'transfer' && o.toAccountId === box.id).reduce((s, o) => s + o.base, 0);
   return total + Math.min(came, worthOf(data, Math.max(0, accountBalances({ ...data, operations }).get(box.id)), box.currency));
+}
+
+// Деньги на счетах: отложенное лежит отдельно, как вложения. shown — что показать крупно в «Остатке»
+export function purse(data) {
+  const all = balance(data);
+  const aside = Math.min(setAside(data), Math.max(0, all)); // часть отложенного могли уже потратить
+  const free = all - aside;
+  return { all, aside, free, shown: setting(data, 'aside').whole ? all : free };
 }
 
 // Сколько можно отложить за месяц: деньги, что были на счетах к его концу, без уже отложенного.
